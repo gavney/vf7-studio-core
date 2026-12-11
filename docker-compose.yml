@@ -1,0 +1,30 @@
+services:
+  api:
+    build: ./api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - PROVIDER_LLM=${PROVIDER_LLM:-mock}
+      - PROVIDER_IMAGE=${PROVIDER_IMAGE:-mock}
+      - PROVIDER_STT=${PROVIDER_STT:-mock}
+      - PROVIDER_TTS=${PROVIDER_TTS:-mock}
+      - PROVIDER_MODERATION=${PROVIDER_MODERATION:-mock}
+      - MOCK_FAILURE_RATE=${MOCK_FAILURE_RATE:-0.0}
+      - DAILY_AI_LIMIT=${DAILY_AI_LIMIT:-5}
+    ports:
+      - "8000:8000"
+    volumes:
+      - api_data:/app/data
+
+  web:
+    build: ./web
+    environment:
+      - VITE_API_URL=http://localhost:8000/api
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  api_data:

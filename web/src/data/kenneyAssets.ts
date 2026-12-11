@@ -1,0 +1,168 @@
+import type { ArcadeKind, ArcadeSprite } from '../types/game';
+import type { AssetMeta, SpriteCategory } from './arcadeAssetPack';
+
+type HdTuple = [
+  id: string,
+  name: string,
+  category: SpriteCategory,
+  kind: ArcadeKind,
+  w: number,
+  h: number,
+  extra?: Partial<AssetMeta>,
+];
+
+const FALLBACK_FRAME = [
+  '............',
+  '...GGGGGG...',
+  '..GGGGGGGG..',
+  '..GGWWWWGG..',
+  '..GGGGGGGG..',
+  '...GGGGGG...',
+  '............',
+  '............',
+  '............',
+  '............',
+  '............',
+  '............',
+];
+
+const HD_DEFS: HdTuple[] = [
+  // HEROES & VEHICLES
+  ['hd-hero-adventurer', 'Искатель приключений (HD)', 'heroes', 'player', 34, 42, { hp: 120 }],
+  ['hd-hero-soldier', 'Солдат-оператор (HD)', 'heroes', 'player', 34, 42, { hp: 130 }],
+  ['hd-hero-heroine', 'Героиня-рейнджер (HD)', 'heroes', 'player', 34, 42, { hp: 110 }],
+  ['hd-hero-green', 'Зелёный прыгун (HD)', 'heroes', 'player', 32, 42, { hp: 110 }],
+  ['hd-hero-blue', 'Ледяной герой (HD)', 'heroes', 'player', 32, 42, { hp: 110 }],
+  ['hd-hero-pink', 'Космический пилот (HD)', 'heroes', 'player', 32, 42, { hp: 110 }],
+  ['hd-hero-hitman', 'Спецагент сверху (HD)', 'heroes', 'player', 32, 32, { hp: 120 }],
+  ['hd-hero-topsoldier', 'Боец-пулемётчик (HD)', 'heroes', 'player', 32, 32, { hp: 130 }],
+  ['hd-hero-ship-blue', 'Перехватчик Синий (HD)', 'heroes', 'player', 40, 34, { hp: 120 }],
+  ['hd-hero-ship-green', 'Истребитель Сбера (HD)', 'heroes', 'player', 40, 34, { hp: 120 }],
+  ['hd-hero-ship-red', 'Штурмовик Алый (HD)', 'heroes', 'player', 40, 34, { hp: 110 }],
+  ['hd-hero-car-red', 'Красный спорткар (HD)', 'heroes', 'player', 34, 44, { hp: 120 }],
+  ['hd-hero-car-blue', 'Синий болид (HD)', 'heroes', 'player', 34, 44, { hp: 120 }],
+  ['hd-hero-tank-blue', 'Танк Защитник (HD)', 'heroes', 'player', 38, 38, { hp: 160 }],
+  ['hd-hero-robot', 'Кибер-робот (HD)', 'heroes', 'player', 34, 38, { hp: 140 }],
+  ['hd-hero-panda', 'Панда-мастер (HD)', 'heroes', 'player', 34, 34, { hp: 120 }],
+  ['hd-hero-penguin', 'Пингвин-исследователь (HD)', 'heroes', 'player', 34, 34, { hp: 110 }],
+  ['hd-hero-rabbit', 'Кролик-бегун (HD)', 'heroes', 'player', 34, 34, { hp: 100 }],
+  ['hd-hero-fish', 'Морской исследователь (HD)', 'heroes', 'player', 36, 28, { hp: 100 }],
+
+  // ENEMIES & BOSSES
+  ['hd-enemy-slime-green', 'Лесной слизень (HD)', 'enemies', 'enemy', 34, 26, { hp: 45, damage: 12, speed: 80, ai: 'patrol', score: 45 }],
+  ['hd-enemy-slime-purple', 'Ядовитый слизень (HD)', 'enemies', 'enemy', 34, 26, { hp: 60, damage: 16, speed: 90, ai: 'chase', score: 60 }],
+  ['hd-enemy-bee', 'Гигантская оса (HD)', 'enemies', 'enemy', 34, 30, { hp: 40, damage: 14, speed: 110, ai: 'flyer', score: 55 }],
+  ['hd-enemy-fly', 'Тёмный летун (HD)', 'enemies', 'enemy', 34, 28, { hp: 45, damage: 15, speed: 105, ai: 'flyer', score: 55 }],
+  ['hd-enemy-frog', 'Болотная жаба (HD)', 'enemies', 'enemy', 34, 30, { hp: 55, damage: 15, speed: 85, ai: 'patrol', score: 50 }],
+  ['hd-enemy-snail', 'Бронированная улитка (HD)', 'enemies', 'enemy', 36, 28, { hp: 85, damage: 14, speed: 50, ai: 'patrol', score: 65 }],
+  ['hd-enemy-barnacle', 'Хищный цветок (HD)', 'enemies', 'enemy', 34, 34, { hp: 70, damage: 20, speed: 0, ai: 'turret', score: 80 }],
+  ['hd-enemy-fish', 'Пиранья глубин (HD)', 'enemies', 'enemy', 36, 28, { hp: 50, damage: 16, speed: 100, ai: 'chase', score: 55 }],
+  ['hd-enemy-zombie', 'Ночной зомби (HD)', 'enemies', 'enemy', 34, 42, { hp: 75, damage: 18, speed: 70, ai: 'chase', score: 70 }],
+  ['hd-enemy-robot-red', 'Охранный робот (HD)', 'enemies', 'enemy', 38, 42, { hp: 110, damage: 20, speed: 85, ai: 'shooter', score: 110 }],
+  ['hd-enemy-ufo-red', 'Боевой НЛО (HD)', 'enemies', 'enemy', 44, 44, { hp: 95, damage: 22, speed: 95, ai: 'shooter', score: 120 }],
+  ['hd-enemy-ufo-green', 'Разведчик НЛО (HD)', 'enemies', 'enemy', 40, 40, { hp: 70, damage: 16, speed: 115, ai: 'flyer', score: 90 }],
+  ['hd-enemy-ship-black', 'Эсминец Тьмы (HD)', 'enemies', 'enemy', 42, 36, { hp: 85, damage: 20, speed: 90, ai: 'shooter', score: 100 }],
+  ['hd-enemy-ship-red', 'Крейсер Босс (HD)', 'enemies', 'enemy', 60, 52, { hp: 360, damage: 26, speed: 75, ai: 'boss', score: 500 }],
+  ['hd-enemy-ship-blue', 'Перехватчик врага (HD)', 'enemies', 'enemy', 38, 34, { hp: 65, damage: 16, speed: 105, ai: 'drift', score: 75 }],
+  ['hd-enemy-meteor-big', 'Огромный метеор (HD)', 'enemies', 'enemy', 48, 46, { hp: 90, damage: 24, speed: 65, ai: 'drift', score: 80 }],
+  ['hd-enemy-meteor-med', 'Метеорит (HD)', 'enemies', 'enemy', 34, 34, { hp: 45, damage: 16, speed: 85, ai: 'drift', score: 45 }],
+  ['hd-enemy-tank-red', 'Тяжёлый танк Босс (HD)', 'enemies', 'enemy', 52, 52, { hp: 340, damage: 26, speed: 60, ai: 'boss', score: 480 }],
+  ['hd-enemy-bear', 'Дикий медведь (HD)', 'enemies', 'enemy', 40, 40, { hp: 120, damage: 22, speed: 90, ai: 'brawler', score: 110 }],
+  ['hd-enemy-croc', 'Крокодил (HD)', 'enemies', 'enemy', 38, 38, { hp: 100, damage: 20, speed: 95, ai: 'chase', score: 95 }],
+  ['hd-enemy-ghost', 'Призрак замка (HD)', 'enemies', 'enemy', 34, 36, { hp: 55, damage: 18, speed: 95, ai: 'flyer', score: 70 }],
+  ['hd-enemy-spider', 'Пещерный паук (HD)', 'enemies', 'enemy', 36, 28, { hp: 55, damage: 15, speed: 110, ai: 'chase', score: 65 }],
+
+  // TILES
+  ['hd-tile-grass', 'Травяная земля (HD)', 'tiles', 'platform', 36, 36, { tile: true }],
+  ['hd-tile-dirt', 'Грунтовый блок (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-stone', 'Каменная плита (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-sand', 'Пустынный песок (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-snow', 'Снежный блок (HD)', 'tiles', 'platform', 36, 36, { tile: true }],
+  ['hd-tile-planet', 'Инопланетный грунт (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-brick-brown', 'Кирпичная стена (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-brick-grey', 'Серая крепость (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-crate', 'Деревянный ящик (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-crate-warn', 'Техно-блок (HD)', 'tiles', 'solid', 36, 36, { tile: true }],
+  ['hd-tile-bridge', 'Подвесной мост (HD)', 'tiles', 'platform', 36, 24, { tile: true }],
+  ['hd-tile-lava', 'Огненная лава (HD)', 'tiles', 'hazard', 36, 36, { damage: 35, tile: true }],
+
+  // ITEMS & LOOT
+  ['hd-item-coin-gold', 'Золотая монета (HD)', 'items', 'pickup', 26, 26, { score: 30 }],
+  ['hd-item-coin-silver', 'Серебряная монета (HD)', 'items', 'pickup', 24, 24, { score: 20 }],
+  ['hd-item-gem-red', 'Огненный рубин (HD)', 'items', 'pickup', 26, 26, { score: 50 }],
+  ['hd-item-gem-blue', 'Ледяной сапфир (HD)', 'items', 'pickup', 26, 26, { score: 50 }],
+  ['hd-item-gem-green', 'Изумруд (HD)', 'items', 'pickup', 26, 26, { score: 60 }],
+  ['hd-item-key-yellow', 'Золотой ключ (HD)', 'items', 'pickup', 28, 28, { score: 25 }],
+  ['hd-item-key-blue', 'Синий ключ (HD)', 'items', 'pickup', 28, 28, { score: 25 }],
+  ['hd-item-key-red', 'Красный ключ (HD)', 'items', 'pickup', 28, 28, { score: 25 }],
+  ['hd-item-star', 'Звезда героя (HD)', 'items', 'pickup', 28, 28, { score: 100 }],
+  ['hd-item-shield', 'Модуль щита (HD)', 'items', 'pickup', 26, 26, { heal: 35, score: 30 }],
+  ['hd-item-bolt', 'Энерго-бустер (HD)', 'items', 'pickup', 26, 26, { score: 45 }],
+  ['hd-item-pill-green', 'Зелёный стимулятор (HD)', 'items', 'pickup', 26, 20, { heal: 30 }],
+  ['hd-item-pill-red', 'Красная аптечка (HD)', 'items', 'pickup', 26, 20, { heal: 40 }],
+  ['hd-item-medal', 'Медаль чемпиона (HD)', 'items', 'goal', 32, 36, { score: 200 }],
+  ['hd-item-donut', 'Пончик энергии (HD)', 'items', 'pickup', 26, 26, { heal: 20, score: 25 }],
+  ['hd-item-heart', 'Сердце жизни (HD)', 'items', 'pickup', 26, 24, { heal: 35 }],
+  ['hd-item-sword-gold', 'Золотой меч (HD)', 'items', 'pickup', 28, 28, { score: 80 }],
+  ['hd-item-sword-silver', 'Стальной клинок (HD)', 'items', 'pickup', 28, 28, { score: 60 }],
+  ['hd-item-apple', 'Свежее яблоко (HD)', 'items', 'pickup', 24, 24, { heal: 20, score: 15 }],
+  ['hd-item-crown', 'Королевская корона (HD)', 'items', 'goal', 32, 28, { score: 250 }],
+  ['hd-item-chest', 'Сундук сокровищ (HD)', 'items', 'pickup', 32, 28, { score: 150 }],
+
+  // OBJECTS & HAZARDS
+  ['hd-obj-door-closed', 'Закрытая дверь (HD)', 'objects', 'door', 36, 64, { tile: true }],
+  ['hd-obj-door-open', 'Открытый портал-дверь (HD)', 'objects', 'goal', 36, 56],
+  ['hd-obj-flag-green', 'Зелёный флаг чекпоинта (HD)', 'objects', 'checkpoint', 32, 42],
+  ['hd-obj-flag-red', 'Флаг старта/рубежа (HD)', 'objects', 'checkpoint', 32, 42],
+  ['hd-obj-sign-exit', 'Знак Выход (HD)', 'objects', 'goal', 36, 42],
+  ['hd-obj-saw', 'Вращающаяся пила (HD)', 'objects', 'hazard', 36, 36, { damage: 28 }],
+  ['hd-obj-barrel-red', 'Взрывная бочка (HD)', 'objects', 'hazard', 30, 30, { damage: 30 }],
+  ['hd-obj-barricade', 'Деревянная баррикада (HD)', 'objects', 'solid', 36, 32, { tile: true }],
+  ['hd-obj-cannon', 'Пиратская пушка (HD)', 'objects', 'enemy', 40, 30, { hp: 90, damage: 22, speed: 0, ai: 'turret', score: 90 }],
+  ['hd-obj-bomb', 'Тикающая бомба (HD)', 'objects', 'hazard', 28, 28, { damage: 35 }],
+  ['hd-obj-house', 'Уютный дом / особняк (HD)', 'objects', 'goal', 52, 48],
+  ['hd-obj-rocket', 'Космическая ракета (HD)', 'objects', 'goal', 36, 48],
+
+  // DECOR & ENVIRONMENT
+  ['hd-decor-bush', 'Зелёный куст (HD)', 'decor', 'decor', 36, 26],
+  ['hd-decor-cactus', 'Кактус (HD)', 'decor', 'hazard', 32, 40, { damage: 12 }],
+  ['hd-decor-torch', 'Горящий факел (HD)', 'decor', 'decor', 26, 38],
+  ['hd-decor-fence', 'Заборчик (HD)', 'decor', 'decor', 36, 28, { tile: true }],
+  ['hd-decor-sign', 'Указатель (HD)', 'decor', 'decor', 32, 34],
+  ['hd-decor-sandbag', 'Мешки с песком (HD)', 'decor', 'solid', 36, 28],
+  ['hd-decor-crate-metal', 'Стальной контейнер (HD)', 'decor', 'solid', 36, 36, { tile: true }],
+  ['hd-decor-tree-green', 'Дерево парка (HD)', 'decor', 'decor', 44, 52],
+  ['hd-decor-tree-orange', 'Осеннее дерево (HD)', 'decor', 'decor', 44, 52],
+  ['hd-decor-flower-red', 'Красный цветок (HD)', 'decor', 'decor', 26, 26],
+  ['hd-decor-flower-blue', 'Голубой цветок (HD)', 'decor', 'decor', 26, 26],
+  ['hd-decor-castle', 'Замок королевства (HD)', 'decor', 'goal', 56, 56],
+
+  // BULLETS & FX
+  ['hd-bullet-laser-blue', 'Синий лазер (HD)', 'bullets', 'bullet', 18, 9, { damage: 24, speed: 460 }],
+  ['hd-bullet-laser-green', 'Зелёный лазер Сбера (HD)', 'bullets', 'bullet', 18, 9, { damage: 28, speed: 480 }],
+  ['hd-bullet-laser-red', 'Плазма врага (HD)', 'bullets', 'bullet', 18, 9, { damage: 16, speed: 260 }],
+  ['hd-bullet-cannonball', 'Пушечное ядро (HD)', 'bullets', 'bullet', 14, 14, { damage: 32, speed: 340 }],
+  ['hd-fx-fire', 'Вспышка взрыва (HD)', 'bullets', 'decor', 36, 36],
+];
+
+export const KENNEY_HD_SPRITES: ArcadeSprite[] = HD_DEFS.map(([id, name]) => ({
+  id,
+  name,
+  fps: 1,
+  palette: { G: '#1E823A', W: '#E2E8F0' },
+  frames: [FALLBACK_FRAME],
+  image: `/assets/hd/${id}.png`,
+}));
+
+export const KENNEY_ASSET_META: Record<string, AssetMeta> = Object.fromEntries(
+  HD_DEFS.map(([id, _name, category, kind, w, h, extra]) => [
+    id,
+    {
+      category,
+      kind,
+      w,
+      h,
+      ...(extra ?? {}),
+    },
+  ]),
+);

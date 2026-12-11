@@ -1,0 +1,4 @@
+Standard 2D Game Assets (HD PNG sprites, characters, enemies, tiles, items, vehicles, decor, projectiles)
+Source: Kenney.nl Game Assets (via shorepine/kenney archive)
+License: Creative Commons CC0 1.0 Universal (Public Domain)
+Stored locally in /assets/hd/*.png for offline-ready, low-latency game creation and play.

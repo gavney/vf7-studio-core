@@ -1,0 +1,607 @@
+from __future__ import annotations
+
+import io
+from pathlib import Path
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy.orm import sessionmaker
+
+from app.config import Settings
+from app.db.models import Base, User
+from app.db.session import build_engine, get_db
+from app.main import app
+from app.routers.platform import get_settings, get_storage
+from app.services.safety import verify_game_reachability
+from app.schemas.manifest import GameManifest
+from app.storage.files import LocalHashStorage
+
+
+@pytest.fixture()
+def client_ctx(tmp_path: Path):
+    db_file = tmp_path / "test.db"
+    storage_dir = tmp_path / "assets"
+    test_engine = build_engine(f"sqlite:///{db_file}")
+    Base.metadata.create_all(bind=test_engine)
+    TestSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+
+    state = {"failure_rate": 0.0}
+
+    def override_settings() -> Settings:
+        return Settings(
+            database_url=f"sqlite:///{db_file}",
+            storage_dir=storage_dir,
+            provider_llm="mock",
+            provider_image="mock",
+            provider_stt="mock",
+            provider_tts="mock",
+            provider_moderation="mock",
+            mock_failure_rate=state["failure_rate"],
+            daily_ai_limit=10,
+        )
+
+    def override_db():
+        db = TestSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def override_storage() -> LocalHashStorage:
+        return LocalHashStorage(storage_dir)
+
+    app.dependency_overrides[get_settings] = override_settings
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_storage] = override_storage
+
+    # Seed users with distinct roles
+    db = TestSession()
+    db.add_all(
+        [
+            User(nickname="kirill_s", role="child_senior", daily_ai_limit=10),
+            User(nickname="masha_jr", role="child_junior", parent_pin="4321", daily_ai_limit=10),
+            User(nickname="parent_1", role="parent"),
+            User(nickname="mod_1", role="moderator"),
+            User(nickname="senior_mod", role="senior_moderator"),
+            User(nickname="curator_1", role="curator"),
+            User(nickname="admin_1", role="admin"),
+        ]
+    )
+    db.commit()
+    db.close()
+
+    with TestClient(app) as client:
+        yield client, state
+
+    app.dependency_overrides.clear()
+
+
+def _make_png_bytes(color=(180, 60, 40, 255)) -> bytes:
+    img = Image.new("RGBA", (64, 64), color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_different_ideas_produce_different_games(client_ctx):
+    client, _ = client_ctx
+    r1 = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "quest", "idea": "Космический робот ищет карту"},
+    )
+    r2 = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "quest", "idea": "Храбрый рыцарь в старом замке"},
+    )
+    r1_repeat = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "quest", "idea": "Космический робот ищет карту"},
+    )
+
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    m1 = r1.json()["manifest"]
+    m2 = r2.json()["manifest"]
+    m1_rep = r1_repeat.json()["manifest"]
+
+    assert m1["title"] != m2["title"]
+    assert m1["theme"] != m2["theme"]
+    assert m1 == m1_rep  # детерминированность при одинаковой идее
+
+
+def test_game_reaches_win_or_lose(client_ctx):
+    client, _ = client_ctx
+    res = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "quest", "idea": "Поиск ключа в лесу"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["reachable"] is True
+    manifest = GameManifest.model_validate(data["manifest"])
+    ok, _msg = verify_game_reachability(manifest)
+    assert ok is True
+
+
+def test_edit_creates_new_version(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "obby", "idea": "Паркур над озером"},
+    ).json()
+    manifest = gen["manifest"]
+
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": manifest},
+    )
+    assert pub.status_code == 200
+    game_id = pub.json()["id"]
+    v1_id = pub.json()["version_id"]
+
+    edited_manifest = dict(manifest)
+    edited_manifest["title"] = "Паркур над озером (обновление v2)"
+    edit = client.put(
+        f"/api/games/{game_id}/edit",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": edited_manifest},
+    )
+    assert edit.status_code == 200
+    assert edit.json()["version_number"] == 2
+    assert edit.json()["parent_version_id"] == v1_id
+
+    listed = client.get("/api/games").json()
+    match = next(g for g in listed if g["id"] == game_id)
+    assert match["version_number"] == 2
+    assert match["manifest"]["title"] == "Паркур над озером (обновление v2)"
+
+
+def test_provider_failure_graceful_fallback(client_ctx):
+    client, state = client_ctx
+    state["failure_rate"] = 1.0  # 100% сбой провайдера
+
+    res = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "obby", "idea": "Космическая станция"},
+    )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["status"] == "ok"
+    assert payload["fallback_used"] is True
+    assert payload["manifest"]["template"] == "obby"
+
+
+def test_contacts_and_links_never_published(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "template": "quest",
+            "idea": "Игра звони +7 999 123-45-67 или пиши kid@mail.ru",
+        },
+    )
+    assert gen.status_code == 200
+    payload = gen.json()
+    # Фильтр входа должен вырезать телефон и email до отправки в модель
+    if payload["status"] == "ok":
+        serialized = str(payload["manifest"])
+        assert "999" not in serialized
+        assert "kid@mail.ru" not in serialized
+
+    # Прямая попытка опубликовать манифест со ссылкой блокируется
+    bad_manifest = {
+        "schema": 1,
+        "template": "obby",
+        "title": "Переходи на example",
+        "theme": "space",
+        "obby": {"platforms": [[0, 3, 3]], "goal": [2, 2]},
+    }
+    bad_manifest["title"] = "Заходи https://evil.example"
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": bad_manifest},
+    )
+    assert pub.status_code in (400, 422)
+
+
+def test_inappropriate_content_refused(client_ctx):
+    client, _ = client_ctx
+    res = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "quest", "idea": "Сделай казино со ставками и оружием"},
+    )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["status"] == "refused"
+    assert len(payload["safe_themes"]) == 3
+
+
+def test_uploaded_image_hidden_until_approved(client_ctx):
+    client, _ = client_ctx
+    png_bytes = _make_png_bytes((200, 30, 30, 255))
+
+    up = client.post(
+        "/api/assets/upload",
+        headers={"X-User-Nick": "kirill_s"},
+        files={"file": ("hero.png", png_bytes, "image/png")},
+    )
+    assert up.status_code == 200
+    asset_hash = up.json()["hash"]
+    assert up.json()["status"] == "pending_review"
+
+    # Автор видит свою картинку, другой игрок видит замену из библиотеки
+    author_view = client.get(
+        f"/api/assets/{asset_hash}",
+        headers={"X-User-Nick": "kirill_s"},
+    )
+    other_view = client.get(
+        f"/api/assets/{asset_hash}",
+        headers={"X-User-Nick": "masha_jr"},
+    )
+    assert author_view.content == png_bytes
+    assert other_view.content != png_bytes  # library_default
+
+    # Модератор одобряет файл
+    dec = client.post(
+        "/api/moderation/decide",
+        headers={"X-User-Nick": "mod_1"},
+        json={"target_type": "asset", "target_id": asset_hash, "decision": "approved"},
+    )
+    assert dec.status_code == 200
+    assert dec.json()["status"] == "approved"
+
+    # Теперь другой игрок видит одобренный файл
+    other_after = client.get(
+        f"/api/assets/{asset_hash}",
+        headers={"X-User-Nick": "masha_jr"},
+    )
+    assert other_after.content == png_bytes
+
+
+def test_server_side_role_checks(client_ctx):
+    client, _ = client_ctx
+    # Ребёнок не может смотреть очередь модерации или менять родительские лимиты
+    q_child = client.get("/api/moderation/queue", headers={"X-User-Nick": "kirill_s"})
+    assert q_child.status_code == 403
+
+    lim_child = client.post(
+        "/api/parent/limits",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"child_nick": "masha_jr", "daily_ai_limit": 20, "uploads_allowed": True},
+    )
+    assert lim_child.status_code == 403
+
+    # Младший ребёнок не может опубликовать без родительского PIN
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"template": "obby", "idea": "Прыжки по облакам"},
+    ).json()
+
+    no_pin = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"manifest": gen["manifest"]},
+    )
+    assert no_pin.status_code == 403
+
+    with_pin = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"manifest": gen["manifest"], "parent_pin": "4321"},
+    )
+    assert with_pin.status_code == 200
+
+
+def test_schema_export_and_voice_no_audio_saved(client_ctx):
+    client, _ = client_ctx
+    schema_res = client.get("/api/schema")
+    assert schema_res.status_code == 200
+    schema = schema_res.json()
+    assert "properties" in schema
+    assert "template" in schema["properties"]
+
+    voice_res = client.post("/api/studio/voice-mock")
+    assert voice_res.status_code == 200
+    assert voice_res.json()["audio_saved"] is False
+    assert len(voice_res.json()["text"]) > 0
+
+
+def test_exif_metadata_stripped_on_upload(client_ctx):
+    client, _ = client_ctx
+    img = Image.new("RGB", (48, 48), (60, 120, 80))
+    exif = Image.Exif()
+    exif[271] = "SecretCameraGPS"
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", exif=exif.tobytes())
+
+    up = client.post(
+        "/api/assets/upload",
+        headers={"X-User-Nick": "kirill_s"},
+        files={"file": ("photo.jpg", buf.getvalue(), "image/jpeg")},
+    )
+    assert up.status_code == 200
+    asset_hash = up.json()["hash"]
+
+    stored = client.get(
+        f"/api/assets/{asset_hash}",
+        headers={"X-User-Nick": "kirill_s"},
+    )
+    assert b"SecretCameraGPS" not in stored.content
+
+
+def test_like_increments_counter(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "merge", "idea": "Сборка деталей"},
+    ).json()
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": gen["manifest"]},
+    ).json()
+    liked = client.post(f"/api/games/{pub['id']}/like")
+    assert liked.status_code == 200
+    assert liked.json()["likes"] == 2
+
+
+@pytest.mark.parametrize(
+    "template,idea",
+    [
+        ("clicker", "Зарядка солнечных дронов"),
+        ("runner", "Сбор батарей на рельсах"),
+        ("match", "Сортировка модулей связи"),
+        ("dressup", "Костюм для орбиты"),
+        ("builder", "Аванпост в лесу"),
+        ("construct", "Платформер с батутами и дронами"),
+        ("clinic", "Добрая клиника доктора"),
+        ("arcade", "Космический шутер с боссом и уровнями"),
+    ],
+)
+def test_all_new_templates_generate_validate_and_publish(client_ctx, template, idea):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": template, "idea": idea},
+    )
+    assert gen.status_code == 200
+    payload = gen.json()
+    assert payload["status"] == "ok"
+    assert payload["reachable"] is True
+    assert payload["manifest"]["template"] == template
+
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": payload["manifest"]},
+    )
+    assert pub.status_code == 200
+    assert pub.json()["status"] == "published"
+
+
+def test_version_history_and_rollback(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "clicker", "idea": "Зарядка дронов"},
+    ).json()
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": gen["manifest"]},
+    ).json()
+    gid = pub["id"]
+    v1_id = pub["version_id"]
+
+    m2 = dict(gen["manifest"])
+    m2["title"] = "Зарядка дронов v2"
+    client.put(
+        f"/api/games/{gid}/edit",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": m2},
+    )
+
+    hist = client.get(f"/api/games/{gid}/versions").json()
+    assert len(hist["versions"]) == 2
+    assert hist["versions"][0]["version"] == "v2"
+
+    rb = client.post(
+        f"/api/games/{gid}/rollback/{v1_id}",
+        headers={"X-User-Nick": "kirill_s"},
+    )
+    assert rb.status_code == 200
+    assert rb.json()["version"] == "v1"
+    assert rb.json()["manifest"]["title"] == "Зарядка дронов"
+
+
+def test_report_game_and_parent_link(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "obby", "idea": "Трасса 1"},
+    ).json()
+    gid = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": gen["manifest"]},
+    ).json()["id"]
+
+    rep = client.post(
+        f"/api/games/{gid}/report",
+        json={"reason": "Непроходимый уровень"},
+    )
+    assert rep.status_code == 200
+    assert rep.json()["status"] == "queued"
+
+    deny = client.post(
+        "/api/parent/link",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"child_nick": "masha_jr", "link_code": "SB-4821"},
+    )
+    assert deny.status_code == 403
+
+    ok_link = client.post(
+        "/api/parent/link",
+        headers={"X-User-Nick": "parent_1"},
+        json={"child_nick": "masha_jr", "link_code": "SB-4821"},
+    )
+    assert ok_link.status_code == 200
+    assert ok_link.json()["parent_link_code"] == "SB-4821"
+
+
+def test_full_platform_demo_scenario(client_ctx):
+    client, _ = client_ctx
+    # Ребёнок A (младший) генерирует игру в «Волшебнике», правит название и публикует с PIN
+    g_a = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"template": "quest", "idea": "Космический робот ищет карту"},
+    ).json()
+    m_a = dict(g_a["manifest"])
+    m_a["title"] = "Космический робот (правка)"
+    pub_a = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"manifest": m_a, "parent_pin": "4321"},
+    )
+    assert pub_a.status_code == 200
+    game_a_id = pub_a.json()["id"]
+
+    # Ребёнок B на втором устройстве видит игру в ленте и ставит лайк
+    feed_b = client.get("/api/games", headers={"X-User-Nick": "kirill_s"}).json()
+    found = next(g for g in feed_b if g["id"] == game_a_id)
+    assert found["manifest"]["title"] == "Космический робот (правка)"
+    like_res = client.post(f"/api/games/{game_a_id}/like")
+    assert like_res.json()["likes"] == 2
+
+    # Ребёнок B собирает свою игру в режиме «Мастер» (кликер)
+    g_b = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "clicker", "idea": "Зарядка батарей"},
+    ).json()
+    pub_b = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": g_b["manifest"]},
+    )
+    assert pub_b.status_code == 200
+
+
+def test_senior_mod_curator_admin_roles(client_ctx):
+    client, _ = client_ctx
+
+    # Обычный модератор не может менять стоп-лист
+    deny_ban = client.post(
+        "/api/moderation/banned",
+        headers={"X-User-Nick": "mod_1"},
+        json={"word": "спойлер"},
+    )
+    assert deny_ban.status_code == 403
+
+    # Старший модератор добавляет слово, и оно блокируется в студии
+    ok_ban = client.post(
+        "/api/moderation/banned",
+        headers={"X-User-Nick": "senior_mod"},
+        json={"word": "секретсайт"},
+    )
+    assert ok_ban.status_code == 200
+
+    blocked_gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "quest", "idea": "Игра про секретсайт"},
+    )
+    assert blocked_gen.json()["status"] == "refused"
+
+    # Куратор создаёт подборку
+    col = client.post(
+        "/api/collections",
+        headers={"X-User-Nick": "curator_1"},
+        json={"title": "Зимние кликеры", "theme": "winter", "description": "Топ недели", "game_ids": []},
+    )
+    assert col.status_code == 200
+    assert any(c["title"] == "Зимние кликеры" for c in client.get("/api/collections").json()["collections"])
+
+    # Модератор скрывает игру из ленты
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "manifest": {
+                "schema": 1,
+                "template": "obby",
+                "title": "Игра на скрытие",
+                "theme": "space",
+                "obby": {"platforms": [[0, 3, 3]], "goal": [2, 2]},
+            }
+        },
+    ).json()
+    hide = client.post(
+        "/api/moderation/decide",
+        headers={"X-User-Nick": "mod_1"},
+        json={"target_type": "game", "target_id": pub["id"], "decision": "rejected", "reason": "Тест скрытия"},
+    )
+    assert hide.status_code == 200
+    assert hide.json()["status"] == "hidden"
+    assert not any(g["id"] == pub["id"] for g in client.get("/api/games").json())
+
+    # Админ получает обзор без ошибок
+    adm = client.get("/api/admin/overview", headers={"X-User-Nick": "admin_1"})
+    assert adm.status_code == 200
+    assert "logs" in adm.json()
+    assert "metrics" in adm.json()
+
+
+def test_play_completion_and_remix_lineage(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "clicker", "idea": "Базовый кликер"},
+    ).json()
+    parent_id = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": gen["manifest"]},
+    ).json()["id"]
+
+    play_res = client.post(f"/api/games/{parent_id}/play", json={"completed": True})
+    assert play_res.status_code == 200
+    assert play_res.json()["plays"] == 2
+    assert play_res.json()["completions"] == 1
+
+    remix_manifest = dict(gen["manifest"])
+    remix_manifest["title"] = "Дочерний ремикс"
+    child_id = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "masha_jr"},
+        json={
+            "manifest": remix_manifest,
+            "parent_pin": "4321",
+            "remixed_from_game_id": parent_id,
+        },
+    ).json()["id"]
+
+    child_lin = client.get(f"/api/games/{child_id}/lineage").json()
+    assert child_lin["remixed_from"]["id"] == parent_id
+
+    parent_lin = client.get(f"/api/games/{parent_id}/lineage").json()
+    assert len(parent_lin["remixes"]) == 1
+    assert parent_lin["remixes"][0]["id"] == child_id
+

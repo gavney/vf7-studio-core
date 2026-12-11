@@ -1,0 +1,26 @@
+# Dependencies & builds
+node_modules/
+web/node_modules/
+web/dist/
+web/tsconfig.tsbuildinfo
+
+# Python & tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+api/.pytest_cache/
+.venv/
+venv/
+
+# Local data & env
+.env
+*.db
+*.sqlite
+api/data/*.db
+api/data/assets/
+*.log
+
+# OS & local notes
+.DS_Store
+Thumbs.db
+*кейса*.md

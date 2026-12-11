@@ -1,0 +1,492 @@
+export type GameTemplate =
+  | 'obby'
+  | 'quest'
+  | 'merge'
+  | 'clicker'
+  | 'runner'
+  | 'match'
+  | 'dressup'
+  | 'builder'
+  | 'construct'
+  | 'clinic'
+  | 'arcade';
+
+export type AgeMode = 'wizard' | 'master';
+export type NavTab = 'catalog' | 'feed' | 'studio' | 'editor' | 'shop' | 'profile';
+
+export type CategoryId =
+  | 'all'
+  | 'recommended'
+  | 'top'
+  | 'new'
+  | 'arcade'
+  | 'construct'
+  | 'clinic'
+  | 'clicker'
+  | 'obby'
+  | 'quest'
+  | 'merge'
+  | 'runner'
+  | 'match'
+  | 'dressup'
+  | 'builder'
+  | 'space'
+  | 'favorites';
+
+export type CoverMotif =
+  | 'crater'
+  | 'map'
+  | 'flask'
+  | 'express'
+  | 'gate'
+  | 'gears'
+  | 'ridge'
+  | 'parcels'
+  | 'stream'
+  | 'clouds'
+  | 'clicker'
+  | 'runner'
+  | 'match'
+  | 'dressup'
+  | 'builder'
+  | 'construct'
+  | 'clinic'
+  | 'dentist'
+  | 'bakery'
+  | 'miner'
+  | 'farm'
+  | 'garage'
+  | 'lava';
+
+export type TileTexture = 'grass' | 'stone' | 'metal' | 'ice' | 'clinic' | 'wood';
+
+export interface RuleBlock {
+  when: string;
+  ifCond?: string;
+  then: string;
+}
+
+export interface ObbyScene {
+  platforms: Array<[number, number, number]>;
+  checkpoints: Array<[number, number]>;
+  stars: Array<[number, number]>;
+  hazards: Array<[number, number]>;
+  goal: [number, number];
+}
+
+export interface QuestNode {
+  scene: string;
+  speaker: string;
+  dialog: string;
+  choices?: Array<{
+    text: string;
+    to: string;
+    requiresItem?: string;
+    givesItem?: string;
+  }>;
+  ending?: 'win' | 'lose';
+}
+
+export interface MergeConfig {
+  items: Array<{ level: number; name: string; code: string; tone: string }>;
+  targetLevel: number;
+}
+
+export interface ClickerConfig {
+  resourceName: string;
+  resourceCode: string;
+  targetScore: number;
+  basePerClick: number;
+  upgrades: Array<{
+    id: string;
+    name: string;
+    cost: number;
+    perClick: number;
+    perSec: number;
+  }>;
+}
+
+export interface RunnerConfig {
+  lanes: number;
+  targetDistance: number;
+  collectibleName: string;
+  obstacleName: string;
+  speed: number;
+}
+
+export interface MatchConfig {
+  targetPairs: number;
+  symbols: Array<{ code: string; label: string; tone: string }>;
+}
+
+export interface DressupConfig {
+  characterName: string;
+  goalHint: string;
+  slots: Array<{
+    slot: string;
+    label: string;
+    options: Array<{ id: string; name: string; tone: string }>;
+  }>;
+}
+
+export interface BuilderConfig {
+  startResources: number;
+  resourceLabel: string;
+  buildings: Array<{
+    id: string;
+    name: string;
+    code: string;
+    cost: number;
+    income: number;
+    isGoal?: boolean;
+  }>;
+}
+
+export interface ConstructObject {
+  id: string;
+  kind:
+    | 'hero'
+    | 'solid'
+    | 'coin'
+    | 'hazard'
+    | 'checkpoint'
+    | 'goal'
+    | 'enemy'
+    | 'bounce';
+  x: number;
+  y: number;
+  texture: TileTexture;
+}
+
+export interface ConstructEventRow {
+  event: string;
+  condition: string;
+  action: string;
+}
+
+export interface ConstructWorld {
+  width: number;
+  height: number;
+  gravity: number;
+  jumpForce: number;
+  moveSpeed: number;
+  tileTexture: TileTexture;
+  objects: ConstructObject[];
+  events: ConstructEventRow[];
+}
+
+export interface ClinicPatient {
+  name: string;
+  symptom: string;
+  toolId: string;
+  toolLabel: string;
+  remedy: string;
+}
+
+export interface ClinicConfig {
+  clinicName: string;
+  tools: Array<{ id: string; name: string; code: string }>;
+  patients: ClinicPatient[];
+}
+
+export interface GameManifest {
+  schema: 1;
+  template: GameTemplate;
+  title: string;
+  theme: 'space' | 'forest' | 'castle' | 'winter' | 'robots';
+  hero: {
+    skin: string;
+    name: string;
+  };
+  obby?: ObbyScene;
+  quest?: {
+    start: string;
+    nodes: Record<string, QuestNode>;
+  };
+  merge?: MergeConfig;
+  clicker?: ClickerConfig;
+  runner?: RunnerConfig;
+  match?: MatchConfig;
+  dressup?: DressupConfig;
+  builder?: BuilderConfig;
+  construct?: ConstructWorld;
+  clinic?: ClinicConfig;
+  arcade?: ArcadeWorld;
+  rules: RuleBlock[];
+  limits: {
+    maxNodes: number;
+    maxPlaySeconds: number;
+  };
+}
+
+export interface CatalogGame {
+  id: string;
+  title: string;
+  authorNick: string;
+  version: string;
+  updatedAt: string;
+  status: 'Опубликовано' | 'На проверке' | 'Ремикс';
+  template: GameTemplate;
+  categories: CategoryId[];
+  theme: GameManifest['theme'];
+  rating: number;
+  badge?: 'Топ' | 'Новое' | 'Выбор редакции' | 'Ремикс';
+  plays: number;
+  likes: number;
+  durationSec: number;
+  coverTone: string;
+  coverInk: string;
+  coverMotif: CoverMotif;
+  shortHook: string;
+  remixedFrom?: string;
+  featured?: boolean;
+  manifest: GameManifest;
+}
+
+export interface HeroSkin {
+  id: string;
+  name: string;
+  code: string;
+  price: number;
+  swatch: string;
+  ink: string;
+  description: string;
+  tier: string;
+}
+
+// ---------------- ARCADE PRO: спрайты, уровни, бои, стрельба, скрипты ----------------
+
+export type ArcadeMode = 'platformer' | 'topdown' | 'brawler' | 'shmup';
+
+export type ArcadeKind =
+  | 'player'
+  | 'solid'
+  | 'platform'
+  | 'enemy'
+  | 'pickup'
+  | 'hazard'
+  | 'goal'
+  | 'door'
+  | 'checkpoint'
+  | 'bullet'
+  | 'decor';
+
+export type ArcadeAI =
+  | 'none'
+  | 'patrol'
+  | 'chase'
+  | 'shooter'
+  | 'turret'
+  | 'flyer'
+  | 'drift'
+  | 'brawler'
+  | 'boss';
+
+export interface ArcadeSprite {
+  id: string;
+  name: string;
+  frames: string[][];
+  palette: Record<string, string>;
+  fps?: number;
+  image?: string; // Загруженная картинка (data:image/png;base64,... или /api/assets/...)
+}
+
+export interface ArcadeEntityType {
+  id: string;
+  name: string;
+  kind: ArcadeKind;
+  sprite: string;
+  w: number;
+  h: number;
+  tile?: boolean;
+  hp?: number;
+  damage?: number;
+  speed?: number;
+  ai?: ArcadeAI;
+  range?: number;
+  fireRate?: number;
+  bullet?: string;
+  bulletSpeed?: number;
+  spread?: number;
+  life?: number;
+  score?: number;
+  heal?: number;
+  weapon?: string;
+  givesVar?: string;
+  drop?: string;
+  gravity?: boolean;
+  gravityScale?: number;
+  bounce?: number;
+  friction?: number;
+  mass?: number;
+}
+
+export interface ArcadeInstance {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  props?: {
+    locked?: boolean;
+    vx?: number;
+    vy?: number;
+    dir?: number;
+    bounce?: number;
+    friction?: number;
+    gravityScale?: number;
+  };
+}
+
+export type ArcadeBgStyle = 'plain' | 'grid' | 'stars' | 'sky' | 'cave' | 'night' | 'snow';
+
+export interface ArcadeLevel {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  bg: string;
+  bgStyle?: ArcadeBgStyle;
+  scrollSpeed?: number;
+  floorTop?: number;
+  instances: ArcadeInstance[];
+}
+
+export type ArcadeTriggerKind =
+  | 'start'
+  | 'every'
+  | 'after'
+  | 'collide'
+  | 'killed'
+  | 'allKilled'
+  | 'varCompare'
+  | 'key'
+  | 'playerHit';
+
+export type ArcadeOp = '>' | '>=' | '<' | '<=' | '==' | '!=';
+
+export interface ArcadeTrigger {
+  kind: ArcadeTriggerKind;
+  a?: string;
+  b?: string;
+  n?: number;
+  key?: string;
+  varName?: string;
+  op?: ArcadeOp;
+  value?: number;
+}
+
+export type ArcadeActionKind =
+  | 'addVar'
+  | 'setVar'
+  | 'spawn'
+  | 'destroyA'
+  | 'destroyB'
+  | 'destroyType'
+  | 'damagePlayer'
+  | 'healPlayer'
+  | 'text'
+  | 'nextLevel'
+  | 'gotoLevel'
+  | 'win'
+  | 'lose'
+  | 'sound'
+  | 'shake'
+  | 'setWeapon'
+  | 'unlockDoors'
+  | 'speedBoost'
+  | 'showUi'
+  | 'hideUi'
+  | 'setUiText';
+
+export type ArcadeSpawnAt = 'a' | 'b' | 'player' | 'xy' | 'randomTop' | 'randomEdge' | 'randomLevel';
+
+export interface ArcadeAction {
+  kind: ArcadeActionKind;
+  varName?: string;
+  value?: number;
+  type?: string;
+  target?: string;
+  at?: ArcadeSpawnAt;
+  x?: number;
+  y?: number;
+  count?: number;
+  text?: string;
+  sound?: 'click' | 'jump' | 'pickup' | 'win' | 'hit' | 'shoot' | 'explode' | 'lose';
+}
+
+export interface ArcadeEvent {
+  id: string;
+  enabled?: boolean;
+  comment?: string;
+  trigger: ArcadeTrigger;
+  condition?: { varName: string; op: ArcadeOp; value: number };
+  levels?: number[];
+  once?: boolean;
+  actions: ArcadeAction[];
+}
+
+export interface ArcadeVariable {
+  name: string;
+  initial: number;
+  hud?: boolean;
+}
+
+export interface ArcadeControls {
+  left: string;
+  right: string;
+  up: string;
+  down: string;
+  jump: string;
+  melee: string;
+  shoot: string;
+  dash: string;
+  doubleJump?: boolean;
+  allowDash?: boolean;
+  mouseAim?: boolean;
+  autoFire?: boolean;
+  meleeDamage?: number;
+  showTouch?: boolean;
+}
+
+export type ArcadeUiKind = 'label' | 'badge' | 'bar' | 'panel' | 'dialog' | 'button';
+
+export interface ArcadeUiWidget {
+  id: string;
+  kind: ArcadeUiKind;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  text: string;
+  varName?: string;
+  maxValue?: number;
+  color?: string;
+  bg?: string;
+  align?: 'left' | 'center' | 'right';
+  visible?: boolean;
+  actionKind?: 'addVar' | 'setVar' | 'healPlayer' | 'nextLevel' | 'text' | 'sound' | 'triggerKey';
+  actionVar?: string;
+  actionValue?: number;
+  actionText?: string;
+}
+
+export interface ArcadeWorld {
+  mode: ArcadeMode;
+  gravity: number;
+  jump: number;
+  playerSpeed: number;
+  airControl?: number;
+  friction?: number;
+  startLevel?: number;
+  showTopHud?: boolean;
+  controls?: ArcadeControls;
+  scriptSource?: string;
+  sprites: ArcadeSprite[];
+  types: ArcadeEntityType[];
+  levels: ArcadeLevel[];
+  events: ArcadeEvent[];
+  variables: ArcadeVariable[];
+  ui?: ArcadeUiWidget[];
+}

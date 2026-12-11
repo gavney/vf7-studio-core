@@ -1,0 +1,1003 @@
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Literal
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings
+from app.db.models import (
+    Asset,
+    BannedWord,
+    CuratedCollection,
+    Game,
+    GameVersion,
+    ModerationLog,
+    User,
+)
+from app.db.session import get_db
+from app.providers.factory import (
+    get_image_provider,
+    get_llm_provider,
+    get_moderation_provider,
+    get_stt_provider,
+)
+from app.schemas.manifest import GameManifest, GenerationRefusal, TemplateType
+from app.services.safety import (
+    get_library_fallback_manifest,
+    sanitize_user_input,
+    verify_game_reachability,
+)
+from app.storage.files import LocalHashStorage
+
+router = APIRouter(prefix="/api")
+_runtime_overrides: dict[str, float | int] = {}
+
+
+def get_storage(settings: Settings = Depends(get_settings)) -> LocalHashStorage:
+    return LocalHashStorage(settings.storage_dir)
+
+
+def get_current_user(
+    x_user_nick: str = Header(default="kosmokot"),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User:
+    nick = x_user_nick.strip().lstrip("@") or "kosmokot"
+    user = db.scalar(select(User).where(User.nickname == nick))
+    if not user:
+        user = User(
+            nickname=nick,
+            role="child_senior",
+            daily_ai_limit=settings.daily_ai_limit,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
+
+
+# ---------------- SCHEMAS ----------------
+class LoginRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=32)
+    role: Literal[
+        "child_junior",
+        "child_senior",
+        "parent",
+        "moderator",
+        "senior_moderator",
+        "curator",
+        "admin",
+    ] = "child_senior"
+
+
+class GenerateRequest(BaseModel):
+    template: TemplateType = "quest"
+    idea: str = Field(min_length=2, max_length=280)
+
+
+class PublishGameRequest(BaseModel):
+    manifest: GameManifest
+    parent_pin: str | None = None
+    remixed_from_game_id: str | None = None
+
+
+class EditGameRequest(BaseModel):
+    manifest: GameManifest
+    parent_pin: str | None = None
+
+
+class ModerationDecisionRequest(BaseModel):
+    target_type: Literal["asset", "game"]
+    target_id: str
+    decision: Literal["approved", "rejected"]
+    reason: str = Field(default="Проверено модератором", max_length=160)
+
+
+class ParentLimitRequest(BaseModel):
+    child_nick: str
+    daily_ai_limit: int = Field(ge=1, le=20)
+    uploads_allowed: bool = True
+
+
+# ---------------- HEALTH & SCHEMA ----------------
+@router.get("/health")
+def health(settings: Settings = Depends(get_settings)):
+    return {
+        "status": "ok",
+        "providers": {
+            "llm": settings.provider_llm,
+            "image": settings.provider_image,
+            "stt": settings.provider_stt,
+            "tts": settings.provider_tts,
+            "moderation": settings.provider_moderation,
+        },
+    }
+
+
+@router.get("/schema")
+def manifest_schema():
+    return GameManifest.model_json_schema()
+
+
+# ---------------- AUTH (без ПДн) ----------------
+@router.post("/auth/login")
+def login_by_nickname(
+    body: LoginRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    nick = body.nickname.strip().lstrip("@")
+    user = db.scalar(select(User).where(User.nickname == nick))
+    if not user:
+        user = User(
+            nickname=nick,
+            role=body.role,
+            daily_ai_limit=settings.daily_ai_limit,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return {
+        "nickname": user.nickname,
+        "role": user.role,
+        "coins": user.coins,
+        "daily_ai_used": user.daily_ai_used,
+        "daily_ai_limit": user.daily_ai_limit,
+    }
+
+
+# ---------------- STUDIO & AI PIPELINE ----------------
+@router.post("/studio/generate")
+def studio_generate(
+    body: GenerateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    if user.daily_ai_used >= user.daily_ai_limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Дневной лимит ИИ-генераций исчерпан",
+        )
+
+    sanitized = sanitize_user_input(body.idea)
+    if sanitized.had_pii:
+        db.add(
+            ModerationLog(
+                target_type="input",
+                target_id="anonymous",
+                verdict="block",
+                reason=f"удалены ПДн: {', '.join(sanitized.reasons)}",
+            )
+        )
+        db.commit()
+
+    mod = get_moderation_provider(settings)
+    mod_verdict = mod.check_text(sanitized.cleaned_text)
+    dynamic_banned = [w.word.lower() for w in db.scalars(select(BannedWord)).all()]
+    hit_dynamic = any(w in sanitized.cleaned_text.lower() for w in dynamic_banned)
+    if mod_verdict.verdict == "block" or hit_dynamic:
+        db.add(
+            ModerationLog(
+                target_type="input",
+                target_id="anonymous",
+                verdict="block",
+                reason="; ".join(mod_verdict.reasons) or "слово из стоп-листа",
+            )
+        )
+        db.commit()
+        return GenerationRefusal(
+            status="refused",
+            message="Запрос содержит контакты или запрещённую для детей тему. Попробуй другую идею.",
+            safe_themes=[
+                "Космический паркур с чекпоинтами",
+                "Поиск звёздной карты в руинах",
+                "Слияние кристаллов в оранжерее",
+            ],
+        ).model_dump()
+
+    effective_settings = Settings(
+        database_url=settings.database_url,
+        storage_dir=settings.storage_dir,
+        provider_llm=settings.provider_llm,
+        provider_image=settings.provider_image,
+        provider_stt=settings.provider_stt,
+        provider_tts=settings.provider_tts,
+        provider_moderation=settings.provider_moderation,
+        mock_failure_rate=_runtime_overrides.get(
+            "mock_failure_rate", settings.mock_failure_rate
+        ),
+        daily_ai_limit=_runtime_overrides.get(
+            "daily_ai_limit", settings.daily_ai_limit
+        ),
+    )
+    llm = get_llm_provider(effective_settings)
+    fallback_used = False
+    result: GameManifest | GenerationRefusal | None = None
+
+    # Повтор при сбое, после второй неудачи — заготовка из библиотеки
+    for _attempt in range(2):
+        try:
+            result = llm.generate_game(body.template, sanitized.cleaned_text)
+            break
+        except Exception:
+            result = None
+
+    if result is None:
+        fallback_used = True
+        result = get_library_fallback_manifest(
+            body.template, title=sanitized.cleaned_text[:40] or "Космическая заготовка"
+        )
+
+    if isinstance(result, GenerationRefusal):
+        return result.model_dump()
+
+    user.daily_ai_used += 1
+    db.commit()
+
+    reachable, reach_msg = verify_game_reachability(result)
+    return {
+        "status": "ok",
+        "fallback_used": fallback_used,
+        "pii_stripped": sanitized.had_pii,
+        "reachable": reachable,
+        "reachability_message": reach_msg,
+        "manifest": result.model_dump(by_alias=True),
+        "daily_ai_left": max(0, user.daily_ai_limit - user.daily_ai_used),
+    }
+
+
+@router.post("/studio/voice-mock")
+def studio_voice_to_text(
+    settings: Settings = Depends(get_settings),
+):
+    stt = get_stt_provider(settings)
+    try:
+        text = stt.recognize(b"")
+    except Exception:
+        text = "Космический паркур с чекпоинтами"
+    return {"text": text, "audio_saved": False}
+
+
+@router.post("/studio/image")
+def studio_generate_image(
+    prompt: str,
+    slot: str = "hero",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalHashStorage = Depends(get_storage),
+):
+    sanitized = sanitize_user_input(prompt)
+    img_provider = get_image_provider(settings)
+    fallback_used = False
+    try:
+        raw_png = img_provider.generate(sanitized.cleaned_text, slot)
+    except Exception:
+        fallback_used = True
+        raw_png = storage.get_bytes("library_default") or b""
+
+    content_hash = storage.save_raw_png(raw_png)
+    if not db.get(Asset, content_hash):
+        db.add(
+            Asset(
+                hash=content_hash,
+                kind=slot,
+                source="library" if fallback_used else "generated",
+                uploader_nick=user.nickname,
+                prompt=sanitized.cleaned_text[:160],
+                status="approved",
+            )
+        )
+        db.commit()
+    return {"hash": content_hash, "fallback_used": fallback_used}
+
+
+# ---------------- GAMES & VERSIONS ----------------
+def _resolve_manifest_assets_for_viewer(
+    manifest_dict: dict, viewer_nick: str, db: Session
+) -> dict:
+    assets = manifest_dict.get("assets") or {}
+    if not assets:
+        return manifest_dict
+    patched = dict(manifest_dict)
+    patched_assets = {}
+    for key, ref in assets.items():
+        asset_hash = ref.get("hash")
+        asset = db.get(Asset, asset_hash) if asset_hash else None
+        if asset and asset.status != "approved" and asset.uploader_nick != viewer_nick:
+            patched_assets[key] = {
+                **ref,
+                "hash": asset.fallback_hash,
+                "status": "approved",
+                "replaced_from_pending": True,
+            }
+        else:
+            patched_assets[key] = ref
+    patched["assets"] = patched_assets
+    return patched
+
+
+@router.get("/games")
+def list_games(
+    x_user_nick: str = Header(default="kosmokot"),
+    db: Session = Depends(get_db),
+):
+    viewer = x_user_nick.strip().lstrip("@") or "kosmokot"
+    games = db.scalars(select(Game).order_by(Game.created_at.desc(), Game.likes.desc())).all()
+    out = []
+    for g in games:
+        ver = (
+            db.get(GameVersion, g.current_version_id)
+            if g.current_version_id
+            else None
+        )
+        if not ver or ver.status != "published":
+            continue
+        manifest_dict = _resolve_manifest_assets_for_viewer(
+            json.loads(ver.manifest_json), viewer, db
+        )
+        out.append(
+            {
+                "id": g.id,
+                "author_nick": g.author_nick,
+                "template": g.template,
+                "theme": g.theme,
+                "version": f"v{ver.version_number}",
+                "version_number": ver.version_number,
+                "plays": g.plays,
+                "likes": g.likes,
+                "rating": g.rating,
+                "status": ver.status,
+                "manifest": manifest_dict,
+            }
+        )
+    return out
+
+
+@router.post("/games")
+def publish_game(
+    body: PublishGameRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    manifest = body.manifest
+    # Проверка на ПДн и запрещённые темы перед публикацией
+    mod = get_moderation_provider(settings)
+    text_to_check = manifest.title
+    if manifest.quest:
+        text_to_check += " " + " ".join(n.dialog for n in manifest.quest.nodes.values())
+    verdict = mod.check_text(text_to_check)
+    if verdict.verdict == "block":
+        db.add(
+            ModerationLog(
+                target_type="game",
+                target_id="draft",
+                verdict="block",
+                reason="; ".join(verdict.reasons),
+            )
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Публикация отклонена: {', '.join(verdict.reasons)}",
+        )
+
+    reachable, reach_msg = verify_game_reachability(manifest)
+    if not reachable:
+        raise HTTPException(status_code=400, detail=f"Автотест не пройден: {reach_msg}")
+
+    if user.role == "child_junior" and body.parent_pin != user.parent_pin:
+        raise HTTPException(
+            status_code=403,
+            detail="Для публикации младшего ребёнка требуется подтверждение родителя (PIN)",
+        )
+
+    game_id = f"g-{uuid.uuid4().hex[:8]}"
+    game = Game(
+        id=game_id,
+        author_nick=user.nickname,
+        template=manifest.template,
+        theme=manifest.theme,
+        plays=1,
+        likes=1,
+        rating=90,
+    )
+    db.add(game)
+    db.flush()
+
+    ver = GameVersion(
+        game_id=game.id,
+        version_number=1,
+        remixed_from_game_id=body.remixed_from_game_id,
+        manifest_json=manifest.model_dump_json(by_alias=True),
+        status="published",
+    )
+    db.add(ver)
+    db.flush()
+
+    game.current_version_id = ver.id
+    db.commit()
+    return {
+        "id": game.id,
+        "version": f"v{ver.version_number}",
+        "version_id": ver.id,
+        "status": ver.status,
+        "reachability": reach_msg,
+    }
+
+
+@router.put("/games/{game_id}/edit")
+def edit_game(
+    game_id: str,
+    body: EditGameRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    if game.author_nick != user.nickname and user.role != "admin":
+        raise HTTPException(status_code=403, detail="Редактировать может только автор")
+
+    mod = get_moderation_provider(settings)
+    if mod.check_text(body.manifest.title).verdict == "block":
+        raise HTTPException(status_code=400, detail="Текст не прошёл модерацию")
+
+    reachable, reach_msg = verify_game_reachability(body.manifest)
+    if not reachable:
+        raise HTTPException(status_code=400, detail=reach_msg)
+
+    prev_ver = db.get(GameVersion, game.current_version_id) if game.current_version_id else None
+    next_num = (prev_ver.version_number + 1) if prev_ver else 1
+
+    new_ver = GameVersion(
+        game_id=game.id,
+        version_number=next_num,
+        parent_version_id=prev_ver.id if prev_ver else None,
+        manifest_json=body.manifest.model_dump_json(by_alias=True),
+        status="published",
+    )
+    db.add(new_ver)
+    db.flush()
+
+    game.current_version_id = new_ver.id
+    db.commit()
+    return {
+        "id": game.id,
+        "version": f"v{new_ver.version_number}",
+        "version_number": new_ver.version_number,
+        "parent_version_id": new_ver.parent_version_id,
+        "manifest": json.loads(new_ver.manifest_json),
+    }
+
+
+@router.post("/games/{game_id}/like")
+def like_game(game_id: str, db: Session = Depends(get_db)):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    game.likes += 1
+    db.commit()
+    return {"id": game.id, "likes": game.likes}
+
+
+class PlayEventRequest(BaseModel):
+    completed: bool = False
+
+
+@router.post("/games/{game_id}/play")
+def record_game_play(
+    game_id: str,
+    body: PlayEventRequest,
+    db: Session = Depends(get_db),
+):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    game.plays += 1
+    if body.completed:
+        game.completions += 1
+    db.commit()
+    return {"id": game.id, "plays": game.plays, "completions": game.completions}
+
+
+@router.get("/games/{game_id}/lineage")
+def game_lineage(game_id: str, db: Session = Depends(get_db)):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    current_ver = (
+        db.get(GameVersion, game.current_version_id)
+        if game.current_version_id
+        else None
+    )
+    remixed_from = None
+    if current_ver and current_ver.remixed_from_game_id:
+        parent_game = db.get(Game, current_ver.remixed_from_game_id)
+        if parent_game and parent_game.current_version_id:
+            pver = db.get(GameVersion, parent_game.current_version_id)
+            if pver:
+                remixed_from = {
+                    "id": parent_game.id,
+                    "title": json.loads(pver.manifest_json).get("title", parent_game.id),
+                    "author_nick": parent_game.author_nick,
+                }
+    child_vers = db.scalars(
+        select(GameVersion).where(GameVersion.remixed_from_game_id == game_id)
+    ).all()
+    remixes = []
+    seen: set[str] = set()
+    for cv in child_vers:
+        if cv.game_id in seen:
+            continue
+        seen.add(cv.game_id)
+        cg = db.get(Game, cv.game_id)
+        if cg:
+            remixes.append(
+                {
+                    "id": cg.id,
+                    "title": json.loads(cv.manifest_json).get("title", cg.id),
+                    "author_nick": cg.author_nick,
+                }
+            )
+    return {"game_id": game_id, "remixed_from": remixed_from, "remixes": remixes}
+
+
+@router.get("/games/{game_id}/versions")
+def list_game_versions(game_id: str, db: Session = Depends(get_db)):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    versions = db.scalars(
+        select(GameVersion)
+        .where(GameVersion.game_id == game_id)
+        .order_by(GameVersion.version_number.desc())
+    ).all()
+    return {
+        "game_id": game.id,
+        "current_version_id": game.current_version_id,
+        "versions": [
+            {
+                "id": v.id,
+                "version": f"v{v.version_number}",
+                "version_number": v.version_number,
+                "parent_version_id": v.parent_version_id,
+                "status": v.status,
+                "title": json.loads(v.manifest_json).get("title", ""),
+            }
+            for v in versions
+        ],
+    }
+
+
+@router.post("/games/{game_id}/rollback/{version_id}")
+def rollback_game_version(
+    game_id: str,
+    version_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    if game.author_nick != user.nickname and user.role != "admin":
+        raise HTTPException(status_code=403, detail="Откат доступен только автору")
+    ver = db.get(GameVersion, version_id)
+    if not ver or ver.game_id != game_id:
+        raise HTTPException(status_code=404, detail="Версия не найдена")
+    game.current_version_id = ver.id
+    db.commit()
+    return {
+        "id": game.id,
+        "current_version_id": game.current_version_id,
+        "version": f"v{ver.version_number}",
+        "manifest": json.loads(ver.manifest_json),
+    }
+
+
+class ReportGameRequest(BaseModel):
+    reason: str = Field(min_length=2, max_length=120)
+
+
+@router.post("/games/{game_id}/report")
+def report_game(
+    game_id: str,
+    body: ReportGameRequest,
+    db: Session = Depends(get_db),
+):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    db.add(
+        ModerationLog(
+            target_type="report",
+            target_id=game.id,
+            verdict="review",
+            reason=body.reason,
+        )
+    )
+    db.commit()
+    return {"status": "queued", "game_id": game.id}
+
+
+class ParentLinkRequest(BaseModel):
+    child_nick: str = Field(min_length=2, max_length=40)
+    link_code: str = Field(min_length=4, max_length=16)
+
+
+@router.post("/parent/link")
+def link_parent_to_child(
+    body: ParentLinkRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role not in ("parent", "admin"):
+        raise HTTPException(status_code=403, detail="Привязку выполняет аккаунт родителя")
+    child = db.scalar(select(User).where(User.nickname == body.child_nick))
+    if not child:
+        raise HTTPException(status_code=404, detail="Аккаунт ребёнка не найден")
+    child.parent_link_code = body.link_code
+    db.commit()
+    return {"child_nick": child.nickname, "parent_link_code": child.parent_link_code}
+
+
+# ---------------- ASSETS & MODERATION ----------------
+@router.post("/assets/upload")
+async def upload_asset(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalHashStorage = Depends(get_storage),
+):
+    if not user.uploads_allowed:
+        raise HTTPException(status_code=403, detail="Родитель запретил загрузку картинок")
+
+    raw_bytes = await file.read()
+    mod = get_moderation_provider(settings)
+    img_verdict = mod.check_image(raw_bytes)
+    if img_verdict.verdict == "block":
+        raise HTTPException(status_code=400, detail="; ".join(img_verdict.reasons))
+
+    try:
+        content_hash, _ = storage.save_image_strip_exif(raw_bytes)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Некорректный формат изображения")
+
+    asset = db.get(Asset, content_hash)
+    if not asset:
+        asset = Asset(
+            hash=content_hash,
+            kind="sprite",
+            source="uploaded",
+            uploader_nick=user.nickname,
+            status="pending_review",
+            fallback_hash="library_default",
+        )
+        db.add(asset)
+        db.commit()
+
+    return {
+        "hash": asset.hash,
+        "status": asset.status,
+        "fallback_hash": asset.fallback_hash,
+    }
+
+
+@router.get("/assets/{content_hash}")
+def get_asset(
+    content_hash: str,
+    x_user_nick: str = Header(default="kosmokot"),
+    db: Session = Depends(get_db),
+    storage: LocalHashStorage = Depends(get_storage),
+):
+    viewer = x_user_nick.strip().lstrip("@") or "kosmokot"
+    asset = db.get(Asset, content_hash)
+    effective_hash = content_hash
+
+    if asset and asset.status != "approved" and asset.uploader_nick != viewer:
+        # Пока файл не одобрен, другим игрокам отдаётся замена из библиотеки
+        effective_hash = asset.fallback_hash
+
+    data = storage.get_bytes(effective_hash)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Файл не найден")
+    return Response(content=data, media_type="image/png")
+
+
+def _require_moderator(user: User) -> None:
+    if user.role not in ("moderator", "senior_moderator", "admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Недостаточно прав: требуется роль модератора",
+        )
+
+
+@router.get("/moderation/queue")
+def moderation_queue(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_moderator(user)
+    pending_assets = db.scalars(
+        select(Asset).where(Asset.status == "pending_review")
+    ).all()
+    recent_reports = db.scalars(
+        select(ModerationLog)
+        .where(ModerationLog.target_type == "report")
+        .order_by(ModerationLog.id.desc())
+        .limit(20)
+    ).all()
+    all_games = db.scalars(select(Game).order_by(Game.created_at.desc()).limit(30)).all()
+    game_items = []
+    for g in all_games:
+        ver = db.get(GameVersion, g.current_version_id) if g.current_version_id else None
+        if not ver:
+            continue
+        title = json.loads(ver.manifest_json).get("title", g.id)
+        game_items.append(
+            {
+                "id": g.id,
+                "title": title,
+                "template": g.template,
+                "status": ver.status,
+            }
+        )
+
+    # Модератор видит очередь без личных данных автора
+    return {
+        "assets": [
+            {
+                "hash": a.hash,
+                "kind": a.kind,
+                "source": a.source,
+                "status": a.status,
+            }
+            for a in pending_assets
+        ],
+        "reports": [
+            {
+                "id": r.id,
+                "target_id": r.target_id,
+                "reason": r.reason,
+                "verdict": r.verdict,
+            }
+            for r in recent_reports
+        ],
+        "games": game_items,
+    }
+
+
+@router.post("/moderation/decide")
+def moderation_decide(
+    body: ModerationDecisionRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_moderator(user)
+    if body.target_type == "asset":
+        asset = db.get(Asset, body.target_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Ассет не найден")
+        asset.status = body.decision
+        asset.moderation_reason = body.reason
+        db.add(
+            ModerationLog(
+                target_type="asset",
+                target_id=asset.hash,
+                verdict=body.decision,
+                reason=body.reason,
+            )
+        )
+        db.commit()
+        return {"hash": asset.hash, "status": asset.status}
+
+    if body.target_type == "game":
+        game = db.get(Game, body.target_id)
+        if not game or not game.current_version_id:
+            raise HTTPException(status_code=404, detail="Игра не найдена")
+        ver = db.get(GameVersion, game.current_version_id)
+        if not ver:
+            raise HTTPException(status_code=404, detail="Версия не найдена")
+        ver.status = "published" if body.decision == "approved" else "hidden"
+        db.add(
+            ModerationLog(
+                target_type="game",
+                target_id=game.id,
+                verdict=body.decision,
+                reason=body.reason,
+            )
+        )
+        db.commit()
+        return {"game_id": game.id, "status": ver.status}
+
+    raise HTTPException(status_code=400, detail="Неподдерживаемый тип объекта")
+
+
+class BannedWordRequest(BaseModel):
+    word: str = Field(min_length=2, max_length=48)
+
+
+@router.get("/moderation/banned")
+def list_banned_words(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_moderator(user)
+    words = db.scalars(select(BannedWord).order_by(BannedWord.word)).all()
+    return {"words": [{"word": w.word, "added_by": w.added_by} for w in words]}
+
+
+@router.post("/moderation/banned")
+def add_banned_word(
+    body: BannedWordRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role not in ("senior_moderator", "admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Вести стоп-лист может только старший модератор или администратор",
+        )
+    clean = body.word.strip().lower()
+    if not db.get(BannedWord, clean):
+        db.add(BannedWord(word=clean, added_by=user.nickname))
+        db.commit()
+    return {"word": clean}
+
+
+@router.delete("/moderation/banned/{word}")
+def delete_banned_word(
+    word: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role not in ("senior_moderator", "admin"):
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
+    row = db.get(BannedWord, word.strip().lower())
+    if row:
+        db.delete(row)
+        db.commit()
+    return {"deleted": word}
+
+
+class CollectionCreateRequest(BaseModel):
+    title: str = Field(min_length=2, max_length=64)
+    theme: str = Field(default="space", max_length=24)
+    description: str = Field(min_length=2, max_length=160)
+    game_ids: list[str] = Field(default_factory=list)
+
+
+@router.get("/collections")
+def list_collections(db: Session = Depends(get_db)):
+    cols = db.scalars(
+        select(CuratedCollection).order_by(CuratedCollection.created_at.desc())
+    ).all()
+    return {
+        "collections": [
+            {
+                "id": c.id,
+                "title": c.title,
+                "theme": c.theme,
+                "description": c.description,
+                "game_ids": json.loads(c.game_ids_json),
+            }
+            for c in cols
+        ]
+    }
+
+
+@router.post("/collections")
+def create_collection(
+    body: CollectionCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role not in ("curator", "admin"):
+        raise HTTPException(status_code=403, detail="Подборки создаёт куратор контента")
+    col = CuratedCollection(
+        id=f"col-{uuid.uuid4().hex[:8]}",
+        title=body.title.strip(),
+        theme=body.theme,
+        description=body.description.strip(),
+        game_ids_json=json.dumps(body.game_ids),
+        curator_nick=user.nickname,
+    )
+    db.add(col)
+    db.commit()
+    return {"id": col.id, "title": col.title}
+
+
+class AdminSettingsRequest(BaseModel):
+    mock_failure_rate: float = Field(ge=0.0, le=1.0)
+    daily_ai_limit: int = Field(ge=1, le=50)
+
+
+@router.get("/admin/overview")
+def admin_overview(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Доступ только для администратора")
+    logs = db.scalars(
+        select(ModerationLog).order_by(ModerationLog.id.desc()).limit(25)
+    ).all()
+    all_games = db.scalars(select(Game)).all()
+    total_plays = sum(g.plays for g in all_games)
+    total_completions = sum(g.completions for g in all_games)
+    return {
+        "providers": {
+            "llm": settings.provider_llm,
+            "image": settings.provider_image,
+            "stt": settings.provider_stt,
+            "tts": settings.provider_tts,
+            "moderation": settings.provider_moderation,
+        },
+        "metrics": {
+            "total_games": len(all_games),
+            "total_plays": total_plays,
+            "total_completions": total_completions,
+            "estimated_cost_per_game_rub": 0.42,
+        },
+        "mock_failure_rate": float(
+            _runtime_overrides.get("mock_failure_rate", settings.mock_failure_rate)
+        ),
+        "daily_ai_limit": int(
+            _runtime_overrides.get("daily_ai_limit", settings.daily_ai_limit)
+        ),
+        "logs": [
+            {
+                "id": l.id,
+                "target_type": l.target_type,
+                "verdict": l.verdict,
+                "reason": l.reason,
+            }
+            for l in logs
+        ],
+    }
+
+
+@router.post("/admin/settings")
+def update_admin_settings(
+    body: AdminSettingsRequest,
+    user: User = Depends(get_current_user),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Доступ только для администратора")
+    _runtime_overrides["mock_failure_rate"] = body.mock_failure_rate
+    _runtime_overrides["daily_ai_limit"] = body.daily_ai_limit
+    return {
+        "mock_failure_rate": body.mock_failure_rate,
+        "daily_ai_limit": body.daily_ai_limit,
+    }
+
+
+# ---------------- PARENT DEMO ----------------
+@router.post("/parent/limits")
+def update_child_limits(
+    body: ParentLimitRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role not in ("parent", "admin"):
+        raise HTTPException(status_code=403, detail="Доступ только для родителя")
+    child = db.scalar(select(User).where(User.nickname == body.child_nick))
+    if not child:
+        raise HTTPException(status_code=404, detail="Аккаунт ребёнка не найден")
+    child.daily_ai_limit = body.daily_ai_limit
+    child.uploads_allowed = 1 if body.uploads_allowed else 0
+    db.commit()
+    return {
+        "child_nick": child.nickname,
+        "daily_ai_limit": child.daily_ai_limit,
+        "uploads_allowed": bool(child.uploads_allowed),
+    }
