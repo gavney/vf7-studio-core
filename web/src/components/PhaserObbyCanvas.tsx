@@ -39,7 +39,6 @@ export const PhaserObbyCanvas: React.FC<PhaserObbyCanvasProps> = ({
     const CELL = 32;
     const WIDTH = 576;
     const HEIGHT = 224;
-    const heroHex = Number.parseInt(activeSkin.swatch.replace('#', ''), 16) || 0x1e823a;
 
     let player: Phaser.Physics.Arcade.Sprite;
     let cursors: Phaser.Types.Input.Keyboard.CursorKeys | undefined;
@@ -49,75 +48,78 @@ export const PhaserObbyCanvas: React.FC<PhaserObbyCanvasProps> = ({
 
     const sceneConfig: Phaser.Types.Scenes.SettingsConfig | Phaser.Types.Scenes.CreateSceneFromObjectConfig = {
       key: `obby-${gameKey}`,
-      create(this: Phaser.Scene) {
-        this.cameras.main.setBackgroundColor('#141413');
-
-        // Фоновая техническая сетка
-        const grid = this.add.graphics();
-        grid.lineStyle(1, 0x262623, 1);
-        for (let x = 0; x <= WIDTH; x += CELL) {
-          grid.lineBetween(x, 0, x, HEIGHT);
-        }
-        for (let y = 0; y <= HEIGHT; y += CELL) {
-          grid.lineBetween(0, y, WIDTH, y);
-        }
-
-        // Генерация простых текстур на лету (без внешних картинок)
-        const mkRect = (key: string, w: number, h: number, color: number) => {
-          if (this.textures.exists(key)) return;
-          const g = this.add.graphics();
-          g.fillStyle(color, 1);
-          g.fillRoundedRect(0, 0, w, h, 4);
-          g.generateTexture(key, w, h);
-          g.destroy();
+      preload(this: Phaser.Scene) {
+        const loadIfMissing = (k: string, url: string) => {
+          if (!this.textures.exists(k)) this.load.image(k, url);
         };
+        loadIfMissing('obby-hd-hero', '/assets/hd/hd-hero-adventurer.png');
+        loadIfMissing('obby-hd-plat', '/assets/hd/hd-tile-planet.png');
+        loadIfMissing('obby-hd-star', '/assets/hd/hd-item-star.png');
+        loadIfMissing('obby-hd-saw', '/assets/hd/hd-obj-saw.png');
+        loadIfMissing('obby-hd-cp', '/assets/hd/hd-obj-flag-green.png');
+        loadIfMissing('obby-hd-goal', '/assets/hd/hd-obj-door-open.png');
+      },
+      create(this: Phaser.Scene) {
+        this.cameras.main.setBackgroundColor('#0F1522');
 
-        mkRect('plat', CELL, 14, 0x465349);
-        mkRect('hero', 22, 22, heroHex);
-        mkRect('star', 14, 14, 0xe3b84f);
-        mkRect('hazard', 22, 12, 0xb93829);
-        mkRect('cp', 12, 24, 0x64c47e);
-        mkRect('goal', 24, 30, 0x1e823a);
+        // Космические звёзды и сетка
+        const bg = this.add.graphics();
+        bg.fillStyle(0xffffff, 0.45);
+        for (let i = 0; i < 36; i += 1) {
+          bg.fillCircle((i * 73) % WIDTH, (i * 41) % HEIGHT, i % 3 === 0 ? 1.5 : 1);
+        }
+        bg.lineStyle(1, 0x1e293b, 0.5);
+        for (let x = 0; x <= WIDTH; x += CELL) bg.lineBetween(x, 0, x, HEIGHT);
+        for (let y = 0; y <= HEIGHT; y += CELL) bg.lineBetween(0, y, WIDTH, y);
 
         const platforms = this.physics.add.staticGroup();
-        // Стартовая опора, чтобы игрок не провалился
         for (const [px, py, pw] of obby.platforms) {
           for (let i = 0; i < pw; i += 1) {
             const tile = platforms.create(
               (px + i) * CELL + CELL / 2,
               (py + 1) * CELL + 24,
-              'plat'
-            );
+              'obby-hd-plat'
+            ) as Phaser.Physics.Arcade.Sprite;
+            tile.setDisplaySize(CELL, 16);
             tile.refreshBody();
           }
         }
 
         const stars = this.physics.add.staticGroup();
         for (const [sx, sy] of obby.stars) {
-          stars.create(sx * CELL + CELL / 2, sy * CELL + 34, 'star');
+          const st = stars.create(sx * CELL + CELL / 2, sy * CELL + 34, 'obby-hd-star') as Phaser.Physics.Arcade.Sprite;
+          st.setDisplaySize(20, 20);
+          st.refreshBody();
         }
 
         const hazards = this.physics.add.staticGroup();
         for (const [hx, hy] of obby.hazards) {
-          hazards.create(hx * CELL + CELL / 2, (hy + 1) * CELL + 16, 'hazard');
+          const hz = hazards.create(hx * CELL + CELL / 2, (hy + 1) * CELL + 14, 'obby-hd-saw') as Phaser.Physics.Arcade.Sprite;
+          hz.setDisplaySize(22, 22);
+          hz.refreshBody();
         }
 
         const checkpoints = this.physics.add.staticGroup();
         for (const [cx, cy] of obby.checkpoints) {
-          checkpoints.create(cx * CELL + CELL / 2, cy * CELL + 24, 'cp');
+          const cp = checkpoints.create(cx * CELL + CELL / 2, cy * CELL + 22, 'obby-hd-cp') as Phaser.Physics.Arcade.Sprite;
+          cp.setDisplaySize(20, 26);
+          cp.refreshBody();
         }
 
         const goal = this.physics.add.staticSprite(
           obby.goal[0] * CELL + CELL / 2,
-          obby.goal[1] * CELL + 28,
-          'goal'
+          obby.goal[1] * CELL + 24,
+          'obby-hd-goal'
         );
+        goal.setDisplaySize(28, 34);
+        goal.refreshBody();
 
         const startX = obby.platforms[0][0] * CELL + 20;
         const startY = obby.platforms[0][1] * CELL;
         checkpointPos = { x: startX, y: startY };
 
-        player = this.physics.add.sprite(startX, startY, 'hero');
+        player = this.physics.add.sprite(startX, startY, 'obby-hd-hero');
+        player.setDisplaySize(24, 30);
         player.setCollideWorldBounds(false);
         player.setBounce(0.05);
 
@@ -268,7 +270,7 @@ export const PhaserObbyCanvas: React.FC<PhaserObbyCanvasProps> = ({
               onPointerUp={() => (inputRef.current.left = false)}
               onPointerLeave={() => (inputRef.current.left = false)}
               onPointerCancel={() => (inputRef.current.left = false)}
-              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
+              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--text-primary)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -283,7 +285,7 @@ export const PhaserObbyCanvas: React.FC<PhaserObbyCanvasProps> = ({
               onPointerUp={() => (inputRef.current.right = false)}
               onPointerLeave={() => (inputRef.current.right = false)}
               onPointerCancel={() => (inputRef.current.right = false)}
-              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
+              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--text-primary)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
             >
               <ArrowRight className="w-4 h-4" />
             </button>

@@ -208,6 +208,33 @@ export const GameCoverArt: React.FC<GameCoverArtProps> = ({
         )}
 
       </svg>
+
+      {/* HD-спрайты поверх обложек для узнаваемости жанров */}
+      {(() => {
+        const iconMap: Partial<Record<CoverMotif, string>> = {
+          crater: '/assets/hd/hd-hero-adventurer.png',
+          map: '/assets/hd/hd-hero-ship-blue.png',
+          flask: '/assets/hd/hd-decor-flower-red.png',
+          runner: '/assets/hd/hd-hero-ship-green.png',
+          match: '/assets/hd/hd-item-key-yellow.png',
+          construct: '/assets/hd/hd-hero-robot.png',
+          lava: '/assets/hd/hd-item-gem-red.png',
+          clinic: '/assets/hd/hd-item-heart.png',
+          dentist: '/assets/hd/hd-hero-panda.png',
+          bakery: '/assets/hd/hd-item-donut.png',
+          farm: '/assets/hd/hd-obj-house.png',
+          garage: '/assets/hd/hd-hero-car-red.png',
+        };
+        const src = iconMap[motif];
+        if (!src) return null;
+        return (
+          <img
+            src={src}
+            alt=""
+            className="w-14 h-14 object-contain absolute right-3 bottom-3 drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] pointer-events-none"
+          />
+        );
+      })()}
     </div>
   );
 };

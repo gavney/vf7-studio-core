@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-react';
-import type { ConstructWorld, HeroSkin, TileTexture } from '../types/game';
+import type { ConstructWorld, HeroSkin } from '../types/game';
 import { soundFx } from '../utils/soundFx';
 
 interface PhaserConstructCanvasProps {
@@ -10,18 +10,6 @@ interface PhaserConstructCanvasProps {
   gameKey: string;
   onWin?: () => void;
 }
-
-const TEXTURE_PALETTES: Record<
-  TileTexture,
-  { base: number; top: number; detail: number }
-> = {
-  grass: { base: 0x5c4734, top: 0x2c8a45, detail: 0x3b2c1e },
-  stone: { base: 0x52565a, top: 0x73787d, detail: 0x34373b },
-  metal: { base: 0x39454e, top: 0x627482, detail: 0x222a30 },
-  ice: { base: 0x4b748a, top: 0x9bd2e8, detail: 0x325163 },
-  clinic: { base: 0xcfdad3, top: 0x1e823a, detail: 0x99aba0 },
-  wood: { base: 0x6e4e31, top: 0x946b44, detail: 0x47311d },
-};
 
 export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
   world,
@@ -55,8 +43,6 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
     const CELL = 32;
     const WIDTH = world.width * CELL;
     const HEIGHT = world.height * CELL;
-    const heroHex =
-      Number.parseInt(activeSkin.swatch.replace('#', ''), 16) || 0x1e823a;
 
     let player: Phaser.Physics.Arcade.Sprite;
     let cursors: Phaser.Types.Input.Keyboard.CursorKeys | undefined;
@@ -80,114 +66,31 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
       );
 
     const sceneConfig: Phaser.Types.Scenes.CreateSceneFromObjectConfig = {
+      preload(this: Phaser.Scene) {
+        const loadIfMissing = (k: string, url: string) => {
+          if (!this.textures.exists(k)) this.load.image(k, url);
+        };
+        loadIfMissing('c-hd-hero', '/assets/hd/hd-hero-robot.png');
+        loadIfMissing('c-hd-coin', '/assets/hd/hd-item-coin-gold.png');
+        loadIfMissing('c-hd-hazard', '/assets/hd/hd-obj-saw.png');
+        loadIfMissing('c-hd-bounce', '/assets/hd/hd-tile-crate-warn.png');
+        loadIfMissing('c-hd-enemy', '/assets/hd/hd-enemy-slime-purple.png');
+        loadIfMissing('c-hd-cp', '/assets/hd/hd-obj-flag-green.png');
+        loadIfMissing('c-hd-goal', '/assets/hd/hd-obj-door-open.png');
+        loadIfMissing('c-hd-tile-grass', '/assets/hd/hd-tile-grass.png');
+        loadIfMissing('c-hd-tile-stone', '/assets/hd/hd-tile-stone.png');
+        loadIfMissing('c-hd-tile-metal', '/assets/hd/hd-tile-brick-grey.png');
+        loadIfMissing('c-hd-tile-ice', '/assets/hd/hd-tile-snow.png');
+        loadIfMissing('c-hd-tile-wood', '/assets/hd/hd-tile-crate.png');
+        loadIfMissing('c-hd-tile-clinic', '/assets/hd/hd-tile-brick-brown.png');
+      },
       create(this: Phaser.Scene) {
-        this.cameras.main.setBackgroundColor('#141413');
+        this.cameras.main.setBackgroundColor('#121720');
 
-        // Фоновая текстурная сетка
         const bg = this.add.graphics();
-        bg.lineStyle(1, 0x242421, 1);
+        bg.lineStyle(1, 0x222c3a, 0.7);
         for (let x = 0; x <= WIDTH; x += CELL) bg.lineBetween(x, 0, x, HEIGHT);
         for (let y = 0; y <= HEIGHT; y += CELL) bg.lineBetween(0, y, WIDTH, y);
-
-        // Процедурные текстуры тайлов (трава, камень, металл, лёд, клиника, дерево)
-        (Object.keys(TEXTURE_PALETTES) as TileTexture[]).forEach((texKey) => {
-          const key = `tile-${texKey}`;
-          if (this.textures.exists(key)) return;
-          const pal = TEXTURE_PALETTES[texKey];
-          const g = this.add.graphics();
-          g.fillStyle(pal.base, 1);
-          g.fillRect(0, 0, CELL, CELL);
-          // Верхний срез / полоса текстуры
-          g.fillStyle(pal.top, 1);
-          g.fillRect(0, 0, CELL, 7);
-          // Кирпичики / заклёпки / текстурные пятна
-          g.fillStyle(pal.detail, 1);
-          g.fillRect(4, 13, 8, 4);
-          g.fillRect(18, 19, 9, 4);
-          g.fillRect(8, 25, 10, 3);
-          g.lineStyle(1, 0x141413, 0.35);
-          g.strokeRect(0, 0, CELL, CELL);
-          g.generateTexture(key, CELL, CELL);
-          g.destroy();
-        });
-
-        // Текстура героя с глазами и щитком
-        if (!this.textures.exists('c-hero')) {
-          const g = this.add.graphics();
-          g.fillStyle(heroHex, 1);
-          g.fillRoundedRect(0, 0, 24, 26, 4);
-          g.fillStyle(0xf9f8f6, 1);
-          g.fillRect(5, 6, 4, 4);
-          g.fillRect(15, 6, 4, 4);
-          g.fillStyle(0x1e823a, 1);
-          g.fillRect(4, 16, 16, 4);
-          g.generateTexture('c-hero', 24, 26);
-          g.destroy();
-        }
-
-        // Текстура монеты (гранёный кристалл/монета)
-        if (!this.textures.exists('c-coin')) {
-          const g = this.add.graphics();
-          g.fillStyle(0xe3b84f, 1);
-          g.fillCircle(10, 10, 8);
-          g.fillStyle(0xf9f0c2, 1);
-          g.fillRect(7, 5, 3, 6);
-          g.generateTexture('c-coin', 20, 20);
-          g.destroy();
-        }
-
-        // Текстура шипов / лавы
-        if (!this.textures.exists('c-hazard')) {
-          const g = this.add.graphics();
-          g.fillStyle(0xb93829, 1);
-          g.fillTriangle(2, 24, 9, 6, 16, 24);
-          g.fillTriangle(14, 24, 21, 6, 28, 24);
-          g.generateTexture('c-hazard', 30, 24);
-          g.destroy();
-        }
-
-        // Текстура батута
-        if (!this.textures.exists('c-bounce')) {
-          const g = this.add.graphics();
-          g.fillStyle(0x3a4e3c, 1);
-          g.fillRect(2, 14, 26, 10);
-          g.fillStyle(0x64c47e, 1);
-          g.fillRoundedRect(0, 6, 30, 8, 3);
-          g.generateTexture('c-bounce', 30, 24);
-          g.destroy();
-        }
-
-        // Текстура патрульного дрона
-        if (!this.textures.exists('c-enemy')) {
-          const g = this.add.graphics();
-          g.fillStyle(0x8e3b2e, 1);
-          g.fillRoundedRect(0, 2, 24, 20, 5);
-          g.fillStyle(0xf6c344, 1);
-          g.fillRect(5, 8, 5, 4);
-          g.fillRect(14, 8, 5, 4);
-          g.generateTexture('c-enemy', 24, 24);
-          g.destroy();
-        }
-
-        // Текстура чекпоинта и финиша
-        if (!this.textures.exists('c-cp')) {
-          const g = this.add.graphics();
-          g.fillStyle(0xd4d4ce, 1);
-          g.fillRect(4, 2, 3, 28);
-          g.fillStyle(0x64c47e, 1);
-          g.fillRect(7, 3, 14, 10);
-          g.generateTexture('c-cp', 24, 30);
-          g.destroy();
-        }
-        if (!this.textures.exists('c-goal')) {
-          const g = this.add.graphics();
-          g.fillStyle(0x1e823a, 1);
-          g.fillRoundedRect(2, 2, 24, 28, 5);
-          g.fillStyle(0xd4f2dc, 1);
-          g.fillRoundedRect(7, 7, 14, 18, 3);
-          g.generateTexture('c-goal', 28, 32);
-          g.destroy();
-        }
 
         const solids = this.physics.add.staticGroup();
         const coins = this.physics.add.staticGroup();
@@ -200,20 +103,32 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
           const cx = obj.x * CELL + CELL / 2;
           const cy = obj.y * CELL + CELL / 2;
           if (obj.kind === 'solid') {
-            const tile = solids.create(cx, cy, `tile-${obj.texture || world.tileTexture}`);
+            const tile = solids.create(cx, cy, `c-hd-tile-${obj.texture || world.tileTexture}`) as Phaser.Physics.Arcade.Sprite;
+            tile.setDisplaySize(CELL, CELL);
             tile.refreshBody();
           } else if (obj.kind === 'coin') {
-            coins.create(cx, cy, 'c-coin');
+            const sp = coins.create(cx, cy, 'c-hd-coin') as Phaser.Physics.Arcade.Sprite;
+            sp.setDisplaySize(22, 22);
+            sp.refreshBody();
           } else if (obj.kind === 'hazard') {
-            hazards.create(cx, cy + 4, 'c-hazard');
+            const sp = hazards.create(cx, cy + 4, 'c-hd-hazard') as Phaser.Physics.Arcade.Sprite;
+            sp.setDisplaySize(26, 26);
+            sp.refreshBody();
           } else if (obj.kind === 'bounce') {
-            bounces.create(cx, cy + 4, 'c-bounce');
+            const sp = bounces.create(cx, cy + 4, 'c-hd-bounce') as Phaser.Physics.Arcade.Sprite;
+            sp.setDisplaySize(30, 24);
+            sp.refreshBody();
           } else if (obj.kind === 'checkpoint') {
-            checkpoints.create(cx, cy, 'c-cp');
+            const sp = checkpoints.create(cx, cy, 'c-hd-cp') as Phaser.Physics.Arcade.Sprite;
+            sp.setDisplaySize(24, 30);
+            sp.refreshBody();
           } else if (obj.kind === 'goal') {
-            goals.create(cx, cy, 'c-goal');
+            const sp = goals.create(cx, cy, 'c-hd-goal') as Phaser.Physics.Arcade.Sprite;
+            sp.setDisplaySize(28, 32);
+            sp.refreshBody();
           } else if (obj.kind === 'enemy') {
-            const en = this.physics.add.sprite(cx, cy, 'c-enemy');
+            const en = this.physics.add.sprite(cx, cy, 'c-hd-enemy');
+            en.setDisplaySize(26, 24);
             (en.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
             enemies.push({
               sprite: en,
@@ -227,8 +142,9 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
         player = this.physics.add.sprite(
           checkpointPos.x,
           checkpointPos.y,
-          'c-hero'
+          'c-hd-hero'
         );
+        player.setDisplaySize(26, 28);
         player.setCollideWorldBounds(true);
 
         this.physics.add.collider(player, solids);
@@ -401,7 +317,7 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
               onPointerUp={() => (inputRef.current.left = false)}
               onPointerLeave={() => (inputRef.current.left = false)}
               onPointerCancel={() => (inputRef.current.left = false)}
-              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
+              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--text-primary)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -416,7 +332,7 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
               onPointerUp={() => (inputRef.current.right = false)}
               onPointerLeave={() => (inputRef.current.right = false)}
               onPointerCancel={() => (inputRef.current.right = false)}
-              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
+              className="w-12 h-11 sm:w-9 sm:h-9 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--text-primary)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] flex items-center justify-center cursor-pointer touch-none select-none"
             >
               <ArrowRight className="w-4 h-4" />
             </button>

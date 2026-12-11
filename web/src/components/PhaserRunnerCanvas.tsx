@@ -50,7 +50,6 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
     const WIDTH = 576;
     const HEIGHT = 210;
     const LANE_Y = [46, 105, 164, 185];
-    const heroHex = Number.parseInt(activeSkin.swatch.replace('#', ''), 16) || 0x1e823a;
 
     let player: Phaser.Physics.Arcade.Sprite;
     let itemsGroup: Phaser.Physics.Arcade.Group;
@@ -62,30 +61,27 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
     let spawnTimer = 0;
 
     const sceneConfig: Phaser.Types.Scenes.CreateSceneFromObjectConfig = {
+      preload(this: Phaser.Scene) {
+        const loadIfMissing = (k: string, url: string) => {
+          if (!this.textures.exists(k)) this.load.image(k, url);
+        };
+        loadIfMissing('rn-hd-hero', '/assets/hd/hd-hero-ship-green.png');
+        loadIfMissing('rn-hd-coin', '/assets/hd/hd-item-bolt.png');
+        loadIfMissing('rn-hd-obs', '/assets/hd/hd-obj-saw.png');
+        loadIfMissing('rn-hd-shield', '/assets/hd/hd-item-shield.png');
+      },
       create(this: Phaser.Scene) {
-        this.cameras.main.setBackgroundColor('#141413');
+        this.cameras.main.setBackgroundColor('#0F1722');
 
         const lines = this.add.graphics();
-        lines.lineStyle(1, 0x2a2a26, 1);
+        lines.lineStyle(2, 0x243447, 1);
         for (let i = 0; i < runner.lanes; i += 1) {
           lines.lineBetween(0, LANE_Y[i], WIDTH, LANE_Y[i]);
         }
 
-        const mkTex = (key: string, w: number, h: number, color: number) => {
-          if (this.textures.exists(key)) return;
-          const g = this.add.graphics();
-          g.fillStyle(color, 1);
-          g.fillRoundedRect(0, 0, w, h, 4);
-          g.generateTexture(key, w, h);
-          g.destroy();
-        };
-
-        mkTex('runner-hero', 26, 24, heroHex);
-        mkTex('runner-coin', 16, 16, 0xe3b84f);
-        mkTex('runner-obs', 18, 22, 0xb93829);
-        mkTex('runner-shield', 16, 16, 0x38bdf8);
-
-        player = this.physics.add.sprite(64, LANE_Y[1], 'runner-hero');
+        player = this.physics.add.sprite(64, LANE_Y[1], 'rn-hd-hero');
+        player.setDisplaySize(30, 30);
+        player.setAngle(90);
         itemsGroup = this.physics.add.group();
 
         this.physics.add.overlap(player, itemsGroup, (_p, obj) => {
@@ -147,12 +143,13 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
           const lane = Math.floor(Math.random() * runner.lanes);
           const roll = Math.random();
           const kind = roll < 0.38 ? 'obs' : roll > 0.91 && !hasShield ? 'shield' : 'coin';
-          const tex = kind === 'obs' ? 'runner-obs' : kind === 'shield' ? 'runner-shield' : 'runner-coin';
+          const tex = kind === 'obs' ? 'rn-hd-obs' : kind === 'shield' ? 'rn-hd-shield' : 'rn-hd-coin';
           const sp = itemsGroup.create(
             WIDTH + 20,
             LANE_Y[lane],
             tex
           ) as Phaser.Physics.Arcade.Sprite;
+          sp.setDisplaySize(22, 22);
           sp.setData('kind', kind);
           sp.setVelocityX(-speedPx);
         }
@@ -239,7 +236,7 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
               e.preventDefault();
               shiftLane(-1);
             }}
-            className="h-11 sm:h-9 px-4 rounded-[6px] bg-[var(--bg-recessed)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer touch-none select-none"
+            className="h-11 sm:h-9 px-4 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--text-primary)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer touch-none select-none"
           >
             <ArrowUp className="w-4 h-4" />
             Вверх
@@ -251,7 +248,7 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
               e.preventDefault();
               shiftLane(1);
             }}
-            className="h-11 sm:h-9 px-4 rounded-[6px] bg-[var(--bg-recessed)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer touch-none select-none"
+            className="h-11 sm:h-9 px-4 rounded-[6px] bg-[var(--bg-recessed)] text-[var(--text-primary)] active:bg-[var(--accent)] active:text-white border border-[var(--border-strong)] text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer touch-none select-none"
           >
             <ArrowDown className="w-4 h-4" />
             Вниз
