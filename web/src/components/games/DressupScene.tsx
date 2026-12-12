@@ -91,136 +91,173 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
         {/* Визуальная сцена сборки */}
         <div className="md:col-span-6 rounded-[12px] border border-[#2E3642] overflow-hidden bg-gradient-to-b from-[#1B2330] via-[#171E28] to-[#11151B] p-4 flex flex-col items-center justify-between gap-2">
           {isCarMode ? (
-            <svg viewBox="0 0 380 190" className="w-full max-w-[380px] h-auto select-none">
+            <svg viewBox="0 0 420 205" className="w-full max-w-[420px] h-auto select-none">
               <defs>
                 <linearGradient id="carSky" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1B2838" />
-                  <stop offset="100%" stopColor="#111822" />
+                  <stop offset="0%" stopColor="#16202E" />
+                  <stop offset="65%" stopColor="#0E141E" />
+                  <stop offset="100%" stopColor="#090D14" />
+                </linearGradient>
+                <linearGradient id="bodyMetallic" x1="0" y1="0" x2="0.85" y2="1">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
+                  <stop offset="18%" stopColor={bodyColor} />
+                  <stop offset="68%" stopColor={bodyColor} />
+                  <stop offset="100%" stopColor="#0A0F14" />
                 </linearGradient>
                 <linearGradient id="carGlass" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.9" />
-                  <stop offset="100%" stopColor="#1E3A8A" stopOpacity="0.85" />
+                  <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.95" />
+                  <stop offset="45%" stopColor="#0284C7" stopOpacity="0.85" />
+                  <stop offset="100%" stopColor="#0F172A" stopOpacity="0.96" />
+                </linearGradient>
+                <linearGradient id="rimMetal" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#F8FAFC" />
+                  <stop offset="50%" stopColor="#94A3B8" />
+                  <stop offset="100%" stopColor="#475569" />
                 </linearGradient>
                 <linearGradient id="flameGrad" x1="1" y1="0" x2="0" y2="0">
                   <stop offset="0%" stopColor="#FEF08A" />
-                  <stop offset="50%" stopColor="#F97316" />
+                  <stop offset="45%" stopColor="#F97316" />
                   <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
                 </linearGradient>
+                <radialGradient id="headBeam" cx="0%" cy="50%" r="100%">
+                  <stop offset="0%" stopColor="#FEF9C3" stopOpacity="0.55" />
+                  <stop offset="100%" stopColor="#FEF08A" stopOpacity="0" />
+                </radialGradient>
               </defs>
 
-              {/* Фон гаража / трека */}
-              <rect x="0" y="0" width="380" height="190" rx="10" fill="url(#carSky)" />
-              <line x1="20" y1="36" x2="360" y2="36" stroke="#2D3D52" strokeWidth="1" strokeDasharray="6 6" />
-              <rect x="40" y="16" width="60" height="4" rx="2" fill="#4ADE80" fillOpacity="0.35" />
-              <rect x="160" y="16" width="60" height="4" rx="2" fill="#4ADE80" fillOpacity="0.35" />
-              <rect x="280" y="16" width="60" height="4" rx="2" fill="#4ADE80" fillOpacity="0.35" />
+              {/* Студийный шоурум / трек с верхним софтбоксом */}
+              <rect x="0" y="0" width="420" height="205" rx="12" fill="url(#carSky)" />
+              <rect x="75" y="14" width="110" height="4" rx="2" fill="#E2E8F0" fillOpacity="0.45" />
+              <rect x="235" y="14" width="110" height="4" rx="2" fill="#E2E8F0" fillOpacity="0.45" />
+              <ellipse cx="215" cy="95" rx="165" ry="62" fill={bodyColor} fillOpacity="0.12" />
 
-              {/* Дорожное полотно */}
-              <rect x="0" y="138" width="380" height="52" fill="#1E232B" />
-              <line x1="0" y1="138" x2="380" y2="138" stroke="#364152" strokeWidth="2" />
-              {[24, 96, 168, 240, 312].map((lx) => (
+              {/* Асфальтовое покрытие и разметка */}
+              <rect x="0" y="146" width="420" height="59" fill="#171C24" />
+              <line x1="0" y1="146" x2="420" y2="146" stroke="#334155" strokeWidth="1.8" />
+              {[22, 102, 182, 262, 342].map((lx) => (
                 <rect
                   key={lx}
                   x={lx}
-                  y="162"
-                  width="38"
-                  height="4"
-                  rx="2"
+                  y="174"
+                  width={dressupWon ? 54 : 36}
+                  height="3.5"
+                  rx="1.8"
                   fill={dressupWon ? '#4ADE80' : '#475569'}
-                  fillOpacity={dressupWon ? 0.7 : 0.45}
+                  fillOpacity={dressupWon ? 0.75 : 0.45}
                 />
               ))}
 
-              {/* Тень под болидом */}
-              <ellipse cx="192" cy="144" rx="126" ry="9" fill="#090B0E" fillOpacity="0.75" />
+              {/* Мягкая контактная тень под днищем */}
+              <ellipse cx="212" cy="153" rx="154" ry="11" fill="#040608" fillOpacity="0.88" />
 
-              {/* Эффект выхлопа / Турбо-пламя */}
-              {isTurbo ? (
+              {/* Нитро / выхлопная вспышка при Турбо */}
+              {isTurbo && (
                 <g>
-                  <path d="M56 112 L8 104 L22 114 L4 120 L56 124 Z" fill="url(#flameGrad)" />
-                  <path d="M56 114 L24 114 L30 119 L56 121 Z" fill="#E0F2FE" fillOpacity="0.85" />
+                  <path d="M54 128 L6 120 L22 130 L4 137 L54 140 Z" fill="url(#flameGrad)" />
+                  <path d="M54 130 L24 131 L30 135 L54 137 Z" fill="#E0F2FE" fillOpacity="0.9" />
                 </g>
-              ) : (
-                <circle cx="42" cy="118" r="6" fill={boostTone} fillOpacity="0.35" />
               )}
 
-              {/* Задний спойлер (зависит от кузова) */}
+              {/* Заднее карбоновое антикрыло / спойлер */}
               {isRocketBody ? (
-                <path
-                  d="M66 96 L48 64 L78 68 L94 94 Z"
-                  fill={bodyColor}
-                  stroke="#E2E8F0"
-                  strokeOpacity="0.45"
-                  strokeWidth="1.5"
-                />
+                <g>
+                  <path d="M74 98 L62 66 L72 66 L86 98 Z" fill="#1E293B" />
+                  <path d="M44 62 C64 56, 88 58, 96 67 L54 71 Z" fill={bodyColor} stroke="#F8FAFC" strokeOpacity="0.5" strokeWidth="1.2" />
+                </g>
               ) : isSprintBody ? (
                 <g>
-                  <rect x="64" y="76" width="6" height="22" fill="#334155" />
-                  <path d="M52 72 L86 76 L84 82 L50 78 Z" fill={bodyColor} stroke="#E2E8F0" strokeOpacity="0.4" />
+                  <path d="M70 98 L64 78 L71 78 L80 98 Z" fill="#1E293B" />
+                  <path d="M52 75 L90 79 L88 85 L48 81 Z" fill="#0F172A" stroke="#64748B" strokeWidth="1" />
                 </g>
               ) : (
-                <path d="M58 88 L78 86 L82 96 L56 96 Z" fill={bodyColor} stroke="#E2E8F0" strokeOpacity="0.35" />
+                <path d="M54 96 C66 90, 82 90, 92 98 L58 102 Z" fill={bodyColor} stroke="#E2E8F0" strokeOpacity="0.35" />
               )}
 
-              {/* Основной кузов болида */}
+              {/* Скульптурный плавный кузов GT-спорткара (кривые Безье) */}
               <path
                 d={
                   isRocketBody
-                    ? 'M56 124 L66 96 L124 90 L158 66 L228 66 L278 92 L332 104 L336 126 L296 132 L82 132 Z'
-                    : 'M58 124 L68 96 L118 92 L154 68 L226 68 L272 94 L326 106 L330 128 L292 132 L80 132 Z'
+                    ? 'M48 134 C46 114, 52 100, 74 96 C102 92, 132 62, 188 60 C236 58, 272 78, 304 92 C338 97, 366 105, 372 124 C374 133, 368 140, 354 142 L66 142 C54 142, 49 139, 48 134 Z'
+                    : 'M52 135 C50 115, 58 100, 78 96 C108 93, 138 64, 192 63 C238 62, 270 81, 300 94 C334 99, 362 108, 368 126 C370 134, 364 140, 350 142 L68 142 C56 142, 52 139, 52 135 Z'
                 }
                 fill={bodyColor}
-                stroke="#F8FAFC"
-                strokeOpacity="0.45"
-                strokeWidth="1.8"
               />
-
-              {/* Нижний аэро-обвес и диффузор */}
-              <path d="M62 126 L328 126 L320 134 L70 134 Z" fill="#0F172A" />
-
-              {/* Светящаяся батарея на борту */}
-              <rect x="134" y="106" width="96" height="10" rx="5" fill="#0F172A" stroke="#334155" />
-              <rect x="137" y="108.5" width={isTurbo ? 88 : 66} height="5" rx="2.5" fill={boostTone} />
-
-              {/* Кабина и лобовое стекло */}
+              {/* Металлический блик и объём по борту */}
               <path
-                d="M152 92 L166 72 L222 72 L258 92 Z"
-                fill="url(#carGlass)"
-                stroke="#BAE6FD"
-                strokeOpacity="0.6"
-                strokeWidth="1.4"
+                d="M54 134 C53 116, 62 101, 80 97 C110 94, 140 65, 192 64 C236 63, 268 81, 298 95 C332 100, 360 109, 366 126 L350 140 L68 140 Z"
+                fill="url(#bodyMetallic)"
               />
-              <line x1="196" y1="72" x2="192" y2="92" stroke="#0F172A" strokeWidth="2.5" />
+              {/* Линия плеча кузова и глянцевый хайлайт */}
+              <path
+                d="M72 103 C124 98, 250 96, 344 114"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeOpacity="0.55"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
 
-              {/* Фары и стоп-сигнал */}
-              <path d="M312 108 L330 110 L328 117 L308 115 Z" fill="#FEF08A" />
-              <path d="M330 112 L372 104 L372 126 L330 117 Z" fill="#FEF08A" fillOpacity="0.14" />
-              <rect x="57" y="102" width="8" height="12" rx="2" fill="#EF4444" />
+              {/* Карбоновый сплиттер, порог и задний диффузор */}
+              <path d="M52 137 L366 137 C368 143, 360 146, 348 146 L62 146 C54 146, 50 142, 52 137 Z" fill="#0B0F17" />
+              <rect x="148" y="138" width="112" height="3" rx="1.5" fill={boostTone} fillOpacity="0.85" />
 
-              {/* Номер на двери */}
-              <rect x="172" y="95" width="32" height="10" rx="3" fill="#0F172A" fillOpacity="0.6" />
-              <text x="188" y="103" textAnchor="middle" fill="#F8FAFC" fontSize="8" fontFamily="monospace" fontWeight="bold">
+              {/* Аэродинамический воздухозаборник на двери */}
+              <path d="M198 106 C214 106, 232 114, 238 128 L184 128 C186 116, 190 108, 198 106 Z" fill="#0F172A" fillOpacity="0.72" />
+              <rect x="192" y="114" width="38" height="4" rx="2" fill={boostTone} />
+
+              {/* Остекление салона (лобовое + боковое стекло + стойка) */}
+              <path
+                d="M128 93 C144 74, 168 68, 196 68 C230 68, 260 80, 282 94 L128 93 Z"
+                fill="url(#carGlass)"
+                stroke="#E0F2FE"
+                strokeOpacity="0.55"
+                strokeWidth="1.2"
+              />
+              <path d="M192 68 L184 94" stroke="#0B0F17" strokeWidth="3.5" />
+              <path d="M150 76 L176 74 L164 89 L142 89 Z" fill="#FFFFFF" fillOpacity="0.24" />
+
+              {/* Матричные LED-фары с лучом и LED-полоса стоп-сигнала */}
+              <path d="M326 110 C342 110, 356 115, 363 122 L334 121 Z" fill="#FEF08A" />
+              <path d="M362 118 L418 102 L418 138 L360 124 Z" fill="url(#headBeam)" />
+              <path d="M51 107 L64 109 L62 116 L50 114 Z" fill="#EF4444" />
+
+              {/* Код болида на двери */}
+              <rect x="150" y="102" width="32" height="12" rx="3" fill="#090D14" fillOpacity="0.7" />
+              <text x="166" y="111" textAnchor="middle" fill="#F8FAFC" fontSize="8" fontFamily="monospace" fontWeight="bold">
                 {activeSkin.code}
               </text>
 
-              {/* Колёсные арки и колёса */}
-              {[108, 274].map((wx) => (
+              {/* Колёсные арки, резина, тормозные диски с суппортом и 5-спицевые литые диски */}
+              {[110, 304].map((wx) => (
                 <g key={wx}>
-                  <circle cx={wx} cy="130" r="24" fill="#090C10" />
+                  <path d={`M${wx - 33} 144 A33 33 0 0 1 ${wx + 33} 144 Z`} fill="#05070A" />
                   <circle
                     cx={wx}
-                    cy="130"
-                    r="21"
+                    cy="140"
+                    r="27"
                     fill={wheelTone}
-                    stroke={isWinterTire ? '#BAE6FD' : '#475569'}
-                    strokeWidth={isWinterTire ? 3 : 2}
-                    strokeDasharray={isWinterTire ? '5 4' : undefined}
+                    stroke={isWinterTire ? '#BAE6FD' : '#1E293B'}
+                    strokeWidth={isWinterTire ? 3 : 2.2}
+                    strokeDasharray={isWinterTire ? '6 4' : undefined}
                   />
-                  <circle cx={wx} cy="130" r="12" fill="#CBD5E1" />
-                  <circle cx={wx} cy="130" r="5" fill={bodyColor} />
-                  <line x1={wx - 10} y1="130" x2={wx + 10} y2="130" stroke="#334155" strokeWidth="2" />
-                  <line x1={wx} y1="120" x2={wx} y2="140" stroke="#334155" strokeWidth="2" />
-                  <line x1={wx - 7} y1="123" x2={wx + 7} y2="137" stroke="#334155" strokeWidth="1.5" />
+                  {/* Тормозной диск и яркий суппорт */}
+                  <circle cx={wx} cy="140" r="18" fill="#475569" />
+                  <path d={`M${wx + 6} 127 A15 15 0 0 1 ${wx + 15} 140 L${wx + 8} 140 Z`} fill="#EF4444" />
+                  {/* Литой 5-спицевый диск */}
+                  <circle cx={wx} cy="140" r="19" fill="none" stroke="url(#rimMetal)" strokeWidth="2.8" />
+                  {[0, 72, 144, 216, 288].map((deg) => (
+                    <line
+                      key={deg}
+                      x1={wx}
+                      y1="140"
+                      x2={wx + Math.cos((deg * Math.PI) / 180) * 17}
+                      y2={140 + Math.sin((deg * Math.PI) / 180) * 17}
+                      stroke="url(#rimMetal)"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                    />
+                  ))}
+                  <circle cx={wx} cy="140" r="5.5" fill={bodyColor} stroke="#F8FAFC" strokeWidth="1" />
                 </g>
               ))}
             </svg>
