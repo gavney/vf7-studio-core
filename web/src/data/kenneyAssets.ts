@@ -62,6 +62,8 @@ const HD_DEFS: HdTuple[] = [
   ['hd-enemy-robot-red', 'Охранный робот (HD)', 'enemies', 'enemy', 38, 42, { hp: 110, damage: 20, speed: 85, ai: 'shooter', score: 110 }],
   ['hd-enemy-ufo-red', 'Боевой НЛО (HD)', 'enemies', 'enemy', 44, 44, { hp: 95, damage: 22, speed: 95, ai: 'shooter', score: 120 }],
   ['hd-enemy-ufo-green', 'Разведчик НЛО (HD)', 'enemies', 'enemy', 40, 40, { hp: 70, damage: 16, speed: 115, ai: 'flyer', score: 90 }],
+  ['hd-enemy-uav-scout', 'БПЛА-разведчик (Фото)', 'enemies', 'enemy', 50, 32, { hp: 65, damage: 15, speed: 112, ai: 'flyer', score: 85 }],
+  ['hd-enemy-uav-strike', 'Ударный БПЛА-М2 (Фото)', 'enemies', 'enemy', 58, 28, { hp: 85, damage: 18, speed: 100, ai: 'shooter', score: 110 }],
   ['hd-enemy-ship-black', 'Эсминец Тьмы (HD)', 'enemies', 'enemy', 42, 36, { hp: 85, damage: 20, speed: 90, ai: 'shooter', score: 100 }],
   ['hd-enemy-ship-red', 'Крейсер Босс (HD)', 'enemies', 'enemy', 60, 52, { hp: 360, damage: 26, speed: 75, ai: 'boss', score: 500 }],
   ['hd-enemy-ship-blue', 'Перехватчик врага (HD)', 'enemies', 'enemy', 38, 34, { hp: 65, damage: 16, speed: 105, ai: 'drift', score: 75 }],
