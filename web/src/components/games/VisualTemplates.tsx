@@ -79,7 +79,10 @@ export const ClickerScene: React.FC<{
   setClickPopups,
   onWin,
 }) => {
-  const progress = Math.min(100, Math.round((clickScore / clickerData.targetScore) * 100));
+  const [stage, setStage] = React.useState(1);
+  const [prestigeMult, setPrestigeMult] = React.useState(1);
+  const currentTarget = Math.round(clickerData.targetScore * Math.pow(3.2, stage - 1));
+  const progress = Math.min(100, Math.round((clickScore / currentTarget) * 100));
   const comboMult = comboMeter >= 75 ? 3 : comboMeter >= 35 ? 2 : 1;
   const isBakery = /пек|бул|donut|понч|хлеб/i.test(
     `${clickerData.resourceName} ${clickerData.upgrades.map((u) => u.name).join(' ')}`,
@@ -87,9 +90,8 @@ export const ClickerScene: React.FC<{
   const mainAsset = isBakery ? '/assets/hd/hd-item-donut.png' : '/assets/hd/hd-item-bolt.png';
 
   const handleTap = () => {
-    if (clickWon) return;
     soundFx.click();
-    const gain = perClick * comboMult;
+    const gain = perClick * comboMult * prestigeMult;
     setComboMeter((c) => Math.min(100, c + 12));
     const popId = Date.now() + Math.random();
     const px = (Math.random() - 0.5) * 100;
@@ -101,7 +103,7 @@ export const ClickerScene: React.FC<{
 
     setClickScore((prev) => {
       const next = prev + gain;
-      if (next >= clickerData.targetScore) {
+      if (next >= currentTarget && !clickWon) {
         setClickWon(true);
         soundFx.win();
         onWin?.();
@@ -111,13 +113,13 @@ export const ClickerScene: React.FC<{
   };
 
   const handleBonusSpark = () => {
-    if (clickWon || !bonusVisible) return;
+    if (!bonusVisible) return;
     soundFx.pickup();
     setBonusVisible(false);
-    const bonus = Math.max(10, perClick * 8);
+    const bonus = Math.max(10, perClick * 10 * prestigeMult);
     setClickScore((prev) => {
       const next = prev + bonus;
-      if (next >= clickerData.targetScore) {
+      if (next >= currentTarget && !clickWon) {
         setClickWon(true);
         soundFx.win();
         onWin?.();
@@ -133,7 +135,7 @@ export const ClickerScene: React.FC<{
 
   const buyUpgrade = (up: ClickerConfig['upgrades'][number]) => {
     const cost = getUpgradeCost(up);
-    if (clickScore < cost || clickWon) return;
+    if (clickScore < cost) return;
     soundFx.pickup();
     setClickScore((s) => s - cost);
     setPerClick((c) => c + up.perClick);
@@ -141,20 +143,33 @@ export const ClickerScene: React.FC<{
     setUpgradeLevels((prev) => ({ ...prev, [up.id]: (prev[up.id] ?? 0) + 1 }));
   };
 
+  const extraUpgrades: ClickerConfig['upgrades'] = stage >= 2
+    ? [
+        { id: 'u_conv', name: 'Конвейер теста', cost: 260, perClick: 12, perSec: 18 },
+        { id: 'u_chef', name: 'Шеф-робот Сбер', cost: 820, perClick: 28, perSec: 55 },
+      ]
+    : [];
+  const allUpgrades = [...clickerData.upgrades, ...extraUpgrades];
+
   const upgradeIcons = [
     '/assets/hd/hd-item-star.png',
     '/assets/hd/hd-decor-torch.png',
     '/assets/hd/hd-hero-robot.png',
+    '/assets/hd/hd-item-bolt.png',
+    '/assets/hd/hd-item-crown.png',
   ];
 
   return (
-    <div className="relative w-full h-full min-h-[440px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-gradient-to-b from-[#1B1722] to-[#141418] border border-[#302B3B] text-[#F4F4F2] select-none">
+    <div className="relative w-full h-full min-h-[460px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-gradient-to-b from-[#1B1722] to-[#141418] border border-[#302B3B] text-[#F4F4F2] select-none">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2C2736] pb-3 text-[12px]">
         <div className="flex items-center gap-2 font-mono-num">
           <img src={mainAsset} alt="" className="w-5 h-5 object-contain" />
           <span className="text-[#CBD5E1]">
             {clickerData.resourceName}:{' '}
-            <b className="text-white text-[15px]">{clickScore}</b> / {clickerData.targetScore}
+            <b className="text-white text-[15px]">{clickScore}</b> / {currentTarget}
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-[#21A038]/20 text-[#4ADE80] border border-[#21A038]/40 text-[10.5px]">
+            Этап {stage}{prestigeMult > 1 ? ` · Престиж x${prestigeMult}` : ''}
           </span>
         </div>
         <div className="flex items-center gap-3 font-mono-num">
@@ -162,7 +177,7 @@ export const ClickerScene: React.FC<{
             Комбо x{comboMult}
           </span>
           <span className="text-[#4ADE80]">
-            +{perClick * comboMult}/клик · +{perSec}/сек
+            +{perClick * comboMult * prestigeMult}/клик · +{perSec * prestigeMult}/сек
           </span>
         </div>
       </div>
@@ -171,7 +186,7 @@ export const ClickerScene: React.FC<{
       <div className="grid grid-cols-12 gap-2 mt-3 items-center">
         <div className="col-span-9 h-3 rounded-full bg-[#24202C] overflow-hidden border border-[#383145]">
           <div
-            className="h-full bg-gradient-to-r from-[#1E823A] to-[#4ADE80] transition-all"
+            className="h-full bg-gradient-to-r from-[#21A038] to-[#4ADE80] transition-all"
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -185,14 +200,14 @@ export const ClickerScene: React.FC<{
 
       {/* Центральный стенд клика */}
       <div className="my-auto flex flex-col items-center justify-center gap-3 py-4 relative">
-        {bonusVisible && !clickWon && (
+        {bonusVisible && (
           <button
             type="button"
             onClick={handleBonusSpark}
             className="px-3.5 py-1.5 rounded-full bg-[#FACC15] text-[#141413] font-mono-num text-[12px] font-bold flex items-center gap-1.5 cursor-pointer shadow-lg animate-bounce"
           >
             <Zap className="w-3.5 h-3.5" />
-            Золотой бонус +{Math.max(10, perClick * 8)}
+            Золотой бонус +{Math.max(10, perClick * 10 * prestigeMult)}
           </button>
         )}
 
@@ -213,69 +228,86 @@ export const ClickerScene: React.FC<{
           >
             <img src={mainAsset} alt={clickerData.resourceName} className="w-20 h-20 object-contain drop-shadow-md" />
             <span className="font-mono-num text-[13px] font-bold text-[#4ADE80]">
-              +{perClick * comboMult}
+              +{perClick * comboMult * prestigeMult}
             </span>
           </button>
         </div>
 
         <span className="text-[12px] text-[#94A3B8]">
-          Нажимайте на {clickerData.resourceName.toLowerCase()} для комбо x3 и покупайте улучшения снизу
+          Нажимайте на {clickerData.resourceName.toLowerCase()} для комбо x3 и открывайте новые этапы!
         </span>
       </div>
 
-      {clickWon ? (
-        <div className="rounded-[10px] bg-[#1E3B2B] border border-[#2E6A47] px-4 py-3 flex items-center justify-between text-[13px]">
-          <span className="text-[#DCFCE7]">Цель {clickerData.targetScore} достигнута! Начислено +25 монет.</span>
-          <button
-            type="button"
-            onClick={() => {
-              setClickScore(0);
-              setPerClick(clickerData.basePerClick);
-              setPerSec(0);
-              setUpgradeLevels({});
-              setComboMeter(0);
-              setClickWon(false);
-            }}
-            className="px-3.5 py-1.5 rounded-full bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
-          >
-            Сброс
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {clickerData.upgrades.map((up, idx) => {
-            const cost = getUpgradeCost(up);
-            const lvl = upgradeLevels[up.id] ?? 0;
-            const canBuy = clickScore >= cost;
-            return (
+      {clickWon && (
+        <div className="mb-2 rounded-[10px] bg-[#1E3B2B] border border-[#2E6A47] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+          <span className="text-[#DCFCE7]">Этап {stage} пройден (+25 монет)! Можешь идти дальше бесконечно.</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.win();
+                setStage((s) => s + 1);
+                setClickWon(false);
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[12px] font-semibold cursor-pointer"
+            >
+              Этап {stage + 1} (Цель {Math.round(clickerData.targetScore * Math.pow(3.2, stage))}) →
+            </button>
+            {stage >= 3 && (
               <button
-                key={up.id}
                 type="button"
-                disabled={!canBuy}
-                onClick={() => buyUpgrade(up)}
-                className={`p-2.5 rounded-[10px] border flex items-center gap-2.5 text-left transition-colors ${
-                  canBuy
-                    ? 'bg-[#221E2C] border-[#433A54] hover:border-[#4ADE80] cursor-pointer'
-                    : 'bg-[#18151F] border-[#2A2535] opacity-55 cursor-not-allowed'
-                }`}
+                onClick={() => {
+                  soundFx.win();
+                  setPrestigeMult((m) => m * 2);
+                  setStage(1);
+                  setClickScore(0);
+                  setPerClick(clickerData.basePerClick);
+                  setPerSec(0);
+                  setUpgradeLevels({});
+                  setClickWon(false);
+                }}
+                className="px-3 py-1.5 rounded-full bg-[#F59E0B] text-[#141413] text-[12px] font-bold cursor-pointer"
               >
-                <span className="w-9 h-9 rounded-[8px] bg-[#14111A] border border-[#322B40] flex items-center justify-center shrink-0">
-                  <img src={upgradeIcons[idx % upgradeIcons.length]} alt="" className="w-6 h-6 object-contain" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[12.5px] font-semibold truncate">{up.name}</span>
-                    <span className="font-mono-num text-[10px] text-[#94A3B8]">Ур.{lvl}</span>
-                  </div>
-                  <div className="font-mono-num text-[11px] text-[#4ADE80] mt-0.5">
-                    {cost} · {up.perClick > 0 ? `+${up.perClick}/кл` : `+${up.perSec}/с`}
-                  </div>
-                </div>
+                Престиж x{prestigeMult * 2}
               </button>
-            );
-          })}
+            )}
+          </div>
         </div>
       )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        {allUpgrades.map((up, idx) => {
+          const cost = getUpgradeCost(up);
+          const lvl = upgradeLevels[up.id] ?? 0;
+          const canBuy = clickScore >= cost;
+          return (
+            <button
+              key={up.id}
+              type="button"
+              disabled={!canBuy}
+              onClick={() => buyUpgrade(up)}
+              className={`p-2.5 rounded-[10px] border flex items-center gap-2.5 text-left transition-colors ${
+                canBuy
+                  ? 'bg-[#221E2C] border-[#433A54] hover:border-[#4ADE80] cursor-pointer'
+                  : 'bg-[#18151F] border-[#2A2535] opacity-55 cursor-not-allowed'
+              }`}
+            >
+              <span className="w-9 h-9 rounded-[8px] bg-[#14111A] border border-[#322B40] flex items-center justify-center shrink-0">
+                <img src={upgradeIcons[idx % upgradeIcons.length]} alt="" className="w-6 h-6 object-contain" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[12.5px] font-semibold truncate">{up.name}</span>
+                  <span className="font-mono-num text-[10px] text-[#94A3B8]">Ур.{lvl}</span>
+                </div>
+                <div className="font-mono-num text-[11px] text-[#4ADE80] mt-0.5">
+                  {cost} · {up.perClick > 0 ? `+${up.perClick}/кл` : `+${up.perSec}/с`}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };
@@ -585,19 +617,33 @@ export const BuilderScene: React.FC<{
       </div>
 
       {builderWon ? (
-        <div className="rounded-[10px] bg-[#1E3B2B] border border-[#2E6A47] px-4 py-3 flex items-center justify-between text-[13px]">
+        <div className="rounded-[10px] bg-[#1E3B2B] border border-[#2E6A47] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className="text-[#DCFCE7]">Построен {selectedB.name}! Ферма процветает (+25 мон).</span>
-          <button
-            type="button"
-            onClick={() => {
-              setResources(builderData.startResources);
-              setPlots(Array(9).fill(null));
-              setBuilderWon(false);
-            }}
-            className="px-3.5 py-1.5 rounded-full bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
-          >
-            Заново
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.win();
+                setResources((r) => r + 80);
+                setPlots(Array(9).fill(null));
+                setBuilderWon(false);
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[12px] font-semibold cursor-pointer"
+            >
+              Новый сезон (+80 урожая) →
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResources(builderData.startResources);
+                setPlots(Array(9).fill(null));
+                setBuilderWon(false);
+              }}
+              className="px-3 py-1.5 rounded-full bg-[#24382B] text-[#DCFCE7] text-[12px] cursor-pointer"
+            >
+              Сброс
+            </button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1053,6 +1099,24 @@ function buildInitialM3Grid(kinds: number, frostCells: number[]): M3Tile[] {
   return grid;
 }
 
+function getM3LevelDef(idx: number) {
+  if (idx < M3_LEVELS.length) return M3_LEVELS[idx];
+  const levelNum = idx + 1;
+  const frostCount = Math.min(14, 6 + ((levelNum - 4) % 8));
+  const frostCells: number[] = [];
+  for (let f = 0; f < frostCount; f++) {
+    frostCells.push((f * 7 + levelNum * 3) % (M3_SIZE * M3_SIZE));
+  }
+  return {
+    level: levelNum,
+    title: `Оранжерея ${levelNum}: Бесконечный синтез`,
+    target: 1350 + (levelNum - 4) * 520,
+    moves: 20 + Math.min(8, Math.floor((levelNum - 4) / 2)),
+    kinds: 6,
+    frostCells,
+  };
+}
+
 export const MergeScene: React.FC<{
   mergeData: MergeConfig;
   board: Array<number | null>;
@@ -1074,17 +1138,17 @@ export const MergeScene: React.FC<{
   onWin,
 }) => {
   const [lvlIdx, setLvlIdx] = React.useState(0);
-  const lvlDef = M3_LEVELS[lvlIdx] ?? M3_LEVELS[0];
+  const lvlDef = getM3LevelDef(lvlIdx);
   const [grid, setGrid] = React.useState<M3Tile[]>(() =>
-    buildInitialM3Grid(M3_LEVELS[0].kinds, M3_LEVELS[0].frostCells),
+    buildInitialM3Grid(lvlDef.kinds, lvlDef.frostCells),
   );
   const [selected, setSelected] = React.useState<number | null>(null);
-  const [movesLeft, setMovesLeft] = React.useState(M3_LEVELS[0].moves);
+  const [movesLeft, setMovesLeft] = React.useState(lvlDef.moves);
   const [comboText, setComboText] = React.useState<string>('Собери 3+ кристалла в ряд');
   const [lostState, setLostState] = React.useState(false);
 
   const resetLevel = (nextIdx: number, resetScore = false) => {
-    const def = M3_LEVELS[nextIdx] ?? M3_LEVELS[0];
+    const def = getM3LevelDef(nextIdx);
     setLvlIdx(nextIdx);
     setGrid(buildInitialM3Grid(def.kinds, def.frostCells));
     setMovesLeft(def.moves);
@@ -1187,16 +1251,15 @@ export const MergeScene: React.FC<{
     soundFx.pickup();
 
     if (nextScore >= lvlDef.target && frostRemaining === 0) {
-      if (lvlIdx + 1 < M3_LEVELS.length) {
-        soundFx.win();
-        const nxt = lvlIdx + 1;
-        setComboText(`Этап ${lvlDef.level} пройден! Переход в ${M3_LEVELS[nxt].title}`);
-        window.setTimeout(() => resetLevel(nxt, false), 650);
-      } else {
+      soundFx.win();
+      const nxt = lvlIdx + 1;
+      const nextDef = getM3LevelDef(nxt);
+      if (lvlIdx === 3 && !mergeWon) {
         setMergeWon(true);
-        soundFx.win();
         onWin?.();
       }
+      setComboText(`Этап ${lvlDef.level} пройден! Переход в ${nextDef.title}`);
+      window.setTimeout(() => resetLevel(nxt, false), 650);
     } else if (currentMoves <= 0) {
       setLostState(true);
       soundFx.hit();
@@ -1319,23 +1382,37 @@ export const MergeScene: React.FC<{
 
       {/* Статус финала или подсказка */}
       {mergeWon || lostState ? (
-        <div className="relative z-10 rounded-[10px] bg-[#18332B] border border-[#2E6A47] px-4 py-2.5 flex items-center justify-between text-[13px]">
+        <div className="relative z-10 rounded-[10px] bg-[#18332B] border border-[#2E6A47] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className={mergeWon ? 'text-[#DCFCE7]' : 'text-[#FECACA]'}>
             {mergeWon
-              ? `Все 4 уровня Оранжереи 3-в-ряд пройдены! Счёт: ${mergeScore} (+25 мон).`
+              ? `Оранжерея пройдена! Можешь продолжать бесконечные уровни! Счёт: ${mergeScore} (+25 мон).`
               : `Ходы закончились на этапе ${lvlDef.level}! Счёт: ${mergeScore}.`}
           </span>
-          <button
-            type="button"
-            onClick={() => resetLevel(0, true)}
-            className="px-3.5 py-1.5 rounded-full bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
-          >
-            Сначала
-          </button>
+          <div className="flex items-center gap-2">
+            {mergeWon && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMergeWon(false);
+                  resetLevel(lvlIdx + 1, false);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[12px] font-semibold cursor-pointer"
+              >
+                Уровень {lvlDef.level + 1} →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => resetLevel(0, true)}
+              className="px-3.5 py-1.5 rounded-full bg-[#24382B] text-white text-[12px] font-semibold cursor-pointer"
+            >
+              Сначала
+            </button>
+          </div>
         </div>
       ) : (
         <div className="relative z-10 flex items-center justify-between text-[11.5px] text-[#94A3B8]">
-          <span>Уровень {lvlDef.level} из {M3_LEVELS.length} · 4 в ряд = ⚡ крест-бомба</span>
+          <span>Уровень {lvlDef.level} · 4 в ряд = ⚡ крест-бомба</span>
           <span>Соединяй 3+ кристалла соседними кликами</span>
         </div>
       )}

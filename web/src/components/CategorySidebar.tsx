@@ -50,7 +50,9 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
           }`}
         >
           <nav className="flex flex-col gap-0.5">
-            {CATEGORIES.map((cat) => {
+            {CATEGORIES.filter(
+              (c) => counts[c.id] > 0 || c.id === 'all' || c.id === 'favorites'
+            ).map((cat) => {
               const isActive = activeCategory === cat.id;
               return (
                 <button
@@ -91,7 +93,9 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
       </aside>
 
       <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {CATEGORIES.map((cat) => {
+        {CATEGORIES.filter(
+          (c) => counts[c.id] > 0 || c.id === 'all' || c.id === 'favorites'
+        ).map((cat) => {
           const isActive = activeCategory === cat.id;
           return (
             <button

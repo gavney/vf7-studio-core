@@ -202,6 +202,24 @@ export interface ClinicConfig {
   patients: ClinicPatient[];
 }
 
+export interface MemeCardDef {
+  id: string;
+  name: string;
+  origin: 'ru' | 'world';
+  phrase: string;
+  fact: string;
+  imageUrl: string;
+  unlockCost: number;
+  power: number;
+  hp: number;
+  ultName: string;
+}
+
+export interface MemeArenaConfig {
+  subtitle: string;
+  memes: MemeCardDef[];
+}
+
 export interface ChatSimChoice {
   id: string;
   text: string;
@@ -272,6 +290,7 @@ export interface GameManifest {
   arcade?: ArcadeWorld;
   idleRpg?: IdleRpgConfig;
   chatSim?: ChatSimConfig;
+  memeArena?: MemeArenaConfig;
   rules: RuleBlock[];
   limits: {
     maxNodes: number;

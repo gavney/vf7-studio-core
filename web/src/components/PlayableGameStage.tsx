@@ -8,6 +8,7 @@ import ArcadeEngineCanvas from './ArcadeEngineCanvas';
 import { DressupScene } from './games/DressupScene';
 import { ChatSimScene } from './games/ChatSimScene';
 import { FirestoneRpgScene } from './games/FirestoneRpgScene';
+import { MemeArenaScene } from './games/MemeArenaScene';
 import {
   BuilderScene,
   ClickerScene,
@@ -228,6 +229,11 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
   // ---------------- CHATSIM (Симулятор переписки) ----------------
   if (manifest.chatSim) {
     return <ChatSimScene config={manifest.chatSim} onWin={onWin} />;
+  }
+
+  // ---------------- MEME ARENA (Битва мемов) ----------------
+  if (manifest.memeArena) {
+    return <MemeArenaScene config={manifest.memeArena} onWin={onWin} />;
   }
 
   // ---------------- ARCADE PRO (Sprites, Multi-level, Combat, Scripts) ----------------

@@ -1186,6 +1186,23 @@ export default function ArcadeEngineCanvas({
           }
         }
 
+        if (
+          world.mode !== 'shmup' &&
+          (Math.abs(playerEnt.vx) > 35 || Math.abs(playerEnt.vy) > 35) &&
+          (world.mode !== 'platformer' || playerEnt.onGround) &&
+          Math.random() < dt * 11
+        ) {
+          particles.push({
+            x: playerEnt.x + playerEnt.w / 2 - playerEnt.dir * 6,
+            y: playerEnt.y + playerEnt.h - 2,
+            vx: -playerEnt.dir * (18 + Math.random() * 20),
+            vy: -14 - Math.random() * 14,
+            color: 'rgba(226, 232, 240, 0.55)',
+            size: 3 + Math.random() * 2,
+            life: 0.24,
+          });
+        }
+
         // Melee attack (поддержка удара в сторону курсора при клике ЛКМ)
         if (meleePressed && playerMeleeCd <= 0) {
           if (brawlerMouseCombat && pointerDown) {
@@ -1946,14 +1963,45 @@ export default function ArcadeEngineCanvas({
             }
           }
         } else {
-          ctx.save();
-          if (e.dir < 0 && (t.kind === 'player' || t.kind === 'enemy') && world.mode !== 'shmup') {
-            ctx.translate(Math.round(e.x + e.w), Math.round(drawY));
-            ctx.scale(-1, 1);
-            ctx.drawImage(sprSource, 0, 0, e.w, e.h);
-          } else {
-            ctx.drawImage(sprSource, Math.round(e.x), Math.round(drawY), e.w, e.h);
+          const isActor = t.kind === 'player' || t.kind === 'enemy';
+          const isFloatingLoot = t.kind === 'pickup' || t.kind === 'goal';
+          const moveSpd = Math.hypot(e.vx, e.vy);
+          const isMoving = moveSpd > 14;
+          const airborne = world.mode === 'platformer' && !e.onGround;
+
+          let animY = 0;
+          let tilt = 0;
+          let scaleX = 1;
+          let scaleY = 1;
+
+          if (isActor && world.mode !== 'shmup') {
+            if (airborne) {
+              scaleY = e.vy < 0 ? 1.08 : 0.94;
+              scaleX = e.vy < 0 ? 0.94 : 1.06;
+              tilt = e.dir * (e.vy < 0 ? -0.05 : 0.05);
+            } else if (isMoving) {
+              const stride = totalTime * 15 + e.uid;
+              animY = -Math.abs(Math.sin(stride)) * 4;
+              tilt = Math.sin(stride) * 0.085;
+              scaleX = 1 + Math.sin(stride * 2) * 0.045;
+              scaleY = 1 - Math.sin(stride * 2) * 0.045;
+            } else {
+              const breath = totalTime * 3.6 + e.uid;
+              scaleY = 1 + Math.sin(breath) * 0.025;
+              scaleX = 1 - Math.sin(breath) * 0.015;
+            }
+          } else if (isFloatingLoot) {
+            animY = Math.sin(totalTime * 4.2 + e.uid) * 3;
+          } else if (t.kind === 'decor' && /torch|fire/i.test(t.id + t.sprite)) {
+            scaleY = 1 + Math.sin(totalTime * 14 + e.uid) * 0.06;
           }
+
+          const flipX = e.dir < 0 && isActor && world.mode !== 'shmup' ? -1 : 1;
+          ctx.save();
+          ctx.translate(Math.round(e.x + e.w / 2), Math.round(drawY + e.h + animY));
+          ctx.rotate(tilt);
+          ctx.scale(flipX * scaleX, scaleY);
+          ctx.drawImage(sprSource, -e.w / 2, -e.h, e.w, e.h);
           ctx.restore();
         }
 

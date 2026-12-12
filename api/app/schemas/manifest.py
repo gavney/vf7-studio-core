@@ -569,6 +569,26 @@ class IdleRpgWorld(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class MemeCardDef(BaseModel):
+    id: str = Field(max_length=48)
+    name: str = Field(min_length=1, max_length=64)
+    origin: Literal["ru", "world"] = "ru"
+    phrase: str = Field(max_length=140)
+    fact: str = Field(max_length=240)
+    image_url: str = Field(alias="imageUrl", max_length=200)
+    unlock_cost: int = Field(alias="unlockCost", ge=0, le=1000000)
+    power: int = Field(ge=1, le=10000)
+    hp: int = Field(ge=10, le=100000)
+    ult_name: str = Field(alias="ultName", max_length=64)
+
+    model_config = {"populate_by_name": True}
+
+
+class MemeArenaWorld(BaseModel):
+    subtitle: str = Field(default="Битва мемов", max_length=80)
+    memes: list[MemeCardDef] = Field(min_length=3, max_length=40)
+
+
 class ChatSimChoice(BaseModel):
     id: str = Field(max_length=48)
     text: str = Field(min_length=1, max_length=180)
@@ -661,6 +681,7 @@ class GameManifest(BaseModel):
     arcade: ArcadeWorld | None = None
     idle_rpg: IdleRpgWorld | None = Field(default=None, alias="idleRpg")
     chat_sim: ChatSimWorld | None = Field(default=None, alias="chatSim")
+    meme_arena: MemeArenaWorld | None = Field(default=None, alias="memeArena")
     rules: list[RuleBlock] = Field(default_factory=list, max_length=24)
     assets: dict[str, AssetRef] = Field(default_factory=dict)
     limits: ManifestLimits = Field(default_factory=ManifestLimits)

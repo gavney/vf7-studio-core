@@ -307,10 +307,12 @@ export const ClinicRealisticScene: React.FC<{
   );
   const [sparkFx, setSparkFx] = useState<{ x: number; y: number; text: string } | null>(null);
 
+  const [endlessShift, setEndlessShift] = useState(0);
+
   useEffect(() => {
-    setToothIssues(buildDentistIssues(patientIdx, clinicData.tools));
-    setDocSymptoms(buildDoctorSymptoms(patientIdx, clinicData.tools));
-  }, [patientIdx, clinicData.tools]);
+    setToothIssues(buildDentistIssues(patientIdx + endlessShift, clinicData.tools));
+    setDocSymptoms(buildDoctorSymptoms(patientIdx + endlessShift, clinicData.tools));
+  }, [patientIdx, endlessShift, clinicData.tools]);
 
   const activeItems = isDentist ? toothIssues : docSymptoms;
   const healedCount = activeItems.filter((i) => i.healed).length;
@@ -713,20 +715,36 @@ export const ClinicRealisticScene: React.FC<{
             <Sparkles className="w-4 h-4 text-[#4ADE80]" />
             <span>Смена завершена! Пациенты здоровы · Очки: {clinicScore} · +25 монет</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setPatientIdx(0);
-              setClinicFeedback(null);
-              setClinicScore(0);
-              setClinicStreak(0);
-              setClinicWon(false);
-            }}
-            className="px-4 py-1.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Новый приём
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.pickup();
+                setEndlessShift((s) => s + 1);
+                setPatientIdx(0);
+                setClinicFeedback(null);
+                setClinicWon(false);
+              }}
+              className="px-4 py-1.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[12.5px] font-semibold cursor-pointer"
+            >
+              Ночное дежурство (продолжить) →
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEndlessShift(0);
+                setPatientIdx(0);
+                setClinicFeedback(null);
+                setClinicScore(0);
+                setClinicStreak(0);
+                setClinicWon(false);
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-[#234F33] text-[#DCFCE7] text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Сброс
+            </button>
+          </div>
         </div>
       ) : (
         <div className="bg-gradient-to-t from-[#5CB874] via-[#74C687] to-[#8CD49B] border-t-4 border-[#F472B6] px-3 py-2.5">
