@@ -163,14 +163,23 @@ function draw(api, ctx) {{ ... }}
 ЖЁСТКИЕ ТРЕБОВАНИЯ К КОДУ В "code":
 1. Напиши самодостаточный чистый ES6+ JS без внешних библиотек: объявляй ВСЕ массивы и объекты состояния через let вверху скрипта (например `let coins = []; let rivals = []; let meteors = [];`) и реализуй `init(api)`, `update(api, dt)`, `draw(api, ctx)`.
 2. У объекта `api` НЕТ свойств `api.assets`, `api.entities`, `api.removeAsset`, `api.objects`, `api.sprites`! Нельзя обращаться к `api.assets.length` — храни свои игровые массивы в своих `let`-переменных и инициализируй их в `init(api)`.
-3. Для скоростей всегда умножай на `dt` (секунды, ~0.016), НИКОГДА не пиши `api.time * dt`.
-4. Игра должна быть реально интересной и законченной: с движением, препятствиями/соперниками/целями, очками, прогрессом и достижимым `api.win(...)` / `api.lose(...)`.
-5. Активно используй `api.drawModel(...)` и `api.drawTexture(...)` для подходящих под тему текстур и моделей. Важно: не закрашивай весь экран 800×480 непрозрачной текстурой дороги поверх космоса/фона — для космической трассы сначала рисуй фон `api.drawTexture('tex-space-stars', 0, 0, 800, 480, 128)`, а полосу трассы рисуй по центру (`x = 140, w = 520`), чтобы звёзды оставались видны по бокам!
-6. ЗАПРЕЩЕНО использовать fetch, XMLHttpRequest, WebSocket, eval, Function, window.parent, document, localStorage, внешние URL http/https."""
+3. Свойства `api.keys.ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, `Space`, `w`, `a`, `s`, `d` — это ТОЛЬКО boolean (`true`/`false`), НИКОГДА не массивы! ЗАПРЕЩЕНО писать `api.keys.ArrowRight[index]`! Соперников (`rivals`) двигай их собственным ИИ (скоростями/поворотами), а для игрока проверяй ОБЕ клавиши: `const dx = (api.keys.ArrowRight || api.keys.d ? 1 : 0) - (api.keys.ArrowLeft || api.keys.a ? 1 : 0);` (не пиши `api.keys.ArrowRight ? 1 : -1`).
+4. Все скорости и ускорения задавай в пикселях в секунду (например скорость `220..380`, ускорение `450..900`) и умножай на `dt` (~0.016), НИКОГДА не ставь `speed = 5` или `acc = 0.1` при умножении на `dt` и не пиши `api.time * dt`.
+5. Игра должна быть реально интересной и законченной: с движением, препятствиями/соперниками/целями, очками, прогрессом и достижимым `api.win(...)` / `api.lose(...)`. Вызывай `api.setHud(...)` каждый кадр (score, hp, progress, label).
+6. Активно используй `api.drawModel(...)` и `api.drawTexture(...)` только с существующими ID из каталога (финишная полоса — это `api.drawTexture('tex-checker-finish', x, y, w, h, 32)` или `api.drawModel('flag-finish', ...)`, не `hd-checker-finish`). Не закрашивай весь экран 800×480 непрозрачной текстурой поверх космоса/фона.
+7. ЗАПРЕЩЕНО использовать fetch, XMLHttpRequest, WebSocket, eval, Function, window.parent, document, localStorage, внешние URL http/https."""
 
 
 def _verify_custom_js_in_node(code: str) -> tuple[bool, str]:
     """Быстрая smoke-проверка SberScript JS в Node.js без браузерных хаков."""
+    if re.search(r"\bapi\.keys\.[A-Za-z0-9_]+\s*\[", code):
+        return False, "api.keys.* — это boolean, нельзя индексировать [i] как массив"
+    if re.search(r"\b(?:maxSpeed|speed|speedX|speedY)\s*[:=]\s*[1-9](?:\.\d+)?\s*[;,}\n]", code) and "* dt" in code:
+        return False, "Скорости задаются в px/sec (например 240), при <=9 * dt объект не двигается"
+    known_ids = {sid for sid, _ in KNOWN_SPRITES} | {str(a["id"]) for a in load_assets_catalog()}
+    for call_id in re.findall(r"api\.(?:drawModel|drawTexture)\(\s*['\"]([a-zA-Z0-9_-]+)['\"]", code):
+        if call_id not in known_ids:
+            return False, f"Несуществующий ID ассета/текстуры '{call_id}'. Используй ID из каталога (например tex-checker-finish, flag-finish, car-green)"
     node_bin = shutil.which("node")
     if not node_bin:
         return True, "node not installed"
@@ -181,10 +190,7 @@ const api = {
   width: 800,
   height: 480,
   time: 0,
-  keys: {
-    ArrowLeft: false, ArrowRight: false, ArrowUp: false, ArrowDown: false,
-    a: false, d: false, w: false, s: false, Space: false, ' ': false, f: false, j: false,
-  },
+  keys: {},
   mouse: { x: 400, y: 240, down: false, clicked: false },
   drawModel() { drawCalls++; },
   drawTexture() { drawCalls++; },

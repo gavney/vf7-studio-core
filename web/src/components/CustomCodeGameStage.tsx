@@ -36,6 +36,9 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   urlMap['meme-mognu'] = `${origin}/assets/memes/mognu.jpg`;
   urlMap['meme-chinas'] = `${origin}/assets/memes/chinazes.jpg`;
   urlMap['meme-altushka'] = `${origin}/assets/memes/altushka.jpg`;
+  if (urlMap['tex-checker-finish']) {
+    urlMap['hd-checker-finish'] = urlMap['tex-checker-finish'];
+  }
   const safeAssetMap = JSON.stringify(urlMap);
   return `<!doctype html>
 <html lang="ru">
@@ -53,7 +56,20 @@ function buildSandboxHtml(userCode: string, origin: string): string {
 (function () {
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
-  const keys = Object.create(null);
+  const keys = Object.assign(Object.create(null), {
+    ArrowLeft: false,
+    ArrowRight: false,
+    ArrowUp: false,
+    ArrowDown: false,
+    Space: false,
+    w: false,
+    a: false,
+    s: false,
+    d: false,
+    f: false,
+    j: false,
+    ' ': false,
+  });
   const mouse = { x: 400, y: 240, down: false, clicked: false };
   const ASSET_URLS = ${safeAssetMap};
   const IMG_CACHE = Object.create(null);

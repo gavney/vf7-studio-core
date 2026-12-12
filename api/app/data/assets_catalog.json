@@ -1484,7 +1484,7 @@
       "id": "hd-food-carrot",
       "name": "Морковь",
       "kind": "sprite",
-      "category": "racing",
+      "category": "farm",
       "url": "/assets/hd/hd-food-carrot.png",
       "tags": [
         "food",
@@ -1496,11 +1496,6 @@
         "урожай",
         "кафе",
         "готовка",
-        "машина",
-        "болид",
-        "гонки",
-        "дрифт",
-        "авто",
         "морковь",
         "hd-food-carrot"
       ]

@@ -851,6 +851,21 @@ function draw(api, ctx) {
     assert ok_bad is False
     assert "length" in err_bad or "undefined" in err_bad
 
+    # Паттерн из бага F1 Racing Pro (индексация api.keys.ArrowRight[i] и невалидный ассет)
+    f1_broken = """
+let rivals = [{x: 100, y: 100, speedX: 0}];
+function init(api) {}
+function update(api, dt) {
+  rivals.forEach((r, idx) => { r.speedX += (api.keys.ArrowRight[idx] ? 1 : -1) * dt; });
+}
+function draw(api, ctx) {
+  api.drawModel('car-red', 100, 100, 40, 40);
+}
+"""
+    ok_f1, err_f1 = _verify_custom_js_in_node(f1_broken)
+    assert ok_f1 is False
+    assert "boolean" in err_f1 or "undefined" in err_f1
+
     space_manifest = MockLlmProvider().generate_game("custom", "Космические гонки")
     assert space_manifest.template == "custom"
     assert space_manifest.custom is not None

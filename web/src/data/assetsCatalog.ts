@@ -1491,7 +1491,7 @@ export const ASSETS_CATALOG: AssetMetaItem[] = [
     "id": "hd-food-carrot",
     "name": "Морковь",
     "kind": "sprite",
-    "category": "racing",
+    "category": "farm",
     "url": "/assets/hd/hd-food-carrot.png",
     "tags": [
       "food",
@@ -1503,11 +1503,6 @@ export const ASSETS_CATALOG: AssetMetaItem[] = [
       "урожай",
       "кафе",
       "готовка",
-      "машина",
-      "болид",
-      "гонки",
-      "дрифт",
-      "авто",
       "морковь",
       "hd-food-carrot"
     ]
