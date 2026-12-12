@@ -122,6 +122,18 @@ function buildSandboxHtml(userCode: string, origin: string): string {
       'tex-water': '#1C78C0',
       'tex-metal-bunker': '#4B5563',
       'tex-mud-farm': '#5C3C24',
+      'tex-night-city': '#0E121E',
+      'tex-ocean-deep': '#0C448E',
+      'tex-volcano-rock': '#262024',
+      'tex-desert-dunes': '#D6AC68',
+      'tex-dungeon-stone': '#2A303C',
+      'tex-forest-moss': '#1C602C',
+      'tex-circuit-board': '#092C22',
+      'tex-candy-stripes': '#FBCFE8',
+      'tex-race-curb': '#222934',
+      'tex-galaxy-nebula': '#1C1844',
+      'tex-parquet-floor': '#9C6C3E',
+      'tex-toxic-slime': '#1C8226',
     };
     ctx.fillStyle = fallbacks[texId] || '#17251D';
     ctx.fillRect(rx, ry, rw, rh);
@@ -318,7 +330,41 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   }
 
   let particles = [];
+  let floatingTexts = [];
   let shakeMag = 0;
+
+  function spawnFloatingText(text, x, y, color) {
+    if (floatingTexts.length > 40) floatingTexts.shift();
+    floatingTexts.push({
+      text: String(text),
+      x: x,
+      y: y,
+      life: 0.9,
+      maxLife: 0.9,
+      color: color || '#FACC15',
+    });
+  }
+
+  function stepAndDrawFloatingTexts(dt) {
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const f = floatingTexts[i];
+      f.life -= dt;
+      if (f.life <= 0) {
+        floatingTexts.splice(i, 1);
+        continue;
+      }
+      f.y -= 42 * dt;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life / f.maxLife));
+      ctx.font = '800 15px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillText(f.text, f.x + 1.5, f.y + 1.5);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+  }
 
   function emitParticles(x, y, color, count) {
     const n = Math.min(28, Math.max(1, count || 10));
@@ -373,8 +419,11 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     axisX: function () { return (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0); },
     axisY: function () { return (keys.ArrowDown || keys.s ? 1 : 0) - (keys.ArrowUp || keys.w ? 1 : 0); },
     clamp: function (v, min, max) { return Math.max(min, Math.min(max, v)); },
+    lerp: function (a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); },
     rand: function (min, max) { return min + Math.random() * (max - min); },
+    randInt: function (min, max) { return Math.floor(min + Math.random() * (max - min + 1)); },
     dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+    angleTo: function (x1, y1, x2, y2) { return Math.atan2(y2 - y1, x2 - x1); },
     hitBox: function (a, b, pad) {
       if (!a || !b) return false;
       const p = pad || 0;
@@ -383,6 +432,95 @@ function buildSandboxHtml(userCode: string, origin: string): string {
       const bw = (b.w || b.width || b.size || 36) - p * 2;
       const bh = (b.h || b.height || b.size || 36) - p * 2;
       return (a.x + p) < (b.x + p + bw) && (a.x + p + aw) > (b.x + p) && (a.y + p) < (b.y + p + bh) && (a.y + p + ah) > (b.y + p);
+    },
+    hitCircle: function (ax, ay, ar, bx, by, br) {
+      return Math.hypot(bx - ax, by - ay) <= (ar || 16) + (br || 16);
+    },
+    moveToward: function (x, y, tx, ty, speed, dt) {
+      const dx = tx - x, dy = ty - y;
+      const d = Math.hypot(dx, dy);
+      const step = (speed || 120) * (dt || 0.016);
+      if (d <= step || d < 0.001) return { x: tx, y: ty, vx: 0, vy: 0, arrived: true };
+      const vx = (dx / d) * speed, vy = (dy / d) * speed;
+      return { x: x + (dx / d) * step, y: y + (dy / d) * step, vx: vx, vy: vy, arrived: false };
+    },
+    drawRect: function (x, y, w, h, color, radius) {
+      ctx.save();
+      ctx.fillStyle = color || '#21A038';
+      if (radius && ctx.roundRect) {
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, radius); ctx.fill();
+      } else {
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.restore();
+    },
+    drawCircle: function (x, y, r, color, strokeColor, lineWidth) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, Math.max(1, r || 10), 0, Math.PI * 2);
+      if (color) { ctx.fillStyle = color; ctx.fill(); }
+      if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth || 2; ctx.stroke(); }
+      ctx.restore();
+    },
+    drawLine: function (x1, y1, x2, y2, color, width) {
+      ctx.save();
+      ctx.strokeStyle = color || '#FFFFFF';
+      ctx.lineWidth = width || 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.restore();
+    },
+    drawRing: function (x, y, r, progress, color, width) {
+      const p = Math.max(0, Math.min(1, progress == null ? 1 : progress));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = width || 4;
+      ctx.beginPath(); ctx.arc(x, y, Math.max(4, r || 20), 0, Math.PI * 2); ctx.stroke();
+      if (p > 0) {
+        ctx.strokeStyle = color || '#21A038';
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(x, y, Math.max(4, r || 20), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
+      }
+      ctx.restore();
+    },
+    drawGrid: function (x, y, cols, rows, cellSize, color) {
+      const cs = cellSize || 48, cw = (cols || 8) * cs, ch = (rows || 6) * cs;
+      ctx.save();
+      ctx.strokeStyle = color || 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1;
+      for (let c = 0; c <= (cols || 8); c++) {
+        ctx.beginPath(); ctx.moveTo(x + c * cs, y); ctx.lineTo(x + c * cs, y + ch); ctx.stroke();
+      }
+      for (let r = 0; r <= (rows || 6); r++) {
+        ctx.beginPath(); ctx.moveTo(x, y + r * cs); ctx.lineTo(x + cw, y + r * cs); ctx.stroke();
+      }
+      ctx.restore();
+    },
+    drawPolygon: function (points, fillColor, strokeColor) {
+      if (!Array.isArray(points) || points.length < 3) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(points[0].x ?? points[0][0], points[0].y ?? points[0][1]);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x ?? points[i][0], points[i].y ?? points[i][1]);
+      }
+      ctx.closePath();
+      if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+      if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.restore();
+    },
+    spawnFloatingText: spawnFloatingText,
+    playTone: function (freq, durationMs, waveType) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = waveType || 'sine';
+        o.frequency.value = freq || 440;
+        const dur = Math.max(0.03, Math.min(0.6, (durationMs || 90) / 1000));
+        g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch {}
     },
     drawText: function (text, x, y, size, color, align) {
       ctx.save();
@@ -466,9 +604,11 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   try {
     const userSource = ${safeEncodedCode};
     const runner = new Function(
+      'api',
+      'ctx',
       userSource + '; return { init: typeof init === "function" ? init : null, update: typeof update === "function" ? update : null, draw: typeof draw === "function" ? draw : null };'
     );
-    const hooks = runner();
+    const hooks = runner(api, ctx);
     if (hooks.init) hooks.init(api);
     function frame(now) {
       if (stopped) return;
@@ -486,6 +626,7 @@ function buildSandboxHtml(userCode: string, origin: string): string {
         }
         if (hooks.draw) hooks.draw(api, ctx);
         stepAndDrawParticles(dt);
+        stepAndDrawFloatingTexts(dt);
         ctx.restore();
       } catch (err) {
         stopped = true;

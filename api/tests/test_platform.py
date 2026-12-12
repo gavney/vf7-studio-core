@@ -889,3 +889,96 @@ function draw(api, ctx) { api.drawModel('car-green', px, 200, 40, 40); }
     assert ok_good is True, err_good
 
 
+def test_engine_v3_primitives_new_assets_and_detail_titles(client_ctx):
+    from app.providers.base import synthesize_title_from_details
+    from app.providers.sber import _verify_custom_js_in_node
+
+    client, _ = client_ctx
+    # Новые текстуры и HD-ассеты доступны через каталог
+    cat = client.get("/api/assets/catalog?q=пит-стоп")
+    assert cat.status_code == 200
+    assert any(a["id"] == "hd-item-wrench" for a in cat.json()["assets"])
+    tex = client.get("/api/assets/catalog?q=туманность&kind=texture")
+    assert tex.status_code == 200
+    assert any(a["id"] == "tex-galaxy-nebula" for a in tex.json()["assets"])
+
+    # Генерация названия на основе деталей идеи, кода и ассетов
+    title_f1 = synthesize_title_from_details(
+        "Сделай гонки на болидах формулы с пит-стопами и нитро",
+        raw_title="Сделай гонки на болидах формулы",
+        code="api.drawTexture('tex-asphalt', 0, 0, 800, 480); api.drawModel('hd-item-wrench', 10, 10, 32, 32);",
+        assets_used=["hd-vehicle-f1", "hd-item-wrench"],
+    )
+    assert not title_f1.lower().startswith("сделай")
+    assert "Болид" in title_f1 or "Гран-При" in title_f1
+    assert "Пит-Стоп" in title_f1
+
+    title_space = synthesize_title_from_details(
+        "Придумай оборону космической станции против волн дронов и босса в туманности",
+        raw_title="",
+        code="api.drawTexture('tex-galaxy-nebula', 0, 0, 800, 480);",
+        assets_used=["hd-enemy-uav-strike"],
+    )
+    assert "Галактика" in title_space
+    assert "Дронов" in title_space or "Босса" in title_space
+
+    # Примитивы Engine v3 (drawGrid, drawCircle, drawRing, moveToward, hitCircle, spawnFloatingText)
+    v3_lines = [
+        "let orb = { x: 200, y: 240, r: 16 }, enemy = { x: 600, y: 240, r: 18 }, score = 0, hp = 5;",
+        "let towers = [{ x: 120, y: 120 }, { x: 120, y: 340 }];",
+        "function init(api) { orb = { x: 200, y: 240, r: 16 }; enemy = { x: 600, y: 240, r: 18 }; score = 0; hp = 5; }",
+        "function update(api, dt) {",
+        "  const ax = api.axisX(), ay = api.axisY();",
+        "  orb.x = api.clamp(orb.x + ax * 260 * dt, 24, 776);",
+        "  orb.y = api.clamp(orb.y + ay * 260 * dt, 24, 456);",
+        "  const step = api.moveToward(enemy.x, enemy.y, orb.x, orb.y, 140, dt);",
+        "  enemy.x = step.x; enemy.y = step.y;",
+        "  const ang = api.angleTo(orb.x, orb.y, api.mouse.x, api.mouse.y);",
+        "  if (api.hitCircle(orb.x, orb.y, orb.r, enemy.x, enemy.y, enemy.r)) {",
+        "    score += 10; hp -= 1; enemy.x = 700;",
+        "    api.emitParticles(orb.x, orb.y, '#38BDF8', 8);",
+        "    api.spawnFloatingText('+10', orb.x, orb.y, '#FACC15');",
+        "    api.playTone(520, 80, 'triangle');",
+        "  }",
+        "  api.setHud({ score: score, hp: hp, progress: api.lerp(0, 100, score / 100), label: 'Угол ' + ang.toFixed(1) });",
+        "  if (hp <= 0) api.lose(score, 'Попробуй ещё');",
+        "  if (score >= 100) api.win(score, 'Победа');",
+        "}",
+        "function draw(api, ctx) {",
+        "  api.drawTexture('tex-circuit-board', 0, 0, 800, 480, 128);",
+        "  api.drawGrid(40, 40, 12, 8, 48, 'rgba(255,255,255,0.12)');",
+        "  api.drawRect(10, 10, 180, 24, 'rgba(0,0,0,0.5)', 6);",
+        "  api.drawLine(orb.x, orb.y, enemy.x, enemy.y, '#4ADE80', 2);",
+        "  api.drawCircle(orb.x, orb.y, orb.r, '#21A038', '#FFFFFF', 2);",
+        "  api.drawRing(orb.x, orb.y, 26, 0.75, '#38BDF8', 3);",
+        "  api.drawPolygon([{x: enemy.x - 14, y: enemy.y}, {x: enemy.x + 14, y: enemy.y - 12}, {x: enemy.x + 14, y: enemy.y + 12}], '#EF4444');",
+        "  towers.forEach(t => api.drawModel('hd-fantasy-tower', t.x, t.y, 40, 40));",
+        "  api.drawBar(16, 16, 140, 12, hp / 5, '#21A038');",
+        "  api.drawText('Энергия', 16, 44, 12, '#FFFFFF');",
+        "}",
+    ]
+    # Дополним комментариями/шагами геймплея до >=55 непустых строк
+    extra = "\n".join(f"let waveSlot{i} = {i};" for i in range(28))
+    v3_code = extra + "\n" + "\n".join(v3_lines)
+    ok_v3, err_v3 = _verify_custom_js_in_node(v3_code)
+    assert ok_v3 is True, err_v3
+
+    # Запросы вроде "контерстрайк" должны адаптироваться в 2D вид сверху с прицелом и подбирать бункер/ящики
+    from app.providers.mock import MockLlmProvider
+    from app.providers.sber import search_assets_for_idea
+
+    cs_matched = search_assets_for_idea("сделай контерстрайк", limit=18)
+    assert any(t["id"] == "tex-metal-bunker" for t in cs_matched["textures"])
+    assert any(s["id"] == "hd-decor-crate-metal" for s in cs_matched["sprites"])
+
+    cs_manifest = MockLlmProvider().generate_game("custom", "Сделай контерстрайк с видом сверху")
+    assert cs_manifest.custom is not None
+    assert "api.mouse.x" in cs_manifest.custom.code
+    assert "hd-hero-topsoldier" in cs_manifest.custom.code
+    assert not cs_manifest.title.lower().startswith("сделай")
+    ok_cs, err_cs = _verify_custom_js_in_node(cs_manifest.custom.code)
+    assert ok_cs is True, err_cs
+
+
+
+

@@ -1,5 +1,5 @@
 {
-  "count": 195,
+  "count": 243,
   "assets": [
     {
       "id": "tex-asphalt",
@@ -3410,6 +3410,827 @@
         "комната",
         "сцена",
         "ферма"
+      ]
+    },
+    {
+      "id": "hd-item-wrench",
+      "name": "Гаечный ключ (пит-стоп)",
+      "kind": "sprite",
+      "category": "racing",
+      "url": "/assets/hd/hd-item-wrench.png",
+      "tags": [
+        "repair",
+        "pitstop",
+        "ремонт",
+        "ключ",
+        "механик",
+        "гараж",
+        "гонки",
+        "гаечный ключ (пит-стоп)",
+        "hd-item-wrench"
+      ]
+    },
+    {
+      "id": "hd-item-fuel",
+      "name": "Канистра топлива",
+      "kind": "sprite",
+      "category": "racing",
+      "url": "/assets/hd/hd-item-fuel.png",
+      "tags": [
+        "fuel",
+        "gas",
+        "бензин",
+        "топливо",
+        "гонки",
+        "заправка",
+        "канистра топлива",
+        "hd-item-fuel"
+      ]
+    },
+    {
+      "id": "hd-item-battery",
+      "name": "Энерго-батарея",
+      "kind": "sprite",
+      "category": "robots",
+      "url": "/assets/hd/hd-item-battery.png",
+      "tags": [
+        "battery",
+        "energy",
+        "энергия",
+        "батарея",
+        "заряд",
+        "дрон",
+        "робот",
+        "энерго-батарея",
+        "hd-item-battery"
+      ]
+    },
+    {
+      "id": "hd-item-magnet",
+      "name": "Магнит для сбора",
+      "kind": "sprite",
+      "category": "general",
+      "url": "/assets/hd/hd-item-magnet.png",
+      "tags": [
+        "magnet",
+        "магнит",
+        "бонус",
+        "сбор",
+        "притяжение",
+        "магнит для сбора",
+        "hd-item-magnet"
+      ]
+    },
+    {
+      "id": "hd-vehicle-scooter",
+      "name": "Электросамокат",
+      "kind": "sprite",
+      "category": "racing",
+      "url": "/assets/hd/hd-vehicle-scooter.png",
+      "tags": [
+        "scooter",
+        "самокат",
+        "город",
+        "доставка",
+        "транспорт",
+        "электросамокат",
+        "hd-vehicle-scooter"
+      ]
+    },
+    {
+      "id": "hd-vehicle-tractor",
+      "name": "Фермерский трактор",
+      "kind": "sprite",
+      "category": "farm",
+      "url": "/assets/hd/hd-vehicle-tractor.png",
+      "tags": [
+        "tractor",
+        "трактор",
+        "ферма",
+        "поле",
+        "урожай",
+        "транспорт",
+        "фермерский трактор",
+        "hd-vehicle-tractor"
+      ]
+    },
+    {
+      "id": "hd-vehicle-ambulance",
+      "name": "Скорая помощь",
+      "kind": "sprite",
+      "category": "clinic",
+      "url": "/assets/hd/hd-vehicle-ambulance.png",
+      "tags": [
+        "ambulance",
+        "скорая",
+        "больница",
+        "врач",
+        "медицина",
+        "спасение",
+        "скорая помощь",
+        "hd-vehicle-ambulance"
+      ]
+    },
+    {
+      "id": "hd-vehicle-firetruck",
+      "name": "Пожарная машина",
+      "kind": "sprite",
+      "category": "racing",
+      "url": "/assets/hd/hd-vehicle-firetruck.png",
+      "tags": [
+        "firetruck",
+        "пожарная",
+        "спасение",
+        "город",
+        "огонь",
+        "транспорт",
+        "пожарная машина",
+        "hd-vehicle-firetruck"
+      ]
+    },
+    {
+      "id": "hd-space-saturn",
+      "name": "Планета с кольцами",
+      "kind": "sprite",
+      "category": "space",
+      "url": "/assets/hd/hd-space-saturn.png",
+      "tags": [
+        "saturn",
+        "planet",
+        "планета",
+        "космос",
+        "сатурн",
+        "орбита",
+        "планета с кольцами",
+        "hd-space-saturn"
+      ]
+    },
+    {
+      "id": "hd-space-comet",
+      "name": "Пылающая комета",
+      "kind": "sprite",
+      "category": "space",
+      "url": "/assets/hd/hd-space-comet.png",
+      "tags": [
+        "comet",
+        "meteor",
+        "комета",
+        "метеорит",
+        "космос",
+        "препятствие",
+        "пылающая комета",
+        "hd-space-comet"
+      ]
+    },
+    {
+      "id": "hd-space-satellite",
+      "name": "Орбитальный спутник",
+      "kind": "sprite",
+      "category": "space",
+      "url": "/assets/hd/hd-space-satellite.png",
+      "tags": [
+        "satellite",
+        "спутник",
+        "космос",
+        "связь",
+        "станция",
+        "орбитальный спутник",
+        "hd-space-satellite"
+      ]
+    },
+    {
+      "id": "hd-space-moon",
+      "name": "Полная луна",
+      "kind": "sprite",
+      "category": "space",
+      "url": "/assets/hd/hd-space-moon.png",
+      "tags": [
+        "moon",
+        "луна",
+        "ночь",
+        "космос",
+        "орбита",
+        "полная луна",
+        "hd-space-moon"
+      ]
+    },
+    {
+      "id": "hd-space-earth",
+      "name": "Планета Земля",
+      "kind": "sprite",
+      "category": "space",
+      "url": "/assets/hd/hd-space-earth.png",
+      "tags": [
+        "earth",
+        "земля",
+        "космос",
+        "планета",
+        "оборона",
+        "планета земля",
+        "hd-space-earth"
+      ]
+    },
+    {
+      "id": "hd-sport-goal",
+      "name": "Футбольные ворота",
+      "kind": "sprite",
+      "category": "sport",
+      "url": "/assets/hd/hd-sport-goal.png",
+      "tags": [
+        "goal",
+        "ворота",
+        "футбол",
+        "хоккей",
+        "матч",
+        "стадион",
+        "футбольные ворота",
+        "hd-sport-goal"
+      ]
+    },
+    {
+      "id": "hd-sport-glove",
+      "name": "Боксёрская перчатка",
+      "kind": "sprite",
+      "category": "sport",
+      "url": "/assets/hd/hd-sport-glove.png",
+      "tags": [
+        "boxing",
+        "бокс",
+        "удар",
+        "спорт",
+        "бой",
+        "боксёрская перчатка",
+        "hd-sport-glove"
+      ]
+    },
+    {
+      "id": "hd-sport-hockey",
+      "name": "Клюшка и шайба",
+      "kind": "sprite",
+      "category": "sport",
+      "url": "/assets/hd/hd-sport-hockey.png",
+      "tags": [
+        "hockey",
+        "хоккей",
+        "лёд",
+        "спорт",
+        "матч",
+        "клюшка и шайба",
+        "hd-sport-hockey"
+      ]
+    },
+    {
+      "id": "hd-sport-bowling",
+      "name": "Шар боулинга",
+      "kind": "sprite",
+      "category": "sport",
+      "url": "/assets/hd/hd-sport-bowling.png",
+      "tags": [
+        "bowling",
+        "боулинг",
+        "шар",
+        "кегли",
+        "спорт",
+        "шар боулинга",
+        "hd-sport-bowling"
+      ]
+    },
+    {
+      "id": "hd-sport-chess",
+      "name": "Шахматная фигура",
+      "kind": "sprite",
+      "category": "general",
+      "url": "/assets/hd/hd-sport-chess.png",
+      "tags": [
+        "chess",
+        "шахматы",
+        "логика",
+        "стратегия",
+        "башня",
+        "шахматная фигура",
+        "hd-sport-chess"
+      ]
+    },
+    {
+      "id": "hd-clinic-bandaid",
+      "name": "Медицинский пластырь",
+      "kind": "sprite",
+      "category": "clinic",
+      "url": "/assets/hd/hd-clinic-bandaid.png",
+      "tags": [
+        "bandaid",
+        "пластырь",
+        "больница",
+        "врач",
+        "лечение",
+        "аптечка",
+        "медицинский пластырь",
+        "hd-clinic-bandaid"
+      ]
+    },
+    {
+      "id": "hd-clinic-microscope",
+      "name": "Микроскоп",
+      "kind": "sprite",
+      "category": "clinic",
+      "url": "/assets/hd/hd-clinic-microscope.png",
+      "tags": [
+        "microscope",
+        "микроскоп",
+        "лаборатория",
+        "наука",
+        "врач",
+        "hd-clinic-microscope"
+      ]
+    },
+    {
+      "id": "hd-clinic-thermometer",
+      "name": "Градусник",
+      "kind": "sprite",
+      "category": "clinic",
+      "url": "/assets/hd/hd-clinic-thermometer.png",
+      "tags": [
+        "thermometer",
+        "градусник",
+        "температура",
+        "больница",
+        "врач",
+        "hd-clinic-thermometer"
+      ]
+    },
+    {
+      "id": "hd-clinic-heart",
+      "name": "Пульсирующее сердце",
+      "kind": "sprite",
+      "category": "clinic",
+      "url": "/assets/hd/hd-clinic-heart.png",
+      "tags": [
+        "heart",
+        "pulse",
+        "пульс",
+        "сердце",
+        "здоровье",
+        "врач",
+        "пульсирующее сердце",
+        "hd-clinic-heart"
+      ]
+    },
+    {
+      "id": "hd-fantasy-bow",
+      "name": "Эльфийский лук",
+      "kind": "sprite",
+      "category": "fantasy",
+      "url": "/assets/hd/hd-fantasy-bow.png",
+      "tags": [
+        "bow",
+        "лук",
+        "стрела",
+        "рыцарь",
+        "защита",
+        "башня",
+        "замок",
+        "эльфийский лук",
+        "hd-fantasy-bow"
+      ]
+    },
+    {
+      "id": "hd-fantasy-magicwand",
+      "name": "Волшебная палочка",
+      "kind": "sprite",
+      "category": "fantasy",
+      "url": "/assets/hd/hd-fantasy-magicwand.png",
+      "tags": [
+        "wand",
+        "магия",
+        "заклинание",
+        "волшебник",
+        "кристалл",
+        "волшебная палочка",
+        "hd-fantasy-magicwand"
+      ]
+    },
+    {
+      "id": "hd-fantasy-tower",
+      "name": "Сторожевая башня",
+      "kind": "sprite",
+      "category": "fantasy",
+      "url": "/assets/hd/hd-fantasy-tower.png",
+      "tags": [
+        "tower",
+        "башня",
+        "оборона",
+        "замок",
+        "форт",
+        "стратегия",
+        "сторожевая башня",
+        "hd-fantasy-tower"
+      ]
+    },
+    {
+      "id": "hd-fantasy-compass",
+      "name": "Компас искателя",
+      "kind": "sprite",
+      "category": "fantasy",
+      "url": "/assets/hd/hd-fantasy-compass.png",
+      "tags": [
+        "compass",
+        "компас",
+        "карта",
+        "приключение",
+        "квест",
+        "компас искателя",
+        "hd-fantasy-compass"
+      ]
+    },
+    {
+      "id": "hd-fantasy-hourglass",
+      "name": "Песочные часы",
+      "kind": "sprite",
+      "category": "general",
+      "url": "/assets/hd/hd-fantasy-hourglass.png",
+      "tags": [
+        "hourglass",
+        "время",
+        "таймер",
+        "квест",
+        "раунд",
+        "песочные часы",
+        "hd-fantasy-hourglass"
+      ]
+    },
+    {
+      "id": "hd-food-strawberry",
+      "name": "Клубника",
+      "kind": "sprite",
+      "category": "farm",
+      "url": "/assets/hd/hd-food-strawberry.png",
+      "tags": [
+        "strawberry",
+        "клубника",
+        "ягода",
+        "ферма",
+        "десерт",
+        "еда",
+        "hd-food-strawberry"
+      ]
+    },
+    {
+      "id": "hd-food-cheese",
+      "name": "Сыр",
+      "kind": "sprite",
+      "category": "farm",
+      "url": "/assets/hd/hd-food-cheese.png",
+      "tags": [
+        "cheese",
+        "сыр",
+        "кухня",
+        "ферма",
+        "пицца",
+        "еда",
+        "hd-food-cheese"
+      ]
+    },
+    {
+      "id": "hd-food-croissant",
+      "name": "Свежий круассан",
+      "kind": "sprite",
+      "category": "farm",
+      "url": "/assets/hd/hd-food-croissant.png",
+      "tags": [
+        "croissant",
+        "пекарня",
+        "булочка",
+        "выпечка",
+        "кафе",
+        "еда",
+        "свежий круассан",
+        "hd-food-croissant"
+      ]
+    },
+    {
+      "id": "hd-food-honey",
+      "name": "Горшочек мёда",
+      "kind": "sprite",
+      "category": "farm",
+      "url": "/assets/hd/hd-food-honey.png",
+      "tags": [
+        "honey",
+        "мёд",
+        "ферма",
+        "пасека",
+        "сладости",
+        "еда",
+        "горшочек мёда",
+        "hd-food-honey"
+      ]
+    },
+    {
+      "id": "hd-weather-sun",
+      "name": "Яркое солнце",
+      "kind": "sprite",
+      "category": "nature",
+      "url": "/assets/hd/hd-weather-sun.png",
+      "tags": [
+        "sun",
+        "солнце",
+        "лето",
+        "ферма",
+        "погода",
+        "энергия",
+        "яркое солнце",
+        "hd-weather-sun"
+      ]
+    },
+    {
+      "id": "hd-weather-storm",
+      "name": "Грозовая туча",
+      "kind": "sprite",
+      "category": "nature",
+      "url": "/assets/hd/hd-weather-storm.png",
+      "tags": [
+        "storm",
+        "гроза",
+        "молния",
+        "облако",
+        "погода",
+        "препятствие",
+        "грозовая туча",
+        "hd-weather-storm"
+      ]
+    },
+    {
+      "id": "hd-weather-rainbow",
+      "name": "Радуга",
+      "kind": "sprite",
+      "category": "nature",
+      "url": "/assets/hd/hd-weather-rainbow.png",
+      "tags": [
+        "rainbow",
+        "радуга",
+        "бонус",
+        "магия",
+        "сказка",
+        "hd-weather-rainbow"
+      ]
+    },
+    {
+      "id": "hd-weather-snowflake",
+      "name": "Снежинка",
+      "kind": "sprite",
+      "category": "winter",
+      "url": "/assets/hd/hd-weather-snowflake.png",
+      "tags": [
+        "snowflake",
+        "снежинка",
+        "зима",
+        "лёд",
+        "мороз",
+        "холод",
+        "hd-weather-snowflake"
+      ]
+    },
+    {
+      "id": "hd-music-drum",
+      "name": "Барабан ритма",
+      "kind": "sprite",
+      "category": "music",
+      "url": "/assets/hd/hd-music-drum.png",
+      "tags": [
+        "drum",
+        "барабан",
+        "ритм",
+        "музыка",
+        "бит",
+        "концерт",
+        "барабан ритма",
+        "hd-music-drum"
+      ]
+    },
+    {
+      "id": "tex-night-city",
+      "name": "Ночной мегаполис",
+      "kind": "texture",
+      "category": "city",
+      "url": "/assets/textures/tex-night-city.png",
+      "tags": [
+        "город",
+        "ночь",
+        "мегаполис",
+        "дома",
+        "улица",
+        "сити",
+        "ночной мегаполис",
+        "tex-night-city",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-ocean-deep",
+      "name": "Глубокий океан",
+      "kind": "texture",
+      "category": "water",
+      "url": "/assets/textures/tex-ocean-deep.png",
+      "tags": [
+        "океан",
+        "море",
+        "вода",
+        "корабль",
+        "волны",
+        "подводный",
+        "глубокий океан",
+        "tex-ocean-deep",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-volcano-rock",
+      "name": "Вулканический камень",
+      "kind": "texture",
+      "category": "fantasy",
+      "url": "/assets/textures/tex-volcano-rock.png",
+      "tags": [
+        "вулкан",
+        "лава",
+        "огонь",
+        "скалы",
+        "подземелье",
+        "магма",
+        "вулканический камень",
+        "tex-volcano-rock",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-desert-dunes",
+      "name": "Песчаные барханы",
+      "kind": "texture",
+      "category": "nature",
+      "url": "/assets/textures/tex-desert-dunes.png",
+      "tags": [
+        "пустыня",
+        "барханы",
+        "песок",
+        "ралли",
+        "дюны",
+        "песчаные барханы",
+        "tex-desert-dunes",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-dungeon-stone",
+      "name": "Камень подземелья",
+      "kind": "texture",
+      "category": "fantasy",
+      "url": "/assets/textures/tex-dungeon-stone.png",
+      "tags": [
+        "подземелье",
+        "замок",
+        "башня",
+        "стена",
+        "камень",
+        "рыцарь",
+        "камень подземелья",
+        "tex-dungeon-stone",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-forest-moss",
+      "name": "Лесная поляна",
+      "kind": "texture",
+      "category": "nature",
+      "url": "/assets/textures/tex-forest-moss.png",
+      "tags": [
+        "лес",
+        "поляна",
+        "трава",
+        "мох",
+        "природа",
+        "ферма",
+        "лесная поляна",
+        "tex-forest-moss",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-circuit-board",
+      "name": "Кибер-плата",
+      "kind": "texture",
+      "category": "robots",
+      "url": "/assets/textures/tex-circuit-board.png",
+      "tags": [
+        "плата",
+        "микросхема",
+        "кибер",
+        "робот",
+        "дрон",
+        "техно",
+        "хакер",
+        "кибер-плата",
+        "tex-circuit-board",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-candy-stripes",
+      "name": "Кондитерская витрина",
+      "kind": "texture",
+      "category": "farm",
+      "url": "/assets/textures/tex-candy-stripes.png",
+      "tags": [
+        "кафе",
+        "пекарня",
+        "торт",
+        "сладости",
+        "конфеты",
+        "магазин",
+        "кондитерская витрина",
+        "tex-candy-stripes",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-race-curb",
+      "name": "Гоночное полотно",
+      "kind": "texture",
+      "category": "racing",
+      "url": "/assets/textures/tex-race-curb.png",
+      "tags": [
+        "трасса",
+        "гонки",
+        "полоса",
+        "f1",
+        "автодром",
+        "дрифт",
+        "гоночное полотно",
+        "tex-race-curb",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-galaxy-nebula",
+      "name": "Космическая туманность",
+      "kind": "texture",
+      "category": "space",
+      "url": "/assets/textures/tex-galaxy-nebula.png",
+      "tags": [
+        "туманность",
+        "космос",
+        "галактика",
+        "орбита",
+        "звёзды",
+        "космическая туманность",
+        "tex-galaxy-nebula",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-parquet-floor",
+      "name": "Паркетный пол",
+      "kind": "texture",
+      "category": "city",
+      "url": "/assets/textures/tex-parquet-floor.png",
+      "tags": [
+        "паркет",
+        "дом",
+        "квартира",
+        "комната",
+        "больница",
+        "пол",
+        "паркетный пол",
+        "tex-parquet-floor",
+        "текстура",
+        "фон"
+      ]
+    },
+    {
+      "id": "tex-toxic-slime",
+      "name": "Инопланетная слизь",
+      "kind": "texture",
+      "category": "space",
+      "url": "/assets/textures/tex-toxic-slime.png",
+      "tags": [
+        "слизь",
+        "босс",
+        "инопланетный",
+        "мутант",
+        "арена",
+        "зомби",
+        "инопланетная слизь",
+        "tex-toxic-slime",
+        "текстура",
+        "фон"
       ]
     }
   ]

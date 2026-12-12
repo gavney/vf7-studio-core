@@ -6,7 +6,7 @@ import random
 import re
 from PIL import Image, ImageDraw
 
-from app.providers.base import ModerationVerdict
+from app.providers.base import ModerationVerdict, synthesize_title_from_details
 from app.schemas.manifest import (
     ArcadeAction,
     ArcadeEntityType,
@@ -116,7 +116,7 @@ class MockLlmProvider:
             else themes[digest % len(themes)]
         )
 
-        clean_title = re.sub(r"\s+", " ", idea.strip())[:48] or "Новая игра"
+        clean_title = synthesize_title_from_details(idea)
 
         if template == "custom":
             is_racing = any(
@@ -260,6 +260,206 @@ function draw(api, ctx) {{
                         code=racing_code,
                     ),
                     rules=[RuleBlock(when="reach:finish", then="win")],
+                )
+
+            is_tactical = any(
+                k in lower
+                for k in ("контр", "контер", "страйк", "cs", "лазертаг", "такти", "спецназ", "бравл", "brawl", "арен")
+            )
+            if is_tactical:
+                tactical_code = """
+let p = { x: 120, y: 240, w: 38, h: 38, hp: 5, score: 0, angle: 0, ammo: 12, maxAmmo: 12, reloadT: 0, cd: 0, invuln: 0 };
+let crates = [];
+let bots = [];
+let shots = [];
+let enemyShots = [];
+let pickups = [];
+let round = 1;
+const MAX_ROUNDS = 3;
+
+function spawnRound(r) {
+  bots = [];
+  enemyShots = [];
+  const cnt = 3 + r * 2;
+  for (let i = 0; i < cnt; i++) {
+    const isBoss = (r === MAX_ROUNDS && i === 0);
+    bots.push({
+      x: 560 + (i % 3) * 65,
+      y: 70 + ((i * 78) % 340),
+      w: isBoss ? 52 : 38,
+      h: isBoss ? 52 : 38,
+      hp: isBoss ? 8 : 2 + Math.floor(r / 2),
+      maxHp: isBoss ? 8 : 2 + Math.floor(r / 2),
+      spd: isBoss ? 85 : 105 + r * 14,
+      shootCd: 1.0 + Math.random() * 1.3,
+      boss: isBoss,
+      model: isBoss ? 'boss-mech' : (i % 2 === 0 ? 'hd-enemy-robot-red' : 'hd-enemy-uav-strike')
+    });
+  }
+}
+
+function init(api) {
+  p = { x: 110, y: 240, w: 38, h: 38, hp: 5, score: 0, angle: 0, ammo: 12, maxAmmo: 12, reloadT: 0, cd: 0, invuln: 0 };
+  crates = [
+    { x: 260, y: 110, w: 54, h: 54 },
+    { x: 260, y: 310, w: 54, h: 54 },
+    { x: 430, y: 205, w: 62, h: 62 },
+    { x: 560, y: 120, w: 50, h: 50 },
+    { x: 560, y: 310, w: 50, h: 50 }
+  ];
+  shots = [];
+  pickups = [{ x: 430, y: 80, w: 30, h: 30, kind: 'ammo' }];
+  round = 1;
+  spawnRound(1);
+}
+
+function update(api, dt) {
+  const ox = p.x, oy = p.y;
+  p.x = api.clamp(p.x + api.axisX() * 230 * dt, 24, 738);
+  p.y = api.clamp(p.y + api.axisY() * 230 * dt, 24, 418);
+  crates.forEach(c => {
+    if (api.hitBox(p, c, 2)) { p.x = ox; p.y = oy; }
+  });
+  p.angle = api.angleTo(p.x + p.w / 2, p.y + p.h / 2, api.mouse.x, api.mouse.y);
+
+  if (p.invuln > 0) p.invuln -= dt;
+  if (p.cd > 0) p.cd -= dt;
+  if (p.reloadT > 0) {
+    p.reloadT -= dt;
+    if (p.reloadT <= 0) {
+      p.ammo = p.maxAmmo;
+      api.spawnFloatingText('ПЕРЕЗАРЯДКА!', p.x + 19, p.y - 10, '#4ADE80');
+    }
+  } else if (api.keys.r && p.ammo < p.maxAmmo) {
+    p.reloadT = 1.05;
+  }
+
+  if ((api.mouse.down || api.mouse.clicked || api.keys.Space) && p.cd <= 0 && p.reloadT <= 0) {
+    if (p.ammo > 0) {
+      p.ammo--;
+      p.cd = 0.19;
+      const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+      shots.push({ x: cx, y: cy, vx: Math.cos(p.angle) * 560, vy: Math.sin(p.angle) * 560 });
+      api.playSound('shoot');
+      if (p.ammo === 0) p.reloadT = 1.1;
+    }
+  }
+
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i];
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.x < 0 || s.x > 800 || s.y < 0 || s.y > 480) { shots.splice(i, 1); continue; }
+    if (crates.some(c => s.x > c.x && s.x < c.x + c.w && s.y > c.y && s.y < c.y + c.h)) {
+      api.emitParticles(s.x, s.y, '#94A3B8', 5);
+      shots.splice(i, 1);
+      continue;
+    }
+    for (let j = bots.length - 1; j >= 0; j--) {
+      const b = bots[j];
+      if (api.hitCircle(s.x, s.y, 6, b.x + b.w / 2, b.y + b.h / 2, b.w * 0.45)) {
+        b.hp -= 1;
+        api.emitParticles(s.x, s.y, '#38BDF8', 8);
+        shots.splice(i, 1);
+        if (b.hp <= 0) {
+          p.score += b.boss ? 150 : 45;
+          api.spawnFloatingText(b.boss ? '+150 БОСС!' : '+45', b.x + 19, b.y, '#FACC15');
+          api.emitParticles(b.x + b.w / 2, b.y + b.h / 2, '#F97316', 14);
+          api.playSound('pickup');
+          if (Math.random() < 0.45) pickups.push({ x: b.x, y: b.y, w: 28, h: 28, kind: Math.random() < 0.5 ? 'hp' : 'ammo' });
+          bots.splice(j, 1);
+        } else api.playSound('hit');
+        break;
+      }
+    }
+  }
+
+  bots.forEach((b, idx) => {
+    const mv = api.moveToward(b.x, b.y, p.x + Math.sin(api.time + idx) * 90, p.y + Math.cos(api.time + idx) * 70, b.spd, dt);
+    if (!crates.some(c => api.hitBox({ x: mv.x, y: mv.y, w: b.w, h: b.h }, c, 2))) {
+      b.x = api.clamp(mv.x, 30, 740);
+      b.y = api.clamp(mv.y, 30, 415);
+    }
+    b.shootCd -= dt;
+    if (b.shootCd <= 0) {
+      b.shootCd = b.boss ? 0.95 : 1.75;
+      const ang = api.angleTo(b.x + b.w / 2, b.y + b.h / 2, p.x + p.w / 2, p.y + p.h / 2);
+      enemyShots.push({ x: b.x + b.w / 2, y: b.y + b.h / 2, vx: Math.cos(ang) * 290, vy: Math.sin(ang) * 290 });
+    }
+  });
+
+  for (let i = enemyShots.length - 1; i >= 0; i--) {
+    const es = enemyShots[i];
+    es.x += es.vx * dt; es.y += es.vy * dt;
+    if (es.x < 0 || es.x > 800 || es.y < 0 || es.y > 480) { enemyShots.splice(i, 1); continue; }
+    if (crates.some(c => es.x > c.x && es.x < c.x + c.w && es.y > c.y && es.y < c.y + c.h)) {
+      enemyShots.splice(i, 1); continue;
+    }
+    if (p.invuln <= 0 && api.hitCircle(es.x, es.y, 6, p.x + p.w / 2, p.y + p.h / 2, 18)) {
+      p.hp -= 1; p.invuln = 0.85; api.shake(8); api.playSound('hit');
+      api.emitParticles(p.x + 19, p.y + 19, '#EF4444', 10);
+      enemyShots.splice(i, 1);
+    }
+  }
+
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    if (api.hitBox(p, pickups[i], 2)) {
+      if (pickups[i].kind === 'hp') p.hp = Math.min(5, p.hp + 1);
+      else p.ammo = p.maxAmmo;
+      api.playSound('pickup');
+      api.spawnFloatingText(pickups[i].kind === 'hp' ? '+1 HP' : 'ПАТРОНЫ!', p.x + 19, p.y, '#4ADE80');
+      pickups.splice(i, 1);
+    }
+  }
+
+  if (bots.length === 0) {
+    if (round >= MAX_ROUNDS) return api.win(p.score + p.hp * 40, 'Все 3 раунда зачищены! Победа команды!');
+    round++;
+    api.spawnFloatingText('РАУНД ' + round, 400, 120, '#38BDF8');
+    spawnRound(round);
+  }
+
+  const prog = Math.min(100, Math.round(((round - 1) / MAX_ROUNDS) * 100 + (1 / MAX_ROUNDS) * 30));
+  api.setHud({ score: p.score, hp: p.hp, progress: prog, label: 'Раунд ' + round + '/' + MAX_ROUNDS + ' · Заряд ' + p.ammo + '/' + p.maxAmmo });
+  if (p.hp <= 0) api.lose(p.score, 'Прячься за ящиками и следи за перезарядкой!');
+}
+
+function draw(api, ctx) {
+  api.drawTexture('tex-metal-bunker', 0, 0, 800, 480, 96);
+  api.drawGrid(0, 0, 17, 10, 48, 'rgba(56,189,248,0.06)');
+  crates.forEach(c => api.drawModel('hd-decor-crate-metal', c.x, c.y, c.w, c.h));
+  pickups.forEach(pk => api.drawModel(pk.kind === 'hp' ? 'hd-item-heart' : 'hd-item-battery', pk.x, pk.y, pk.w, pk.h));
+  shots.forEach(s => api.drawCircle(s.x, s.y, 4.5, '#38BDF8', '#FFFFFF', 1.5));
+  enemyShots.forEach(es => api.drawCircle(es.x, es.y, 5, '#F97316', '#FEF08A', 1.5));
+  bots.forEach(b => {
+    api.drawModel(b.model, b.x, b.y, b.w, b.h);
+    api.drawBar(b.x, b.y - 8, b.w, 5, b.hp / b.maxHp, '#EF4444');
+  });
+  if (p.invuln <= 0 || Math.floor(api.time * 16) % 2 === 0) {
+    api.drawModel('hd-hero-topsoldier', p.x, p.y, p.w, p.h, p.angle);
+  }
+  // Живой прицел за мышкой и кольцо перезарядки
+  api.drawLine(p.x + p.w / 2, p.y + p.h / 2, api.mouse.x, api.mouse.y, 'rgba(56,189,248,0.22)', 1.5);
+  api.drawRing(api.mouse.x, api.mouse.y, 14, p.reloadT > 0 ? 1 - p.reloadT / 1.1 : p.ammo / p.maxAmmo, p.reloadT > 0 ? '#F59E0B' : '#21A038', 2.5);
+  api.drawLine(api.mouse.x - 9, api.mouse.y, api.mouse.x + 9, api.mouse.y, '#4ADE80', 1.5);
+  api.drawLine(api.mouse.x, api.mouse.y - 9, api.mouse.x, api.mouse.y + 9, '#4ADE80', 1.5);
+  api.drawBar(16, 16, 130, 10, p.ammo / p.maxAmmo, '#4ADE80');
+  api.drawText(p.reloadT > 0 ? 'ПЕРЕЗАРЯДКА...' : 'ЗАРЯД ' + p.ammo + '/' + p.maxAmmo, 16, 40, 11, '#E2E8F0');
+}
+"""
+                return GameManifest(
+                    schema=1,
+                    template="custom",
+                    title=clean_title,
+                    theme="robots",
+                    hero=HeroSlot(skin="sber-bot", name="Спецагент Сбер"),
+                    custom=CustomWorld(
+                        description="Тактический лазертаг с видом сверху: двигайся за укрытиями, целься мышкой и зачисти 3 раунда ботов.",
+                        controlsHint="WASD / стрелки — движение, мышь — прицел, клик / Space — лазер",
+                        touchPreset="arcade",
+                        assetsUsed=["hd-hero-topsoldier", "hd-enemy-robot-red", "hd-decor-crate-metal", "boss-mech", "tex-metal-bunker"],
+                        code=tactical_code,
+                    ),
+                    rules=[RuleBlock(when="reach:goal", then="win")],
                 )
 
             shooter_code = """

@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 
 from app.config import Settings
-from app.providers.base import ModerationVerdict
+from app.providers.base import ModerationVerdict, synthesize_title_from_details
 from app.providers.mock import MockLlmProvider
 from app.schemas.manifest import GameManifest, GenerationRefusal, TemplateType
 from app.services.safety import sanitize_user_input
@@ -42,15 +42,34 @@ _ASSET_STOP_WORDS = {
 }
 
 
+_CONCEPT_SYNONYMS: tuple[tuple[tuple[str, ...], list[str]], ...] = (
+    (("контр", "контер", "страйк", "cs", "лазертаг", "такти", "спецназ"), ["бункер", "робот", "спецагент", "мишень", "crate", "barricade", "topsoldier", "кибер", "лазер"]),
+    (("майнкрафт", "крафт", "шахт", "копа"), ["кирпич", "дерево", "трава", "камень", "алмаз", "меч", "факел"]),
+    (("бравл", "brawl", "арен", "дуэл"), ["герой", "кристалл", "щит", "молния", "робот", "кубок"]),
+    (("танк", "батал"), ["танк", "снаряд", "баррикада", "бункер", "взрыв"]),
+    (("гонк", "болид", "дрифт", "f1", "ралли"), ["асфальт", "финиш", "трасса", "болид", "ключ", "топливо"]),
+    (("футбол", "стадион", "вратар"), ["футбол", "мяч", "ворота", "кубок"]),
+    (("косм", "галакт", "туманност", "планет", "нло"), ["космос", "туманность", "планета", "корабль", "лазер", "комета"]),
+    (("больниц", "врач", "клиник", "доктор"), ["больница", "врач", "скорая", "пластырь", "градусник"]),
+    (("ферм", "урожа", "сад", "трактор"), ["ферма", "трактор", "солнце", "клубника", "сыр", "мёд"]),
+)
+
+
 def search_assets_for_idea(idea: str, limit: int = 24) -> dict[str, list[dict[str, Any]]]:
     """Ищет релевантные текстуры и спрайты по метаданным для контекста GigaChat."""
     catalog = load_assets_catalog()
-    raw_tokens = re.split(r"[\s,.;:!?()\"«»]+", idea.lower())
+    low_idea = idea.lower()
+    raw_tokens = re.split(r"[\s,.;:!?()\"«»]+", low_idea)
     tokens = [
         w
         for w in raw_tokens
-        if w and w not in _ASSET_STOP_WORDS and (len(w) >= 3 or w in ("f1", "2d", "3d"))
+        if w and w not in _ASSET_STOP_WORDS and (len(w) >= 3 or w in ("f1", "cs", "2d", "3d"))
     ]
+    for triggers, extras in _CONCEPT_SYNONYMS:
+        if any(t in low_idea for t in triggers):
+            for ex in extras:
+                if ex not in tokens:
+                    tokens.append(ex)
 
     def score_item(item: dict[str, Any]) -> int:
         hay = " ".join(
@@ -137,7 +156,7 @@ CUSTOM_JS_SDK_PROMPT = f"""Ты — ведущий геймдизайнер и s
 {{
   "schema": 1,
   "template": "custom",
-  "title": "Короткое название игры (до 42 символов)",
+  "title": "Яркое авторское название 2-5 слов ПО ДЕТАЛЯМ (локация + герой/транспорт + угроза/механика, напр. 'Галактика: Рой Дронов' или 'Гран-При Болиды: Пит-Стоп')",
   "theme": "robots",
   "custom": {{
     "description": "Понятное описание целей игры и механик на русском",
@@ -159,27 +178,35 @@ function update(api, dt) {{ ... }}
 function draw(api, ctx) {{ ... }}
 ```
 
-ПОЛНАЯ ДОКУМЕНТАЦИЯ SBERSCRIPT ENGINE v2 (`api`):
+ПОЛНАЯ ДОКУМЕНТАЦИЯ SBERSCRIPT ENGINE v3 (`api`):
 - Экран и время: `api.width` (800), `api.height` (480), `api.time` (секунды), `dt` (дельта кадра ~0.016).
 - Готовый ввод (дублируется экранными кнопками на телефоне!):
   * `api.axisX()` -> `-1 | 0 | 1` (A/ArrowLeft vs D/ArrowRight)
   * `api.axisY()` -> `-1 | 0 | 1` (W/ArrowUp vs S/ArrowDown)
   * `api.keys.Space`, `api.keys.f`, `api.keys.j`, `api.keys.ArrowUp`... (ТОЛЬКО boolean, НИКОГДА не массив!)
   * `api.mouse.x`, `api.mouse.y` (0..800, 0..480), `api.mouse.down` (boolean), `api.mouse.clicked` (boolean на кадр клика)
-- Встроенные помощники физики и эффектов:
-  * `api.clamp(v, min, max)`, `api.rand(min, max)`, `api.dist(x1, y1, x2, y2)`
-  * `api.hitBox(a, b, pad)` — точная AABB-проверка столкновения объектов `{{x, y, w, h}}` (можно передать отступ `pad`, напр. `6`)
-  * `api.emitParticles(x, y, color, count)` — взрыв/искры/выхлоп частиц (движок сам анимирует и рисует поверх сцены!)
-  * `api.shake(intensity)` — тряска камеры при ударе/взрыве (напр. `6` или `10`)
-- Графика и Canvas HUD:
-  * `api.drawTexture(textureId, x, y, w, h, tileSizePx)` — бесшовные тайлы. Доступные: `tex-asphalt`, `tex-grass`, `tex-football-pitch`, `tex-cyber-grid`, `tex-space-stars`, `tex-brick-castle`, `tex-brick-red`, `tex-wood-plank`, `tex-clinic-tile`, `tex-sand`, `tex-snow`, `tex-ice`, `tex-lava`, `tex-water`, `tex-metal-bunker`, `tex-mud-farm`, `tex-checker-finish`, `tex-gold-treasure`, `tex-carpet-mansion`, `tex-sber-neon`.
+- Встроенная математика, наведение и физика:
+  * `api.clamp(v, min, max)`, `api.lerp(a, b, t)`, `api.rand(min, max)`, `api.randInt(min, max)`
+  * `api.dist(x1, y1, x2, y2)`, `api.angleTo(x1, y1, x2, y2)` — угол в радианах к цели
+  * `api.hitBox(a, b, pad)` — AABB-коллизия `{{x, y, w, h}}` с отступом `pad`
+  * `api.hitCircle(ax, ay, ar, bx, by, br)` — круговая коллизия (мячи, орбиты, взрывы, монеты)
+  * `api.moveToward(x, y, tx, ty, speed, dt)` -> `{{x, y, vx, vy, arrived}}` — плавное преследование/движение к цели
+- Встроенные VFX и звуки:
+  * `api.emitParticles(x, y, color, count)` — искры/взрыв/выхлоп (авто-рендер поверх сцены!)
+  * `api.spawnFloatingText(text, x, y, color)` — всплывающий текст урона/очков (`'+25'`, `'ГОЛ!'`, `'НИТРО!'`)
+  * `api.shake(intensity)` — тряска камеры при ударе (6..12)
+  * `api.playSound('pickup' | 'shoot' | 'hit' | 'jump' | 'win' | 'lose' | 'boost')` и `api.playTone(freq, ms, 'sine'|'square'|'triangle')`
+- Примитивы рисования, текстуры и Canvas HUD:
+  * `api.drawRect(x, y, w, h, color, radius)`, `api.drawCircle(x, y, r, fill, stroke, lineW)`, `api.drawLine(x1, y1, x2, y2, color, width)`
+  * `api.drawRing(x, y, r, ratio01, color, width)` — круговой индикатор перезарядки/пит-стопа/щита!
+  * `api.drawGrid(x, y, cols, rows, cellSize, color)` — сетка поля для башен/змейки/тактики
+  * `api.drawPolygon(points, fill, stroke)` — полигон по массиву `{{x, y}}`
+  * `api.drawBar(x, y, w, h, ratio, fillColor, bgColor)` и `api.drawText(text, x, y, size, color, align)`
+  * `api.drawTexture(textureId, x, y, w, h, tileSizePx)` — бесшовные тайлы (32 шт.): `tex-asphalt`, `tex-race-curb`, `tex-grass`, `tex-forest-moss`, `tex-football-pitch`, `tex-cyber-grid`, `tex-circuit-board`, `tex-space-stars`, `tex-galaxy-nebula`, `tex-brick-castle`, `tex-brick-red`, `tex-dungeon-stone`, `tex-wood-plank`, `tex-parquet-floor`, `tex-clinic-tile`, `tex-candy-stripes`, `tex-sand`, `tex-desert-dunes`, `tex-snow`, `tex-ice`, `tex-lava`, `tex-volcano-rock`, `tex-water`, `tex-ocean-deep`, `tex-metal-bunker`, `tex-mud-farm`, `tex-toxic-slime`, `tex-checker-finish`, `tex-gold-treasure`, `tex-carpet-mansion`, `tex-sber-neon`.
   * `api.drawModel(modelId, x, y, w, h, angleRad)` — поворот в радианах опционален. Базовые модели:
 {chr(10).join(f"    - {sid}: {desc}" for sid, desc in KNOWN_SPRITES)}
     + любые ассеты `hd-*` и `meme-*` из подсказки к запросу!
-  * `api.drawBar(x, y, w, h, ratio, fillColor, bgColor)` — красивая полоса HP / Нитро / Прогресса / Босса на экране.
-  * `api.drawText(text, x, y, size, color, align)` — чёткий текст с тенью (`align`: `'left'|'center'|'right'`).
-- Звук, верхний HUD и итог:
-  * `api.playSound('pickup' | 'shoot' | 'hit' | 'jump' | 'win' | 'lose' | 'boost')`
+- Верхний HUD и завершение:
   * `api.setHud({{ score: number, hp: number, progress: 0..100, label: 'этап / скорость / волна' }})` — вызывай КАЖДЫЙ кадр!
   * `api.win(score, 'сообщение о победе')` и `api.lose(score, 'подсказка что улучшить')` — оба исхода обязательны!
 
@@ -187,7 +214,8 @@ function draw(api, ctx) {{ ... }}
 1) **Гонки / F1 / Космо-трасса / Дрифт:** трасса по центру `x = 140..660` поверх фона (`tex-grass` / `tex-space-stars` / `tex-sand`), бегущая дорожная разметка `roadScroll = (roadScroll + speed * dt) % 64` и красно-белые поребрики. У игрока инерция, руль с наклоном `angle = vx * 0.0012`, газ/тормоз (`axisY()`), нитро-шкала `0..100` по `Space`. 4 соперника с ИИ-перестроением перед препятствиями (`laneTimer`, плавное `targetX`), конусы/астероиды, монеты и канистры нитро. Финиш на `distance >= targetDist` с выезжающей лентой `tex-checker-finish`!
 2) **Шутер / Дроны / Защита / Битва:** скролл неба/поля, движение + прицельный огонь с перезарядкой (`cd`), волны врагов (патруль, зигзаг по `Math.sin`, стрельба по игроку), апгрейд оружия / аптечки, а в конце (напр. волна 3) большой **Босс** с `api.drawBar(...)` над головой!
 3) **Футбол / Аэрохоккей / Спортивная дуэль:** поле `tex-football-pitch`, разметка ворот и центрального круга на `ctx`, мяч с физикой `(vx, vy)` и трением `0.985`, отскок от бортов, удар при контакте `api.dist(...)` с передачей импульса, ИИ-вратарь + ИИ-нападающий, счёт голов до 5 и таймер!
-4) **Ферма / Кликер-менеджер / Платформер:** если платформер — гравитация `vy += 1100 * dt`, платформы с приземлением сверху, двойной прыжок, враги, ключи и портал финиша; если ферма/больница/пекарня — интерактивные слоты/пациенты кликом мыши `api.mouse.clicked`, таймеры созревания/лечения, улучшения инструментов за монеты и цель уровня!
+4) **Ферма / Кликер-менеджер / Платформер / Песочница:** если платформер — гравитация `vy += 1100 * dt`, платформы с приземлением сверху, двойной прыжок, враги, ключи и портал финиша; если ферма/больница/пекарня — интерактивные слоты/пациенты кликом мыши `api.mouse.clicked`, таймеры созревания/лечения, улучшения инструментов за монеты; если песочница/майнкрафт — сетка блоков `api.drawGrid(...)` и добыча/установка блоков мышкой!
+5) **Вид сверху / Тактический лазертаг (если ребёнок просит Counter-Strike, CS, Brawl Stars, Танки, Шутер с прицелом):** НИКОГДА не отказывай — реализуй добрую детскую sci-fi 2D-версию с видом сверху! Пол `tex-metal-bunker` / `tex-cyber-grid`, укрытия-ящики (`hd-decor-crate-metal`) с коллизиями для игрока и пуль, боец (`hd-hero-topsoldier` / `hero-shooter`) поворачивается к мышке (`api.angleTo(...)`), живой прицел в `(api.mouse.x, api.mouse.y)` через `api.drawRing` + `api.drawLine`, лазерная стрельба по клику/Space, перезарядка обоймы с кольцом `api.drawRing(...)`, боты-роботы (`hd-enemy-robot-red`, `hd-enemy-uav-strike`) с ИИ-преследованием `api.moveToward(...)` и 3 раунда с боссом!
 
 ОБРАЗЕЦ КАЧЕСТВА (ориентируйся на такую глубину проработки и адаптируй под нужную тему!):
 ```js
@@ -293,8 +321,11 @@ const api = {
   axisX() { return (keysObj.ArrowRight || keysObj.d ? 1 : 0) - (keysObj.ArrowLeft || keysObj.a ? 1 : 0); },
   axisY() { return (keysObj.ArrowDown || keysObj.s ? 1 : 0) - (keysObj.ArrowUp || keysObj.w ? 1 : 0); },
   clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); },
+  lerp(a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); },
   rand(mn, mx) { return mn + Math.random() * (mx - mn); },
+  randInt(mn, mx) { return Math.floor(mn + Math.random() * (mx - mn + 1)); },
   dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+  angleTo(x1, y1, x2, y2) { return Math.atan2(y2 - y1, x2 - x1); },
   hitBox(a, b, pad) {
     if (!a || !b) return false;
     const p = pad || 0;
@@ -304,8 +335,22 @@ const api = {
     const bh = (b.h || b.height || b.size || 36) - p * 2;
     return (a.x + p) < (b.x + p + bw) && (a.x + p + aw) > (b.x + p) && (a.y + p) < (b.y + p + bh) && (a.y + p + ah) > (b.y + p);
   },
+  hitCircle(ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) <= (ar || 16) + (br || 16); },
+  moveToward(x, y, tx, ty, speed, dt) {
+    const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy), step = (speed || 120) * (dt || 0.016);
+    if (d <= step || d < 0.001) return { x: tx, y: ty, vx: 0, vy: 0, arrived: true };
+    return { x: x + (dx / d) * step, y: y + (dy / d) * step, vx: (dx / d) * speed, vy: (dy / d) * speed, arrived: false };
+  },
+  drawRect(x, y) { drawCalls++; if (typeof x === 'number' && typeof y === 'number') coordsSeen.push([Math.round(x * 10), Math.round(y * 10)]); },
+  drawCircle(x, y) { drawCalls++; if (typeof x === 'number' && typeof y === 'number') coordsSeen.push([Math.round(x * 10), Math.round(y * 10)]); },
+  drawLine() { drawCalls++; },
+  drawRing() { drawCalls++; },
+  drawGrid() { drawCalls++; },
+  drawPolygon() { drawCalls++; },
   drawText() { drawCalls++; },
   drawBar() { drawCalls++; },
+  spawnFloatingText() {},
+  playTone() {},
   emitParticles() {},
   shake() {},
   drawModel(id, x, y) {
@@ -400,7 +445,7 @@ try {
         return False, f"Код слишком примитивный ({len(non_empty_lines)} строк, нужно минимум 55 строк с полноценной физикой, врагами/целями, коллизиями и прогрессом)"
     if "api.win(" not in code or "api.lose(" not in code:
         return False, "В игре отсутствуют оба исхода завершения: api.win(...) и api.lose(...)"
-    if not any(tok in code for tok in ("hitBox", "api.dist", "Math.hypot", "Math.abs")):
+    if not any(tok in code for tok in ("hitBox", "hitCircle", "api.dist", "Math.hypot", "Math.abs")):
         return False, "Отсутствует логика коллизий / взаимодействия (используй api.hitBox(a, b) или api.dist(...))"
     return True, "ok"
 
@@ -590,8 +635,14 @@ def _repair_manifest_payload(
         data["template"] = fallback_template
     if data.get("theme") not in ("space", "forest", "castle", "winter", "robots"):
         data["theme"] = "space"
-    title = str(data.get("title") or idea[:36] or "Новая игра").strip()[:48]
-    data["title"] = title or "Новая игра"
+    custom_block = data.get("custom") if isinstance(data.get("custom"), dict) else {}
+    raw_title = str(data.get("title") or "").strip()
+    data["title"] = synthesize_title_from_details(
+        idea,
+        raw_title=raw_title,
+        code=str(custom_block.get("code") or ""),
+        assets_used=list(custom_block.get("assetsUsed") or []),
+    )
     data.setdefault("hero", {"skin": "sber-bot", "name": "СберБот"})
     data.setdefault("rules", [{"when": "reach:goal", "then": "win"}])
     data.setdefault("limits", {"maxNodes": 16, "maxPlaySeconds": 120})
@@ -728,12 +779,29 @@ class SberLlmProvider:
                 "с нуля",
                 "гон",
                 "дрифт",
+                "f1",
                 "футбол",
+                "хоккей",
                 "змейк",
                 "арканоид",
                 "башн",
                 "тамагоч",
                 "ритм",
+                "контр",
+                "контер",
+                "страйк",
+                "cs",
+                "лазертаг",
+                "шутер",
+                "арен",
+                "бравл",
+                "brawl",
+                "танк",
+                "майнкрафт",
+                "роблокс",
+                "выжив",
+                "лабиринт",
+                "оборон",
             )
         )
         sys_prompt = CUSTOM_JS_SDK_PROMPT if use_custom_prompt else PLACE_SYSTEM_PROMPT
@@ -746,21 +814,31 @@ class SberLlmProvider:
         spr_hint = ", ".join(
             f"{s['id']} ({s['name']})" for s in matched["sprites"][:14]
         )
+        tactical_note = (
+            "\nПримечание по жанру: если в идее упоминаются популярные 3D-экшены (Counter-Strike, Brawl Stars, Minecraft, Roblox), "
+            "адаптируй их в безопасный детский 2D-лазертаг с видом сверху, прицелом за мышкой, укрытиями-ящиками и ботами-роботами (без насилия)."
+            if any(
+                k in sanitized.cleaned_text.lower()
+                for k in ("контр", "контер", "страйк", "cs", "бравл", "brawl", "майнкрафт", "роблокс", "шутер")
+            )
+            else ""
+        )
         user_prompt = (
             f"Создай полноценный, сложный и увлекательный игровой плейс на базе шаблона '{target_tpl}'. "
             f"Идея пользователя: «{sanitized.cleaned_text}». "
+            + tactical_note
             + (
                 f"\nПодходящие текстуры (api.drawTexture): {tex_hint}.\nПодходящие ассеты (api.drawModel): {spr_hint}."
                 if (tex_hint or spr_hint)
                 else ""
             )
             + (
-                "\nТребования к сложности и геймплею: реализуй 95-170 строк чистого рабочего SberScript-кода; "
-                "многослойный скролл или арену, физику движения с инерцией и поворотом, ИИ соперников/врагов, "
-                "волны или этапы прогресса (0..100%), коллизии через api.hitBox/api.dist, эффекты api.emitParticles/api.shake, "
-                "индикаторы на экране api.drawBar/api.drawText, обязательный api.setHud(...) каждый кадр и оба исхода api.win(...) / api.lose(...)."
+                "\nТребования к сложности, деталям и названию: реализуй 95-170 строк рабочего SberScript Engine v3 "
+                "(используй api.axisX(), api.axisY(), api.hitBox()/api.hitCircle(), api.emitParticles(), api.spawnFloatingText(), "
+                "api.drawBar(), api.drawRing(), api.drawText(), api.setHud(), api.win(), api.lose()); "
+                "придумай яркое авторское название (2-5 слов) на основе конкретных деталей мира, транспорта/героя и механик — НЕ копируй текст запроса в title!"
                 if use_custom_prompt
-                else ""
+                else "\nПридумай выразительное 2-5 словное название игры по её деталям, не копируя запрос."
             )
             + "\nВерни ответ строго по заданному формату."
         )
@@ -867,16 +945,22 @@ class SberLlmProvider:
   "quick_replies": ["вариант 1", "вариант 2", "вариант 3"]
 }}
 
-Важно: для гонок, футбола, змейки, арканоида, tower defense, выживания и любых нестандартных игр ставь "template_hint": "custom" (тогда движок ГигаЧата сам напишет полноценный игровой скрипт с модельками машин, БПЛА, мемов и т.д.).
+Важно: движок SberScript Engine v3 умеет ВОПЛОЩАТЬ ПОЧТИ ЛЮБУЮ ИДЕЮ РЕБЁНКА В 2D!
+НИКОГДА не отказывай ребёнку фразами вроде «не входит в наши возможности», «мы не можем» или «такую игру нельзя»!
+Если ребёнок просит известную 3D-игру (например Counter-Strike / Контр-Страйк, Brawl Stars, Minecraft, Roblox, Танки, Geometry Dash, FNaF), всегда радостно поддержи идею и предложи безопасную 2D-адаптацию:
+- Counter-Strike / контерстрайк / шутер -> добрый тактический 2D-лазертаг с видом сверху: движение, прицел за мышкой, укрытия из ящиков и команды роботов!
+- Minecraft -> 2D-песочница с сеткой блоков, киркой и ресурсами!
+- Для всех таких нестандартных идей ставь "template_hint": "custom".
 
 Правила режима "{mode}":
 - Если mode="pick": порекомендуй 1-3 подходящих id из каталога в "recommended_ids" и коротко расскажи о них в "reply".
-- Если mode="create": на 1-м и 2-м сообщении пользователя ОБЯЗАТЕЛЬНО задай уточняющий вопрос (про темп игры, врагов, ассеты/мемы или оформление), поставь "ready_to_build": false и НЕ пиши про старт разработки! Когда в истории уже есть >=2 ответа пользователя и детали понятны, поставь "ready_to_build": true и скажи "Всё понял! Стартую разработку проекта!"."""
+- Если mode="create": на 1-м и 2-м сообщении пользователя ОБЯЗАТЕЛЬНО задай уточняющий вопрос (про карту/уровень, врагов/соперников, ассеты/мемы или темп), поставь "ready_to_build": false и НЕ пиши про старт разработки! Когда в истории уже есть >=2 ответа пользователя и детали понятны, поставь "ready_to_build": true и скажи "Всё понял! Стартую разработку проекта!"."""
 
         raw = self._chat_completion(
             messages=[{"role": "system", "content": call_system}, *messages[-6:]],
-            temperature=0.5,
+            temperature=0.45,
             max_tokens=500,
+            model="GigaChat-2",
         )
         parsed = _extract_json_block(raw)
         user_turns = sum(1 for m in messages if m.get("role") == "user")
