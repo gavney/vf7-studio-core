@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AchievementDef,
   ArcadeAction,
   ArcadeEntityType,
   ArcadeEvent,
@@ -14,12 +15,13 @@ import {
   getLoadedSpriteImage,
   renderSpriteToCanvas,
 } from '../data/arcadeSprites';
-import { MEME_POOL } from '../data/memes';
 import { playSound } from '../utils/soundFx';
 
 interface Props {
   world: ArcadeWorld;
   onScore?: (score: number, won?: boolean) => void;
+  achievements?: AchievementDef[];
+  onUnlockAchievement?: (ach: AchievementDef) => void;
   compact?: boolean;
   fullscreen?: boolean;
 }
@@ -119,9 +121,15 @@ function rectsOverlap(
 export default function ArcadeEngineCanvas({
   world,
   onScore,
+  achievements = [],
+  onUnlockAchievement,
   compact = false,
   fullscreen = false,
 }: Props) {
+  const onUnlockRef = useRef(onUnlockAchievement);
+  onUnlockRef.current = onUnlockAchievement;
+  const achievementsRef = useRef(achievements);
+  achievementsRef.current = achievements;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [runId, setRunId] = useState(0);
   const [status, setStatus] = useState<'playing' | 'won' | 'lost'>('playing');
@@ -264,11 +272,19 @@ export default function ArcadeEngineCanvas({
     let endlessRewarded = false;
     let bannerText = '';
     let bannerTimer = 0;
-    let memeToast: { meme: (typeof MEME_POOL)[number]; label: string; timer: number } | null = null;
-    const triggerMemeToast = (label: string, idx?: number) => {
-      const m = MEME_POOL[idx !== undefined ? idx % MEME_POOL.length : Math.floor(Math.random() * MEME_POOL.length)];
-      getLoadedSpriteImage(m.imageUrl);
-      memeToast = { meme: m, label, timer: 2.6 };
+    let achToast: { title: string; subtitle: string; rewardCoins: number; timer: number } | null = null;
+    const unlockedIds = new Set<string>();
+    const unlockSituationalAch = (ach: AchievementDef) => {
+      if (unlockedIds.has(ach.id)) return;
+      unlockedIds.add(ach.id);
+      const reward = typeof ach.rewardCoins === 'number' ? ach.rewardCoins : 15;
+      achToast = {
+        title: ach.title,
+        subtitle: ach.description,
+        rewardCoins: reward,
+        timer: 3.1,
+      };
+      onUnlockRef.current?.({ ...ach, rewardCoins: reward });
     };
     let hadEnemiesOnLevel = false;
     let allKilledFiredForLevel = false;
@@ -469,6 +485,14 @@ export default function ArcadeEngineCanvas({
       }
       if (outcome === 'won') {
         playSound('win');
+        const list = achievementsRef.current;
+        const winAch = list[list.length - 1] ?? {
+          id: 'arc_victory',
+          title: 'Победа на арене',
+          description: 'Испытание завершено с победой',
+          rewardCoins: 25,
+        };
+        unlockSituationalAch(winAch);
         onScore?.(sc, true);
       } else {
         playSound('lose');
@@ -671,6 +695,19 @@ export default function ArcadeEngineCanvas({
             }
             break;
           }
+          case 'achievement': {
+            const aid = act.achievementId || act.target || 'custom_event_ach';
+            const found = achievementsRef.current.find((a) => a.id === aid);
+            unlockSituationalAch(
+              found ?? {
+                id: aid,
+                title: act.text || 'Особое достижение',
+                description: 'Получено за событие на уровне',
+                rewardCoins: act.value ?? 15,
+              }
+            );
+            break;
+          }
         }
       }
     };
@@ -735,9 +772,22 @@ export default function ArcadeEngineCanvas({
         spawnEntity(t.drop, enemy.x + enemy.w / 4, enemy.y + enemy.h / 4);
       }
       if (t?.ai === 'boss') {
-        triggerMemeToast(`БОСС ПОВЕРЖЕН!`, 0); // Лёня Воронин — Египетская сила!
-      } else if ((vars.kills ?? 0) === 1 || (vars.kills ?? 0) % 4 === 0) {
-        triggerMemeToast(`${t?.name ?? 'Враг'} повержен · ${pts > 0 ? `+${pts}` : 'Комбо!'}`);
+        const list = achievementsRef.current;
+        const bossAch = list.find((a) => a.id.includes('boss') || a.id.includes('stage2')) ?? {
+          id: 'arc_boss_slain',
+          title: 'Победитель босса',
+          description: `${t?.name ?? 'Главный босс'} повержен в бою`,
+          rewardCoins: 20,
+        };
+        unlockSituationalAch(bossAch);
+      } else if ((vars.kills ?? 0) === 1) {
+        const firstAch = achievementsRef.current[0] ?? {
+          id: 'arc_first_stage',
+          title: 'Уверенный старт',
+          description: `Первая боевая цель (${t?.name ?? 'враг'}) устранена`,
+          rewardCoins: 10,
+        };
+        unlockSituationalAch(firstAch);
       }
       runTrigger('killed', enemy.typeId, undefined, enemy);
     };
@@ -896,9 +946,9 @@ export default function ArcadeEngineCanvas({
       if (playerDashTimer > 0) playerDashTimer = Math.max(0, playerDashTimer - dt);
       if (speedBoostTimer > 0) speedBoostTimer = Math.max(0, speedBoostTimer - dt);
       if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
-      if (memeToast) {
-        memeToast.timer -= dt;
-        if (memeToast.timer <= 0) memeToast = null;
+      if (achToast) {
+        achToast.timer -= dt;
+        if (achToast.timer <= 0) achToast = null;
       }
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
       if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
@@ -1942,21 +1992,20 @@ export default function ArcadeEngineCanvas({
               }
             }
           }
-          // Мемные билборды на фасадах кибер-квартала!
+          // Неоновые вывески кибер-квартала
           if (bi % 4 === 1 && bh > 86) {
-            const meme = MEME_POOL[(bi * 3) % MEME_POOL.length];
-            const mImg = getLoadedSpriteImage(meme.imageUrl);
+            const signs = ['CYBER LAB', 'SBER TECH', 'DRONE HUB', 'SECTOR 07'];
+            const label = signs[bi % signs.length];
             const mbY = by + 10;
             ctx.fillStyle = '#0F172A';
-            ctx.fillRect(bx + 2, mbY, 74, 34);
+            ctx.fillRect(bx + 2, mbY, 74, 24);
             ctx.strokeStyle = '#21A038';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(bx + 2, mbY, 74, 34);
-            if (mImg) ctx.drawImage(mImg, bx + 5, mbY + 3, 28, 28);
+            ctx.strokeRect(bx + 2, mbY, 74, 24);
             ctx.fillStyle = '#4ADE80';
             ctx.font = 'bold 9px "Inter", sans-serif';
-            ctx.textAlign = 'left';
-            ctx.fillText(meme.shortTag.slice(0, 8), bx + 36, mbY + 20);
+            ctx.textAlign = 'center';
+            ctx.fillText(label, bx + 39, mbY + 15);
           }
         }
 
@@ -2017,13 +2066,15 @@ export default function ArcadeEngineCanvas({
         ctx.fillStyle = '#8B6244';
         ctx.fillRect(0, 62, lvl.width, 4);
         for (let px = 88, pi = 0; px < lvl.width - 80; px += 190, pi += 1) {
-          const meme = MEME_POOL[(pi * 2) % MEME_POOL.length];
-          const pImg = getLoadedSpriteImage(meme.imageUrl);
           ctx.fillStyle = '#D9A74A';
           ctx.fillRect(px - 3, 23, 42, 36);
-          ctx.fillStyle = '#141413';
+          ctx.fillStyle = pi % 2 === 0 ? '#1E293B' : '#2E1F27';
           ctx.fillRect(px, 26, 36, 30);
-          if (pImg) ctx.drawImage(pImg, px, 26, 36, 30);
+          ctx.fillStyle = '#FDE68A';
+          ctx.beginPath();
+          ctx.arc(px + 18, 37, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(px + 11, 44, 14, 10);
         }
         // Ковровая дорожка через холл
         const midY = Math.floor(lvl.height / 2) - 46;
@@ -2388,35 +2439,36 @@ export default function ArcadeEngineCanvas({
         }
       }
 
-      // Мем-реакция (всплывающая карточка на убийствах и боссах)
-      if (memeToast) {
-        const mImg = getLoadedSpriteImage(memeToast.meme.imageUrl);
-        const tw = 216;
-        const th = 50;
+      // Ситуативное достижение плейса (Сбер-тост)
+      if (achToast) {
+        const tw = 248;
+        const th = 54;
         const tx = VIEW_W - tw - 12;
-        const ty = activeBoss ? 42 : 12;
+        const ty = activeBoss ? 44 : 12;
         ctx.save();
         ctx.beginPath();
         ctx.roundRect(tx, ty, tw, th, 10);
-        ctx.fillStyle = 'rgba(20, 22, 26, 0.94)';
+        ctx.fillStyle = 'rgba(20, 26, 22, 0.96)';
         ctx.fill();
         ctx.strokeStyle = '#21A038';
         ctx.lineWidth = 1.5;
         ctx.stroke();
-        if (mImg) {
-          ctx.beginPath();
-          ctx.roundRect(tx + 6, ty + 6, 38, 38, 6);
-          ctx.clip();
-          ctx.drawImage(mImg, tx + 6, ty + 6, 38, 38);
-        }
+        ctx.beginPath();
+        ctx.roundRect(tx + 8, ty + 11, 32, 32, 8);
+        ctx.fillStyle = '#21A038';
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 14px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★', tx + 24, ty + 32);
         ctx.restore();
         ctx.fillStyle = '#4ADE80';
         ctx.font = 'bold 10px "Inter", sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(memeToast.meme.name.toUpperCase(), tx + 52, ty + 18);
-        ctx.fillStyle = '#F4F4F2';
-        ctx.font = '600 11px "Inter", sans-serif';
-        ctx.fillText(memeToast.meme.phrase.slice(0, 26), tx + 52, ty + 36);
+        ctx.fillText(`ДОСТИЖЕНИЕ · +${achToast.rewardCoins} 🪙`, tx + 48, ty + 19);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '600 12px "Inter", sans-serif';
+        ctx.fillText(achToast.title.slice(0, 26), tx + 48, ty + 36);
       }
     };
 

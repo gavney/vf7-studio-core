@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { AgeMode, CatalogGame, HeroSkin, UserRole } from '../types/game';
+import type { AgeMode, CatalogGame, HeroSkin, UnlockedAchievement, UserRole } from '../types/game';
 import { StudioView } from './StudioView';
 import ProArcadeEditor from './ProArcadeEditor';
 import { GameCard } from './GameCard';
+import {
+  loadAccountAchievements,
+  onAchievementsUpdated,
+  syncAccountAchievements,
+} from '../utils/achievements';
 import {
   ROLE_META,
   canCreateOrRemix,
@@ -74,6 +79,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const paramTab = searchParams.get('tab') as ProfileSubTab | null;
   const [subTab, setSubTab] = useState<ProfileSubTab>(paramTab ?? defaultSubTab);
   const [customNick, setCustomNick] = useState('');
+  const [accountAchievements, setAccountAchievements] = useState<UnlockedAchievement[]>(() =>
+    loadAccountAchievements(currentNick)
+  );
+
+  useEffect(() => {
+    setAccountAchievements(loadAccountAchievements(currentNick));
+    syncAccountAchievements(currentNick).then((rows) => {
+      setAccountAchievements(rows);
+    });
+    return onAchievementsUpdated((nick) => {
+      if (!nick || nick === currentNick.replace(/^@/, '')) {
+        setAccountAchievements(loadAccountAchievements(currentNick));
+      }
+    });
+  }, [currentNick]);
 
   useEffect(() => {
     if (paramTab && (paramTab === 'overview' || paramTab === 'create' || paramTab === 'studio')) {
@@ -405,6 +425,49 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </section>
           )}
+
+          {/* Достижения текущего аккаунта */}
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-2">
+              <h3 className="heading-tight text-[18px] font-semibold text-[var(--text-primary)]">
+                Достижения аккаунта (@{currentNick})
+              </h3>
+              <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
+                {accountAchievements.length}
+              </span>
+            </div>
+            {accountAchievements.length === 0 ? (
+              <div className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[8px] p-5 text-[13px] text-[var(--text-secondary)]">
+                У @{currentNick} пока нет открытых достижений. Запустите любой плейс и выполните задание игры!
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {accountAchievements.map((ach) => (
+                  <div
+                    key={`${ach.gameId}:${ach.achievementId}`}
+                    className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[8px] p-3.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono-num text-[#1E823A] font-semibold truncate">
+                        {ach.gameTitle || ach.gameId}
+                      </span>
+                      <span className="font-mono-num text-[11px] px-1.5 py-0.5 rounded-[4px] bg-[#21A038]/15 text-[#1E823A] font-semibold shrink-0">
+                        +{ach.rewardCoins} 🪙
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
+                      {ach.title}
+                    </div>
+                    {ach.description && (
+                      <div className="text-[12px] text-[var(--text-secondary)]">
+                        {ach.description}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
     </div>

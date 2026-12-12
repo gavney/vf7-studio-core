@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type {
+  AchievementDef,
   ArcadeAction,
   ArcadeActionKind,
   ArcadeAI,
@@ -52,7 +53,7 @@ interface ProArcadeEditorProps {
   onUpdateGame?: (game: CatalogGame) => void;
 }
 
-type EditorTab = 'scene' | 'types' | 'sprites' | 'ui' | 'events' | 'controls';
+type EditorTab = 'scene' | 'types' | 'sprites' | 'ui' | 'events' | 'controls' | 'achievements';
 
 const KIND_LABELS: Record<ArcadeKind, string> = {
   player: 'Игрок',
@@ -114,6 +115,7 @@ const ACTION_LABELS: Record<ArcadeActionKind, string> = {
   showUi: 'Показать виджет UI',
   hideUi: 'Скрыть виджет UI',
   setUiText: 'Изменить текст UI',
+  achievement: 'Выдать достижение',
 };
 
 export function createStarterArcadeWorld(mode: ArcadeMode = 'platformer'): ArcadeWorld {
@@ -434,6 +436,25 @@ export default function ProArcadeEditor({
     editSource?.theme ?? 'robots',
   );
   const [world, setWorld] = useState<ArcadeWorld>(initialWorld);
+  const [achievements, setAchievements] = useState<AchievementDef[]>(
+    () =>
+      editSource?.manifest.achievements ?? [
+        {
+          id: 'arc_first_stage',
+          title: 'Уверенный старт',
+          description: 'Преодолеть первое испытание на уровне',
+          trigger: 'Первая цель / враг',
+          rewardCoins: 10,
+        },
+        {
+          id: 'arc_victory',
+          title: 'Победа в плейсе',
+          description: 'Пройти игру до финала',
+          trigger: 'Финал игры',
+          rewardCoins: 25,
+        },
+      ]
+  );
   const [editorModeKind, setEditorModeKind] = useState<'arcade' | 'idleRpg'>(() =>
     editSource?.manifest.idleRpg ? 'idleRpg' : 'arcade'
   );
@@ -930,6 +951,7 @@ export default function ProArcadeEditor({
       theme,
       hero: { skin: activeSkin.id, name: activeSkin.name },
       arcade: world,
+      achievements,
       rules: [
         {
           when: `Режим: ${world.mode}`,
@@ -1294,6 +1316,7 @@ export default function ProArcadeEditor({
                 ['ui', `Интерфейс (${world.ui?.length ?? 0})`],
                 ['events', `Логика: Блоки / Скрипт (${world.events.length})`],
                 ['controls', 'Управление'],
+                ['achievements', `Достижения (${achievements.length})`],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -3186,6 +3209,46 @@ export default function ProArcadeEditor({
                               </>
                             )}
 
+                            {act.kind === 'achievement' && (
+                              <>
+                                <select
+                                  value={act.achievementId ?? ''}
+                                  onChange={(e) => {
+                                    const picked = achievements.find((x) => x.id === e.target.value);
+                                    const nextActs = ev.actions.map((a, i) =>
+                                      i === aIdx
+                                        ? {
+                                            ...a,
+                                            achievementId: e.target.value,
+                                            text: picked?.title ?? a.text,
+                                          }
+                                        : a,
+                                    );
+                                    updateEvent(ev.id, { actions: nextActs });
+                                  }}
+                                  className="h-7 px-2 border border-[var(--border-strong)] rounded-[4px]"
+                                >
+                                  <option value="">Выберите достижение...</option>
+                                  {achievements.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                      {a.title} (+{a.rewardCoins ?? 15} 🪙)
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  value={act.text ?? ''}
+                                  placeholder="Или название вручную"
+                                  onChange={(e) => {
+                                    const nextActs = ev.actions.map((a, i) =>
+                                      i === aIdx ? { ...a, text: e.target.value } : a,
+                                    );
+                                    updateEvent(ev.id, { actions: nextActs });
+                                  }}
+                                  className="flex-1 min-w-[140px] h-7 px-2 border border-[var(--border-strong)] rounded-[4px]"
+                                />
+                              </>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => {
@@ -3348,6 +3411,108 @@ export default function ProArcadeEditor({
               </div>
             );
           })()}
+
+          {/* TAB 6: PER-PLACE SITUATIONAL ACHIEVEMENTS */}
+          {tab === 'achievements' && (
+            <div className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[8px] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                    Ситуативные достижения плейса
+                  </h3>
+                  <p className="text-[12px] text-[var(--text-secondary)]">
+                    Создайте свои достижения под события этого мира и привяжите их во вкладке «Логика» (действие «Выдать достижение»).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAchievements((prev) => [
+                      ...prev,
+                      {
+                        id: `ach_${Date.now().toString(36).slice(-5)}`,
+                        title: `Новое достижение ${prev.length + 1}`,
+                        description: 'Условие получения в этой игре',
+                        trigger: 'Событие на уровне',
+                        rewardCoins: 15,
+                      },
+                    ])
+                  }
+                  className="btn-primary h-8 px-3 text-[12px] font-semibold cursor-pointer"
+                >
+                  + Добавить достижение
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {achievements.map((ach, idx) => (
+                  <div
+                    key={ach.id}
+                    className="p-3 rounded-[8px] bg-[var(--bg-recessed)] border border-[var(--border-subtle)] grid grid-cols-1 md:grid-cols-12 gap-2 items-center text-[12px]"
+                  >
+                    <input
+                      value={ach.title}
+                      onChange={(e) =>
+                        setAchievements((prev) =>
+                          prev.map((a, i) => (i === idx ? { ...a, title: e.target.value } : a))
+                        )
+                      }
+                      placeholder="Название достижения"
+                      className="md:col-span-3 h-8 px-2.5 bg-[var(--bg-panel)] border border-[var(--border-strong)] rounded-[5px] font-semibold"
+                    />
+                    <input
+                      value={ach.description}
+                      onChange={(e) =>
+                        setAchievements((prev) =>
+                          prev.map((a, i) =>
+                            i === idx ? { ...a, description: e.target.value } : a
+                          )
+                        )
+                      }
+                      placeholder="Описание ситуации"
+                      className="md:col-span-5 h-8 px-2.5 bg-[var(--bg-panel)] border border-[var(--border-strong)] rounded-[5px]"
+                    />
+                    <input
+                      value={ach.trigger ?? ''}
+                      onChange={(e) =>
+                        setAchievements((prev) =>
+                          prev.map((a, i) => (i === idx ? { ...a, trigger: e.target.value } : a))
+                        )
+                      }
+                      placeholder="Триггер"
+                      className="md:col-span-2 h-8 px-2.5 bg-[var(--bg-panel)] border border-[var(--border-strong)] rounded-[5px]"
+                    />
+                    <div className="md:col-span-2 flex items-center justify-end gap-1.5">
+                      <input
+                        type="number"
+                        min={0}
+                        max={200}
+                        value={ach.rewardCoins ?? 15}
+                        onChange={(e) =>
+                          setAchievements((prev) =>
+                            prev.map((a, i) =>
+                              i === idx
+                                ? { ...a, rewardCoins: Math.max(0, Math.min(200, Number(e.target.value) || 0)) }
+                                : a
+                            )
+                          )
+                        }
+                        title="Награда в монетах"
+                        className="w-16 h-8 px-2 bg-[var(--bg-panel)] border border-[var(--border-strong)] rounded-[5px] font-mono-num"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAchievements((prev) => prev.filter((_, i) => i !== idx))}
+                        className="h-8 px-2 text-[#DC2626] hover:bg-[#FEE2E2]/40 rounded-[5px] cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
       </>
     </div>
   );

@@ -18,6 +18,7 @@ from app.db.models import (
     GameVersion,
     ModerationLog,
     User,
+    UserAchievement,
 )
 from app.db.session import get_db
 from app.providers.factory import (
@@ -1318,4 +1319,85 @@ def update_child_limits(
         "child_nick": child.nickname,
         "daily_ai_limit": child.daily_ai_limit,
         "uploads_allowed": bool(child.uploads_allowed),
+    }
+
+
+# ---------------- PER-ACCOUNT PLACE ACHIEVEMENTS ----------------
+class UnlockAchievementRequest(BaseModel):
+    game_id: str = Field(min_length=1, max_length=64)
+    game_title: str = Field(default="", max_length=80)
+    achievement_id: str = Field(min_length=1, max_length=48)
+    title: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=180)
+    reward_coins: int = Field(default=15, ge=0, le=200)
+
+
+def _serialize_achievement(row: UserAchievement) -> dict[str, object]:
+    return {
+        "user_nick": row.user_nick,
+        "game_id": row.game_id,
+        "game_title": row.game_title,
+        "achievement_id": row.achievement_id,
+        "title": row.title,
+        "description": row.description,
+        "reward_coins": row.reward_coins,
+        "unlocked_at": row.unlocked_at.isoformat(),
+    }
+
+
+@router.get("/achievements")
+def list_user_achievements(
+    game_id: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = select(UserAchievement).where(UserAchievement.user_nick == user.nickname)
+    if game_id:
+        stmt = stmt.where(UserAchievement.game_id == game_id)
+    rows = db.scalars(stmt.order_by(UserAchievement.unlocked_at.desc())).all()
+    return {
+        "user_nick": user.nickname,
+        "coins": user.coins,
+        "achievements": [_serialize_achievement(r) for r in rows],
+    }
+
+
+@router.post("/achievements/unlock")
+def unlock_user_achievement(
+    body: UnlockAchievementRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = db.scalar(
+        select(UserAchievement).where(
+            UserAchievement.user_nick == user.nickname,
+            UserAchievement.game_id == body.game_id,
+            UserAchievement.achievement_id == body.achievement_id,
+        )
+    )
+    if existing:
+        return {
+            "newly_unlocked": False,
+            "coins": user.coins,
+            "achievement": _serialize_achievement(existing),
+        }
+
+    row = UserAchievement(
+        user_nick=user.nickname,
+        game_id=body.game_id,
+        game_title=body.game_title,
+        achievement_id=body.achievement_id,
+        title=body.title,
+        description=body.description,
+        reward_coins=body.reward_coins,
+    )
+    db.add(row)
+    user.coins += body.reward_coins
+    db.commit()
+    db.refresh(row)
+    db.refresh(user)
+    return {
+        "newly_unlocked": True,
+        "coins": user.coins,
+        "achievement": _serialize_achievement(row),
     }

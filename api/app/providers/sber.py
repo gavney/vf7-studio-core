@@ -163,7 +163,11 @@ CUSTOM_JS_SDK_PROMPT = f"""Ты — ведущий геймдизайнер и s
     "controlsHint": "Как управлять (напр. A/D или стрелки — руль, W/S — газ/тормоз, Space — нитро)",
     "touchPreset": "racing",
     "assetsUsed": ["car-green", "car-red", "item-coin", "nitro-boost", "cone-road"]
-  }}
+  }},
+  "achievements": [
+    {{ "id": "ach_start", "title": "Ситуативное достижение 1", "description": "Условие под этот плейс", "trigger": "Событие", "rewardCoins": 10 }},
+    {{ "id": "ach_win", "title": "Победа в плейсе", "description": "Финальное достижение под этот плейс", "trigger": "Финал", "rewardCoins": 25 }}
+  ]
 }}
 ```
 (touchPreset: "racing" | "dpad" | "arcade" | "pointer" | "click")
@@ -206,8 +210,9 @@ function draw(api, ctx) {{ ... }}
   * `api.drawModel(modelId, x, y, w, h, angleRad)` — поворот в радианах опционален. Базовые модели:
 {chr(10).join(f"    - {sid}: {desc}" for sid, desc in KNOWN_SPRITES)}
     + любые ассеты `hd-*` и `meme-*` из подсказки к запросу!
-- Верхний HUD и завершение:
+- Верхний HUD, достижения и завершение:
   * `api.setHud({{ score: number, hp: number, progress: 0..100, label: 'этап / скорость / волна' }})` — вызывай КАЖДЫЙ кадр!
+  * `api.unlockAchievement(id, title, description, rewardCoins)` — выдача ситуативного достижения плейса в ключевой момент (1-й гол, волна, победа над боссом, нитро-рекорд)
   * `api.win(score, 'сообщение о победе')` и `api.lose(score, 'подсказка что улучшить')` — оба исхода обязательны!
 
 АРХИТЕКТУРНЫЕ ШАБЛОНЫ ПО ЖАНРАМ (используй реальную физику под жанр запроса):
@@ -362,6 +367,7 @@ const api = {
   drawTexture() { drawCalls++; },
   drawSpriteCentered(id, cx, cy) { this.drawModel(id, cx, cy); },
   playSound() {},
+  unlockAchievement() {},
   setHud() { hudCalls++; },
   win() {},
   lose() {},
@@ -607,6 +613,24 @@ def _extract_custom_response(raw: str, idea: str) -> dict[str, Any]:
         )
     if not isinstance(meta["custom"].get("assetsUsed"), list):
         meta["custom"]["assetsUsed"] = []
+    if not isinstance(meta.get("achievements"), list) or not meta["achievements"]:
+        title_clean = str(meta.get("title") or idea[:32] or "Плейс")
+        meta["achievements"] = [
+            {
+                "id": "place_progress",
+                "title": "Первые успехи",
+                "description": f"Набраны первые очки в «{title_clean}»",
+                "trigger": "Игровой прогресс",
+                "rewardCoins": 10,
+            },
+            {
+                "id": "place_win",
+                "title": "Мастер плейса",
+                "description": f"Победа или высокий результат в «{title_clean}»",
+                "trigger": "Победа в игре",
+                "rewardCoins": 25,
+            },
+        ]
     return meta
 
 

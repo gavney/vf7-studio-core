@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, RotateCcw, Trophy, Zap } from 'lucide-react';
-import { MEME_POOL, type SharedMeme } from '../../data/memes';
+import type { AchievementDef } from '../../types/game';
+import type { SharedMeme } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
 
 export interface CarBuildSpecs {
@@ -11,7 +12,7 @@ export interface CarBuildSpecs {
   turboBattery: boolean;
   decalTag: string;
   decalLabel: string;
-  decalMeme: SharedMeme | null;
+  decalMeme?: SharedMeme | null;
   maxSpeedKmh: number;
   accelPower: number;
   handlingPower: number;
@@ -21,6 +22,8 @@ export interface CarBuildSpecs {
 interface CarRaceCanvasProps {
   specs: CarBuildSpecs;
   stage: number;
+  achievements?: AchievementDef[];
+  onUnlockAchievement?: (ach: AchievementDef) => void;
   onFinishRace: (result: {
     place: number;
     coinsEarned: number;
@@ -54,12 +57,19 @@ const RIVAL_COLORS = ['#2563EB', '#EA580C', '#DC2626', '#7C3AED', '#0D9488', '#D
 export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
   specs,
   stage,
+  achievements = [],
+  onUnlockAchievement,
   onFinishRace,
   onNextStage,
   onBackToGarage,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef({ left: false, right: false, nitro: false, targetLane: -1 });
+  const onUnlockRef = useRef(onUnlockAchievement);
+  onUnlockRef.current = onUnlockAchievement;
+  const achRef = useRef(achievements);
+  achRef.current = achievements;
+  const unlockedRef = useRef(new Set<string>());
   const [hud, setHud] = useState({
     speedKmh: 90,
     dist: 0,
@@ -76,7 +86,7 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
     overtakes: number;
     topSpeedReached: number;
   } | null>(null);
-  const [memePopup, setMemePopup] = useState<{ meme: SharedMeme; text: string } | null>(null);
+  const [raceNotice, setRaceNotice] = useState<{ title: string; detail: string } | null>(null);
   const [raceRunId, setRaceRunId] = useState(0);
 
   const stageTheme =
@@ -93,12 +103,16 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const memeImgMap = new Map<string, HTMLImageElement>();
-    MEME_POOL.forEach((m) => {
-      const img = new Image();
-      img.src = m.imageUrl;
-      memeImgMap.set(m.id, img);
-    });
+    const triggerRaceAch = (idx: number, fallback: AchievementDef) => {
+      const ach = achRef.current[idx] ?? fallback;
+      if (unlockedRef.current.has(ach.id)) return;
+      unlockedRef.current.add(ach.id);
+      setRaceNotice({ title: `Достижение: ${ach.title}`, detail: `+${ach.rewardCoins ?? 15} 🪙` });
+      window.setTimeout(() => {
+        setRaceNotice((cur) => (cur?.title.includes(ach.title) ? null : cur));
+      }, 2500);
+      onUnlockRef.current?.(ach);
+    };
 
     const targetDist = 1100 + (stage - 1) * 350;
     let carX = ROAD_X + ROAD_W / 2;
@@ -121,10 +135,10 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
     const objs: RoadObj[] = [];
     const particles: Array<{ x: number; y: number; vx: number; vy: number; color: string; r: number; life: number }> = [];
 
-    const popMeme = (meme: SharedMeme, text: string) => {
-      setMemePopup({ meme, text });
+    const popNotice = (title: string, detail: string) => {
+      setRaceNotice({ title, detail });
       window.setTimeout(() => {
-        setMemePopup((cur) => (cur?.text === text ? null : cur));
+        setRaceNotice((cur) => (cur?.detail === detail ? null : cur));
       }, 1750);
     };
 
@@ -423,8 +437,22 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
             overtakes += 1;
             coins += 5;
             soundFx.click();
-            if (overtakes % 2 === 1) {
-              popMeme(MEME_POOL[2], `Обгон #${overtakes}! Я тебя могну! +5 🪙`);
+            if (overtakes === 1) {
+              triggerRaceAch(0, {
+                id: 'race_fast_start',
+                title: 'Чистый старт',
+                description: 'Первый уверенный обгон на трассе',
+                rewardCoins: 10,
+              });
+            } else if (overtakes === 3) {
+              triggerRaceAch(1, {
+                id: 'race_no_crash',
+                title: 'Уверенный пилот',
+                description: 'Тройка соперников осталась позади',
+                rewardCoins: 15,
+              });
+            } else if (overtakes % 2 === 1) {
+              popNotice(`Обгон #${overtakes}`, '+5 монет');
             }
           }
         }
@@ -447,7 +475,7 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
             if (o.kind === 'boost') {
               boostPadTimer = 1.6;
               soundFx.pickup();
-              popMeme(MEME_POOL[11], 'Ускорение на стрелке! STONKS!');
+              popNotice('Турбо-стрелка', 'Максимальная скорость!');
               alive.push(o);
               o.y += 100; // avoid double trigger
               continue;
@@ -470,7 +498,7 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
               }
               if (armor <= 0) {
                 armor = specs.armorMax;
-                popMeme(MEME_POOL[14], 'Столкновение! Чиним болид на ходу...');
+                popNotice('Пит-стоп', 'Броня болида восстановлена');
               }
               if (o.kind === 'cone') continue;
             }
@@ -487,6 +515,14 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
           const placeBonus = place === 1 ? 90 : place === 2 ? 60 : place === 3 ? 40 : 20;
           const coinsEarned = coins + placeBonus;
           soundFx.win();
+          if (place <= 3) {
+            triggerRaceAch(2, {
+              id: 'race_podium',
+              title: 'Подиум трассы',
+              description: `Финиш на ${place}-м месте`,
+              rewardCoins: 25,
+            });
+          }
           const res = { place, coinsEarned, overtakes, topSpeedReached };
           setFinishResult(res);
           onFinishRace(res);
@@ -513,20 +549,19 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
         ctx.fillRect(ROAD_X + ROAD_W + 10, y, W - (ROAD_X + ROAD_W + 10), 40);
       }
 
-      // Придорожные мем-баннеры вдоль обочины
+      // Придорожные указатели и спонсорские щиты трассы
       for (let y = -80 + roadOffset * 2; y < H + 100; y += 220) {
-        const meme = specs.decalMeme ?? MEME_POOL[Math.abs(Math.floor(y / 220)) % MEME_POOL.length];
-        const mImg = memeImgMap.get(meme.id);
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(16, y, 92, 42);
+        const banners = ['SBER GP', 'TURBO LAB', 'DRIFT CUP', 'PRO TRACK'];
+        const label = banners[Math.abs(Math.floor(y / 220)) % banners.length];
+        ctx.fillStyle = '#141A16';
+        ctx.fillRect(16, y, 92, 34);
         ctx.strokeStyle = '#21A038';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(16, y, 92, 42);
-        if (mImg && mImg.complete) ctx.drawImage(mImg, 20, y + 4, 34, 34);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(16, y, 92, 34);
         ctx.fillStyle = '#4ADE80';
-        ctx.font = 'bold 9px "Inter", sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(meme.shortTag.slice(0, 9), 58, y + 24);
+        ctx.font = 'bold 10px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 62, y + 21);
       }
 
       // Поребрики трассы (красно-белые / зелёно-белые)
@@ -719,21 +754,15 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
           className="w-full max-w-[820px] aspect-[19/10] cursor-pointer touch-none"
         />
 
-        {/* Мем-реакция обгона / радио болида */}
-        {(memePopup || specs.decalMeme) && !finishResult && (
-          <div className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-2 rounded-[10px] bg-[#0F141C]/92 border border-[#21A038] px-2.5 py-1.5 shadow-xl">
-            <img
-              src={(memePopup?.meme ?? specs.decalMeme)!.imageUrl}
-              alt=""
-              className="w-8 h-8 rounded-[6px] object-cover shrink-0"
-            />
+        {/* Уведомление трассы / достижение */}
+        {raceNotice && !finishResult && (
+          <div className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-2 rounded-[10px] bg-[#141A16]/95 border border-[#21A038] px-3 py-2 shadow-xl">
+            <span className="w-7 h-7 rounded-[6px] bg-[#21A038] text-white text-[13px] font-bold flex items-center justify-center shrink-0">
+              ★
+            </span>
             <div className="leading-tight">
-              <div className="text-[10px] font-bold text-[#4ADE80]">
-                {memePopup ? memePopup.meme.name : `РАДИО · ${specs.decalLabel}`}
-              </div>
-              <div className="text-[10px] text-[#E2E8F0]">
-                {memePopup ? memePopup.text : specs.decalMeme?.phrase.slice(0, 26)}
-              </div>
+              <div className="text-[11px] font-bold text-[#4ADE80]">{raceNotice.title}</div>
+              <div className="text-[10.5px] text-[#E2E8F0] font-mono-num">{raceNotice.detail}</div>
             </div>
           </div>
         )}

@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-react';
-import type { HeroSkin, RunnerConfig } from '../types/game';
-import { MEME_POOL } from '../data/memes';
+import type { AchievementDef, HeroSkin, RunnerConfig } from '../types/game';
 import { soundFx } from '../utils/soundFx';
 
 interface PhaserRunnerCanvasProps {
   runner: RunnerConfig;
   activeSkin: HeroSkin;
   gameKey: string;
+  achievements?: AchievementDef[];
+  onUnlockAchievement?: (ach: AchievementDef) => void;
   onWin?: () => void;
 }
 
@@ -52,12 +53,36 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
   runner,
   activeSkin,
   gameKey,
+  achievements = [],
+  onUnlockAchievement,
   onWin,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const actionQueueRef = useRef<Array<'left' | 'right' | 'jump' | 'roll'>>([]);
   const endlessRef = useRef(false);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const onUnlockRef = useRef(onUnlockAchievement);
+  onUnlockRef.current = onUnlockAchievement;
+  const achRef = useRef(achievements);
+  achRef.current = achievements;
+  const unlockedLocalRef = useRef(new Set<string>());
+  const [achNotice, setAchNotice] = useState<AchievementDef | null>(null);
+
+  const fireRunnerAch = (idxOrId: number | string, fallback: AchievementDef) => {
+    const list = achRef.current;
+    const picked =
+      typeof idxOrId === 'number'
+        ? list[idxOrId]
+        : list.find((a) => a.id === idxOrId);
+    const ach = picked ?? fallback;
+    if (unlockedLocalRef.current.has(ach.id)) return;
+    unlockedLocalRef.current.add(ach.id);
+    setAchNotice(ach);
+    window.setTimeout(() => {
+      setAchNotice((cur) => (cur?.id === ach.id ? null : cur));
+    }, 2800);
+    onUnlockRef.current?.(ach);
+  };
 
   const [dist, setDist] = useState(0);
   const [batteries, setBatteries] = useState(0);
@@ -504,11 +529,34 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
         const roundedDist = Math.floor(distance);
         setDist(endlessRef.current ? roundedDist : Math.min(runner.targetDistance, roundedDist));
 
+        if (!endlessRef.current && distance >= runner.targetDistance * 0.35) {
+          fireRunnerAch(0, {
+            id: 'runner_streak',
+            title: 'Серия сборов',
+            description: 'Уверенно пройдена первая треть трассы',
+            rewardCoins: 10,
+          });
+        }
+        if (!endlessRef.current && distance >= runner.targetDistance * 0.7) {
+          fireRunnerAch(1, {
+            id: 'runner_shield',
+            title: 'Крепкие рефлексы',
+            description: 'Полоса препятствий почти позади',
+            rewardCoins: 15,
+          });
+        }
+
         if (!winAwarded && !endlessRef.current && distance >= runner.targetDistance) {
           winAwarded = true;
           halted = true;
           setStatus('won');
           soundFx.win();
+          fireRunnerAch(2, {
+            id: 'runner_finish',
+            title: 'Чемпион дистанции',
+            description: 'Трасса пройдена полностью',
+            rewardCoins: 25,
+          });
           onWin?.();
           return;
         }
@@ -722,25 +770,18 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
       >
         <div ref={containerRef} className="w-full max-w-[840px] aspect-video max-h-[470px] rounded-[10px] overflow-hidden shadow-2xl border border-[#2C3E4A]" />
 
-        {/* Мем-реакция на комбо / щите / дистанции */}
-        {status === 'playing' && (
-          <div className="pointer-events-none absolute top-4 right-4 z-10 flex items-center gap-2 rounded-[10px] bg-[#141413]/92 border border-[#21A038] px-2.5 py-1.5 shadow-lg">
-            {(() => {
-              const m = shieldActive
-                ? MEME_POOL[10] // Gigachad
-                : streak >= 5
-                  ? MEME_POOL[2] // Могну
-                  : MEME_POOL[(Math.floor(dist / 25) + 1) % MEME_POOL.length];
-              return (
-                <>
-                  <img src={m.imageUrl} alt={m.name} className="w-8 h-8 rounded-[6px] object-cover shrink-0" />
-                  <div className="leading-tight">
-                    <div className="text-[10px] font-bold text-[#4ADE80]">{m.name}</div>
-                    <div className="text-[10px] text-[#E2E8F0]">{shieldActive ? 'Щит Гигачада!' : m.shortTag}</div>
-                  </div>
-                </>
-              );
-            })()}
+        {/* Ситуативное достижение трассы */}
+        {status === 'playing' && achNotice && (
+          <div className="pointer-events-none absolute top-4 right-4 z-10 flex items-center gap-2.5 rounded-[10px] bg-[#141A16]/95 border border-[#21A038] px-3 py-2 shadow-lg">
+            <span className="w-7 h-7 rounded-[6px] bg-[#21A038] text-white text-[13px] font-bold flex items-center justify-center shrink-0">
+              ★
+            </span>
+            <div className="leading-tight">
+              <div className="text-[10px] font-bold text-[#4ADE80] uppercase font-mono-num">
+                Достижение · +{achNotice.rewardCoins ?? 15} 🪙
+              </div>
+              <div className="text-[11.5px] font-semibold text-white">{achNotice.title}</div>
+            </div>
           </div>
         )}
 

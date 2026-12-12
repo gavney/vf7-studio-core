@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import type { CatalogGame, HeroSkin } from '../types/game';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { AchievementDef, CatalogGame, HeroSkin } from '../types/game';
+import { getPlaceAchievements } from '../utils/achievements';
 import { soundFx } from '../utils/soundFx';
 import { PhaserObbyCanvas } from './PhaserObbyCanvas';
 import { PhaserRunnerCanvas } from './PhaserRunnerCanvas';
@@ -23,6 +24,8 @@ import {
 interface PlayableGameStageProps {
   game: CatalogGame;
   activeSkin: HeroSkin;
+  achievements?: AchievementDef[];
+  onUnlockAchievement?: (ach: AchievementDef) => void;
   compact?: boolean;
   fullscreen?: boolean;
   onWin?: () => void;
@@ -31,12 +34,23 @@ interface PlayableGameStageProps {
 export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
   game,
   activeSkin,
+  achievements,
+  onUnlockAchievement,
   compact = false,
   fullscreen = false,
   onWin,
 }) => {
   const { manifest } = game;
   const obbyData = manifest.obby;
+  const placeAchievements = useMemo(
+    () => (achievements && achievements.length > 0 ? achievements : getPlaceAchievements(game)),
+    [achievements, game]
+  );
+  const handleWin = () => {
+    const winAch = placeAchievements[placeAchievements.length - 1];
+    if (winAch) onUnlockAchievement?.(winAch);
+    onWin?.();
+  };
 
   // QUEST STATE
   const questData = manifest.quest;
@@ -223,19 +237,19 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         title={game.title}
         config={manifest.idleRpg}
         compact={compact}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
 
   // ---------------- CHATSIM (Симулятор переписки) ----------------
   if (manifest.chatSim) {
-    return <ChatSimScene config={manifest.chatSim} onWin={onWin} />;
+    return <ChatSimScene config={manifest.chatSim} onWin={handleWin} />;
   }
 
   // ---------------- MEME ARENA (Битва мемов) ----------------
   if (manifest.memeArena) {
-    return <MemeArenaScene config={manifest.memeArena} onWin={onWin} />;
+    return <MemeArenaScene config={manifest.memeArena} onWin={handleWin} />;
   }
 
   // ---------------- CUSTOM (GigaChat SberScript JS Sandbox) ----------------
@@ -244,7 +258,9 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
       <CustomCodeGameStage
         title={game.title}
         config={manifest.custom}
-        onWin={() => onWin?.()}
+        achievements={placeAchievements}
+        onUnlockAchievement={onUnlockAchievement}
+        onWin={() => handleWin()}
       />
     );
   }
@@ -254,6 +270,8 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
     return (
       <ArcadeEngineCanvas
         world={manifest.arcade}
+        achievements={placeAchievements}
+        onUnlockAchievement={onUnlockAchievement}
         compact={compact}
         fullscreen={fullscreen}
         onScore={(_, won) => {
@@ -270,7 +288,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         world={manifest.construct}
         activeSkin={activeSkin}
         gameKey={`${game.id}-${game.version}`}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -293,7 +311,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         clinicWon={clinicWon}
         setClinicWon={setClinicWon}
         activeSkin={activeSkin}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -305,7 +323,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         obby={obbyData}
         activeSkin={activeSkin}
         gameKey={`${game.id}-${game.version}`}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -331,7 +349,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         setClickWon={setClickWon}
         clickPopups={clickPopups}
         setClickPopups={setClickPopups}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -343,7 +361,9 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         runner={runnerData}
         activeSkin={activeSkin}
         gameKey={`${game.id}-${game.version}`}
-        onWin={onWin}
+        achievements={placeAchievements}
+        onUnlockAchievement={onUnlockAchievement}
+        onWin={handleWin}
       />
     );
   }
@@ -363,7 +383,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         setMatchStreak={setMatchStreak}
         matchWon={matchWon}
         setMatchWon={setMatchWon}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -378,7 +398,9 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         dressupWon={dressupWon}
         setDressupWon={setDressupWon}
         activeSkin={activeSkin}
-        onWin={onWin}
+        achievements={placeAchievements}
+        onUnlockAchievement={onUnlockAchievement}
+        onWin={handleWin}
       />
     );
   }
@@ -396,7 +418,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         setSelectedBuildingId={setSelectedBuildingId}
         builderWon={builderWon}
         setBuilderWon={setBuilderWon}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -414,7 +436,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         setQuestSteps={setQuestSteps}
         activeSkin={activeSkin}
         compact={compact}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -434,7 +456,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         setMergeEnergy={setMergeEnergy}
         mergeWon={mergeWon}
         setMergeWon={setMergeWon}
-        onWin={onWin}
+        onWin={handleWin}
       />
     );
   }
@@ -443,7 +465,9 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
     <CustomCodeGameStage
       title={game.title}
       config={manifest.custom ?? ARCADE_CUSTOM_CONFIG}
-      onWin={onWin}
+      achievements={placeAchievements}
+      onUnlockAchievement={onUnlockAchievement}
+      onWin={() => handleWin()}
     />
   );
 };

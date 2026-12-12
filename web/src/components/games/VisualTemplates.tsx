@@ -9,7 +9,6 @@ import type {
   MatchConfig,
   MergeConfig,
 } from '../../types/game';
-import { MEME_POOL } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
 import { ClinicRealisticScene } from './ClinicRealisticScene';
 import { HayDayFarmScene } from './HayDayFarmScene';
@@ -161,16 +160,6 @@ export const ClickerScene: React.FC<{
     '/assets/hd/hd-item-crown.png',
   ];
 
-  const bakeryCustomer = MEME_POOL[(stage + Math.floor(clickScore / 35)) % 9];
-  const customerQuote =
-    bakeryCustomer.id === 'voronin'
-      ? '«Египетская сила, дайте свежую сдобу!»'
-      : bakeryCustomer.id === 'meme67'
-        ? '«Заказываю ровно 67 тёплых булочек!»'
-        : bakeryCustomer.id === 'chinazes'
-          ? '«Аромат на весь район — чиназес!»'
-          : `«${bakeryCustomer.phrase}»`;
-
   return (
     <div
       className="relative w-full h-full min-h-[490px] flex flex-col justify-between p-4 sm:p-5 rounded-[14px] overflow-hidden border border-[#5B402D] text-[#F4F4F2] select-none bg-cover bg-center"
@@ -217,25 +206,26 @@ export const ClickerScene: React.FC<{
         </div>
       </div>
 
-      {/* Центральный прилавок + мемный покупатель в очереди */}
+      {/* Центральный прилавок + панель этапов производства */}
       <div className="my-auto grid grid-cols-1 md:grid-cols-12 gap-4 items-center py-4">
-        <div className="hidden md:flex md:col-span-4 flex-col gap-2 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/15 p-3">
+        <div className="hidden md:flex md:col-span-4 flex-col gap-2.5 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/15 p-3.5">
           <div className="flex items-center gap-2.5">
             <img
-              src={bakeryCustomer.imageUrl}
-              alt={bakeryCustomer.name}
-              className="w-12 h-12 rounded-[10px] object-cover border border-[#FACC15]/60 shrink-0"
+              src={mainAsset}
+              alt=""
+              className="w-10 h-10 rounded-[10px] object-contain bg-white/10 p-1.5 border border-[#4ADE80]/40 shrink-0"
             />
             <div className="min-w-0">
-              <div className="text-[10px] uppercase tracking-wider text-[#FACC15] font-mono-num">
-                Гость пекарни
+              <div className="text-[10px] uppercase tracking-wider text-[#4ADE80] font-mono-num">
+                Задача смены {stage}
               </div>
-              <div className="text-[13px] font-bold text-white truncate">{bakeryCustomer.name}</div>
+              <div className="text-[13px] font-bold text-white truncate">{clickerData.resourceName}</div>
             </div>
           </div>
-          <p className="text-[11.5px] text-[#E2E8F0] leading-snug bg-white/5 rounded-[8px] px-2.5 py-2">
-            {customerQuote}
-          </p>
+          <div className="text-[11.5px] text-[#E2E8F0] leading-snug bg-white/5 rounded-[8px] px-2.5 py-2 space-y-1 font-mono-num">
+            <div>Выход за клик: <b className="text-white">+{perClick}</b></div>
+            <div>Автопроизводство: <b className="text-[#4ADE80]">+{perSec}/сек</b></div>
+          </div>
         </div>
 
         <div className="md:col-span-4 flex flex-col items-center justify-center gap-2.5 relative">
@@ -618,8 +608,6 @@ export const BuilderScene: React.FC<{
     }
   };
 
-  const farmBuyer = MEME_POOL[(plots.filter(Boolean).length + (resources >= 60 ? 11 : 0)) % MEME_POOL.length];
-
   return (
     <div
       className="relative w-full h-full min-h-[490px] flex flex-col justify-between p-4 sm:p-5 rounded-[14px] overflow-hidden border border-[#2C4434] text-[#F4F4F2] select-none bg-cover bg-center"
@@ -649,26 +637,24 @@ export const BuilderScene: React.FC<{
         </button>
       </div>
 
-      {/* Солнечная поляна 3x3 + заказчик-мем */}
+      {/* Солнечная поляна 3x3 + сводка хозяйства */}
       <div className="my-auto py-3 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-        <div className="hidden md:flex md:col-span-4 flex-col gap-2 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/20 p-3">
+        <div className="hidden md:flex md:col-span-4 flex-col gap-2 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/20 p-3.5">
           <div className="flex items-center gap-2.5">
             <img
-              src={farmBuyer.imageUrl}
-              alt={farmBuyer.name}
-              className="w-11 h-11 rounded-[10px] object-cover border border-[#4ADE80] shrink-0"
+              src="/assets/hd/hd-hero-farmer.png"
+              alt="Фермер"
+              className="w-11 h-11 rounded-[10px] object-contain bg-white/10 p-1 border border-[#4ADE80] shrink-0"
             />
             <div className="min-w-0">
               <div className="text-[10px] uppercase tracking-wider text-[#4ADE80] font-mono-num">
-                Рынок фермы
+                Хозяйство
               </div>
-              <div className="text-[12.5px] font-bold text-white truncate">{farmBuyer.name}</div>
+              <div className="text-[12.5px] font-bold text-white truncate">Участков занято: {plots.filter(Boolean).length} / 9</div>
             </div>
           </div>
           <p className="text-[11px] text-[#E2E8F0] leading-snug bg-white/5 rounded-[8px] px-2.5 py-1.5">
-            {farmBuyer.id === 'stonks'
-              ? '«Цены на грядки и теплицы летят вверх — STONKS!»'
-              : `«${farmBuyer.phrase} Закупаю свежий урожай!»`}
+            Разместите постройки на поляне, чтобы открыть главную цель производства.
           </p>
         </div>
 
@@ -879,11 +865,6 @@ export const QuestScene: React.FC<{
   const isSpace = /косм|орбит|звёзд|кораб|планет|кратер|гейл|стыков|отсек|шлюз|станц|марс|луна|энергоузел|астероид/.test(sceneLower);
   const bgHero = isSpace ? '/assets/hd/hd-hero-ship-blue.png' : '/assets/hd/hd-hero-adventurer.png';
   const bgProp = isSpace ? '/assets/hd/hd-item-star.png' : '/assets/hd/hd-decor-tree-green.png';
-  const crewMeme = puzzleError
-    ? MEME_POOL[14] // Гарольд
-    : node.ending === 'win'
-      ? MEME_POOL[7] // Чиназес
-      : MEME_POOL[(questSteps + 9) % MEME_POOL.length];
 
   return (
     <div className="relative w-full h-full min-h-[460px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-[#121620] border border-[#2C3544] text-[#F4F4F2]">
@@ -933,14 +914,14 @@ export const QuestScene: React.FC<{
           )}
           <img src={bgHero} alt={activeSkin.name} className="w-16 h-16 object-contain z-10 drop-shadow-lg" />
           <div className="z-10 flex items-center gap-2.5 bg-black/55 backdrop-blur-xs border border-white/15 rounded-[12px] px-3 py-2 max-w-[230px]">
-            <img
-              src={crewMeme.imageUrl}
-              alt={crewMeme.name}
-              className="w-10 h-10 rounded-[8px] object-cover shrink-0 border border-[#21A038]"
-            />
+            <span className="w-8 h-8 rounded-[8px] bg-[#21A038] text-white font-bold text-[12px] flex items-center justify-center shrink-0">
+              {node.ending === 'win' ? '★' : questSteps}
+            </span>
             <div className="min-w-0">
-              <div className="text-[10px] font-bold text-[#4ADE80] truncate">{crewMeme.name}</div>
-              <div className="text-[10.5px] text-[#E2E8F0] truncate">{crewMeme.phrase}</div>
+              <div className="text-[10px] font-bold text-[#4ADE80] truncate">{node.speaker}</div>
+              <div className="text-[10.5px] text-[#E2E8F0] truncate">
+                {puzzleError ? 'Сбой расчёта' : node.ending === 'win' ? 'Миссия выполнена' : `Локация: ${node.scene}`}
+              </div>
             </div>
           </div>
           <img src={bgProp} alt="" className="w-12 h-12 object-contain z-10 drop-shadow-lg" />
@@ -1420,13 +1401,6 @@ export const MergeScene: React.FC<{
     }
   };
 
-  const reactionMeme = React.useMemo(() => {
-    if (mergeWon) return MEME_POOL[7]; // Чиназес
-    if (comboText.includes('Каскад')) return MEME_POOL[11]; // Stonks
-    if (mergeScore >= 120) return MEME_POOL[2]; // Могну
-    return MEME_POOL[(lvlIdx + Math.floor(mergeScore / 45)) % MEME_POOL.length];
-  }, [comboText, lvlIdx, mergeScore, mergeWon]);
-
   return (
     <div className="relative w-full h-full min-h-[500px] flex flex-col justify-between p-4 sm:p-5 rounded-[14px] overflow-hidden bg-gradient-to-br from-[#0F2620] via-[#132924] to-[#0B1714] border border-[#2C4B42] text-[#F4F4F2] select-none">
       {/* Верхняя строка прогресса уровня */}
@@ -1469,14 +1443,16 @@ export const MergeScene: React.FC<{
             />
           </div>
           <div className="flex items-center gap-2.5 pt-2 border-t border-[#1D352E]">
-            <img
-              src={reactionMeme.imageUrl}
-              alt={reactionMeme.name}
-              className="w-12 h-12 rounded-[10px] object-cover border border-[#21A038] shrink-0"
-            />
+            <span className="w-10 h-10 rounded-[10px] bg-[#163628] border border-[#21A038] text-[#4ADE80] font-bold text-[14px] flex items-center justify-center shrink-0">
+              ★
+            </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#4ADE80] truncate">{reactionMeme.name}</div>
-              <div className="text-[11px] text-[#E2E8F0] leading-tight">{reactionMeme.phrase}</div>
+              <div className="text-[11px] font-bold text-[#4ADE80] truncate">
+                Этап {lvlDef.level} · {lvlDef.title}
+              </div>
+              <div className="text-[11px] text-[#E2E8F0] leading-tight">
+                {comboText || 'Собирай кристаллы по 3 и 4 в ряд'}
+              </div>
             </div>
           </div>
         </div>

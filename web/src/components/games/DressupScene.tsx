@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Coins, Shuffle, Trophy, Wrench } from 'lucide-react';
-import type { DressupConfig, HeroSkin } from '../../types/game';
-import { MEME_POOL } from '../../data/memes';
+import type { AchievementDef, DressupConfig, HeroSkin } from '../../types/game';
 import { soundFx } from '../../utils/soundFx';
 import { CarRaceCanvas, type CarBuildSpecs } from './CarRaceCanvas';
 
@@ -19,13 +18,13 @@ interface GarageSaveState {
 
 const GARAGE_SAVE_KEY = 'sber_garage_race_save_v1';
 
-const CAR_MEME_DECALS = [
-  { id: 'none', label: 'Без наклейки', tag: '', meme: null },
-  { id: 'mognu', label: 'МОГНУ GT', tag: 'МОГНУ', meme: MEME_POOL[2] },
-  { id: 'm67', label: '67 TURBO', tag: '67!', meme: MEME_POOL[1] },
-  { id: 'chinazes', label: 'ЧИНАЗЕС', tag: 'ЧИНАЗЕС', meme: MEME_POOL[7] },
-  { id: 'voronin', label: 'ЕГИПЕТСКАЯ СИЛА', tag: 'ВОРОНИН', meme: MEME_POOL[0] },
-  { id: 'stonks', label: 'STONKS PRO', tag: 'STONKS', meme: MEME_POOL[11] },
+const CAR_RACING_DECALS = [
+  { id: 'none', label: 'Без наклейки', tag: '' },
+  { id: 'sber', label: 'SBER GP', tag: 'SBER' },
+  { id: 'turbo', label: 'TURBO X', tag: 'TURBO' },
+  { id: 'aero', label: 'PRO AERO', tag: 'AERO' },
+  { id: 'drift', label: 'DRIFT LAB', tag: 'DRIFT' },
+  { id: 'apex', label: 'APEX 01', tag: 'APEX' },
 ];
 
 interface DressupSceneProps {
@@ -35,6 +34,8 @@ interface DressupSceneProps {
   dressupWon: boolean;
   setDressupWon: (won: boolean) => void;
   activeSkin: HeroSkin;
+  achievements?: AchievementDef[];
+  onUnlockAchievement?: (ach: AchievementDef) => void;
   onWin?: () => void;
 }
 
@@ -45,6 +46,8 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
   dressupWon,
   setDressupWon,
   activeSkin,
+  achievements = [],
+  onUnlockAchievement,
   onWin,
 }) => {
   const getSelectedOption = (slotName?: string) => {
@@ -122,7 +125,7 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
   const [raceMode, setRaceMode] = useState(false);
   const carDecalIdx = garageSave.decalIdx;
   const setCarDecalIdx = (idx: number) => setGarageSave((g) => ({ ...g, decalIdx: idx }));
-  const activeDecal = CAR_MEME_DECALS[carDecalIdx % CAR_MEME_DECALS.length];
+  const activeDecal = CAR_RACING_DECALS[carDecalIdx % CAR_RACING_DECALS.length];
 
   const baseSpeed = isRocketBody ? 280 : isSprintBody ? 260 : 235;
   const maxSpeedKmh = baseSpeed + (isTurbo ? 18 : 0) + (garageSave.engineLvl - 1) * 18;
@@ -138,7 +141,6 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
     turboBattery: isTurbo,
     decalTag: activeDecal.tag,
     decalLabel: activeDecal.label,
-    decalMeme: activeDecal.meme,
     maxSpeedKmh,
     accelPower,
     handlingPower,
@@ -166,6 +168,8 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
       <CarRaceCanvas
         specs={carSpecs}
         stage={garageSave.stage}
+        achievements={achievements}
+        onUnlockAchievement={onUnlockAchievement}
         onFinishRace={(res) => {
           setDressupWon(true);
           onWin?.();
@@ -541,9 +545,9 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
 
           {isCarMode && (
             <div className="space-y-1.5">
-              <div className="text-[12px] text-[#94A3B8] font-medium">Мем-наклейка и радио</div>
+              <div className="text-[12px] text-[#94A3B8] font-medium">Гоночная раскраска болида</div>
               <div className="flex flex-wrap gap-1.5">
-                {CAR_MEME_DECALS.map((dc, idx) => {
+                {CAR_RACING_DECALS.map((dc, idx) => {
                   const active = idx === carDecalIdx;
                   return (
                     <button
@@ -559,9 +563,6 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
                           : 'bg-[#1F252E] text-[#E2E8F0] border-[#333C4A] hover:border-[#64748B]'
                       }`}
                     >
-                      {dc.meme && (
-                        <img src={dc.meme.imageUrl} alt="" className="w-4 h-4 rounded-[4px] object-cover" />
-                      )}
                       {dc.label}
                     </button>
                   );

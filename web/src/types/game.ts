@@ -285,6 +285,25 @@ export interface ChatSimConfig {
   threads: ChatSimThread[];
 }
 
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  trigger?: string;
+  rewardCoins?: number;
+}
+
+export interface UnlockedAchievement {
+  userNick: string;
+  gameId: string;
+  gameTitle: string;
+  achievementId: string;
+  title: string;
+  description: string;
+  rewardCoins: number;
+  unlockedAt: string;
+}
+
 export interface CustomGameConfig {
   description: string;
   controlsHint: string;
@@ -320,6 +339,7 @@ export interface GameManifest {
   chatSim?: ChatSimConfig;
   memeArena?: MemeArenaConfig;
   custom?: CustomGameConfig;
+  achievements?: AchievementDef[];
   rules: RuleBlock[];
   limits: {
     maxNodes: number;
@@ -506,12 +526,14 @@ export type ArcadeActionKind =
   | 'speedBoost'
   | 'showUi'
   | 'hideUi'
-  | 'setUiText';
+  | 'setUiText'
+  | 'achievement';
 
 export type ArcadeSpawnAt = 'a' | 'b' | 'player' | 'xy' | 'randomTop' | 'randomEdge' | 'randomLevel';
 
 export interface ArcadeAction {
   kind: ArcadeActionKind;
+  achievementId?: string;
   varName?: string;
   value?: number;
   type?: string;

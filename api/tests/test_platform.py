@@ -980,5 +980,102 @@ def test_engine_v3_primitives_new_assets_and_detail_titles(client_ctx):
     assert ok_cs is True, err_cs
 
 
+def test_per_account_place_achievements(client_ctx):
+    client, _ = client_ctx
+
+    # 1. Валидация схемы GameManifest с ситуативными достижениями и action kind='achievement'
+    from app.schemas.manifest import ArcadeAction, AchievementDef
+
+    act = ArcadeAction(kind="achievement", achievementId="boss_clear", text="Босс повержен")
+    assert act.kind == "achievement"
+    assert act.achievement_id == "boss_clear"
+
+    ach = AchievementDef(
+        id="boss_clear",
+        title="Победитель босса",
+        description="Повержен главный дрон",
+        trigger="Победа над боссом",
+        rewardCoins=25,
+    )
+    assert ach.reward_coins == 25
+
+    # 2. Вход под двумя отдельными детскими аккаунтами
+    res_k = client.post("/api/auth/login", json={"nickname": "kirill_s", "role": "child_senior"})
+    res_m = client.post("/api/auth/login", json={"nickname": "masha_jr", "role": "child_senior"})
+    coins_k0 = res_k.json()["coins"]
+    coins_m0 = res_m.json()["coins"]
+
+    # 3. Кирилл открывает достижение конкретного плейса -> начисляются +25 монет один раз
+    unlock1 = client.post(
+        "/api/achievements/unlock",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "game_id": "custom-laser-ops",
+            "game_title": "Тактический Лазертаг 2D",
+            "achievement_id": "ops_first_round",
+            "title": "Чистая зачистка",
+            "description": "Пройден первый раунд без поражений",
+            "reward_coins": 25,
+        },
+    )
+    assert unlock1.status_code == 200
+    d1 = unlock1.json()
+    assert d1["newly_unlocked"] is True
+    assert d1["coins"] == coins_k0 + 25
+
+    # Повторный триггер для Кирилла не начисляет монеты повторно
+    unlock_dup = client.post(
+        "/api/achievements/unlock",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "game_id": "custom-laser-ops",
+            "game_title": "Тактический Лазертаг 2D",
+            "achievement_id": "ops_first_round",
+            "title": "Чистая зачистка",
+            "description": "Пройден первый раунд без поражений",
+            "reward_coins": 25,
+        },
+    )
+    assert unlock_dup.status_code == 200
+    assert unlock_dup.json()["newly_unlocked"] is False
+    assert unlock_dup.json()["coins"] == coins_k0 + 25
+
+    # 4. У Маши достижения остаются полностью пустыми и раздельными от Кирилла
+    m_list = client.get("/api/achievements", headers={"X-User-Nick": "masha_jr"}).json()
+    assert m_list["user_nick"] == "masha_jr"
+    assert m_list["coins"] == coins_m0
+    assert m_list["achievements"] == []
+
+    # 5. Маша открывает другое достижение в другом плейсе — списки не смешиваются
+    unlock_m = client.post(
+        "/api/achievements/unlock",
+        headers={"X-User-Nick": "masha_jr"},
+        json={
+            "game_id": "custom-football-cup",
+            "game_title": "Кубок Арены",
+            "achievement_id": "foot_goal1",
+            "title": "Открытие счёта",
+            "description": "Забит первый гол в ворота соперников",
+            "reward_coins": 15,
+        },
+    )
+    assert unlock_m.status_code == 200
+    assert unlock_m.json()["coins"] == coins_m0 + 15
+
+    k_filtered = client.get(
+        "/api/achievements?game_id=custom-laser-ops",
+        headers={"X-User-Nick": "kirill_s"},
+    ).json()
+    assert len(k_filtered["achievements"]) == 1
+    assert k_filtered["achievements"][0]["achievement_id"] == "ops_first_round"
+
+    k_other = client.get(
+        "/api/achievements?game_id=custom-football-cup",
+        headers={"X-User-Nick": "kirill_s"},
+    ).json()
+    assert k_other["achievements"] == []
+
+
+
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -120,3 +120,20 @@ class AssistantChatMessage(Base):
     role: Mapped[str] = mapped_column(String(16))  # user | assistant
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class UserAchievement(Base):
+    __tablename__ = "user_achievements"
+    __table_args__ = (
+        UniqueConstraint("user_nick", "game_id", "achievement_id", name="uq_user_game_ach"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_nick: Mapped[str] = mapped_column(String(40), index=True)
+    game_id: Mapped[str] = mapped_column(String(64), index=True)
+    game_title: Mapped[str] = mapped_column(String(80), default="")
+    achievement_id: Mapped[str] = mapped_column(String(48))
+    title: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(180), default="")
+    reward_coins: Mapped[int] = mapped_column(Integer, default=15)
+    unlocked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

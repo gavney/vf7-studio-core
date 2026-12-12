@@ -655,4 +655,64 @@ export const apiClient = {
       return null;
     }
   },
+
+  async fetchAchievements(
+    nick = 'kosmokot',
+    gameId?: string
+  ): Promise<{
+    user_nick: string;
+    coins: number;
+    achievements: Array<{
+      user_nick: string;
+      game_id: string;
+      game_title: string;
+      achievement_id: string;
+      title: string;
+      description: string;
+      reward_coins: number;
+      unlocked_at: string;
+    }>;
+  } | null> {
+    try {
+      const q = gameId ? `?game_id=${encodeURIComponent(gameId)}` : '';
+      return await requestJson(`/achievements${q}`, undefined, nick);
+    } catch {
+      return null;
+    }
+  },
+
+  async unlockAchievement(
+    nick: string,
+    payload: {
+      gameId: string;
+      gameTitle: string;
+      achievementId: string;
+      title: string;
+      description: string;
+      rewardCoins?: number;
+    }
+  ): Promise<{
+    newly_unlocked: boolean;
+    coins: number;
+  } | null> {
+    try {
+      return await requestJson(
+        '/achievements/unlock',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            game_id: payload.gameId,
+            game_title: payload.gameTitle,
+            achievement_id: payload.achievementId,
+            title: payload.title,
+            description: payload.description,
+            reward_coins: payload.rewardCoins ?? 15,
+          }),
+        },
+        nick
+      );
+    } catch {
+      return null;
+    }
+  },
 };

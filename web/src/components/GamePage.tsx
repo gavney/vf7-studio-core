@@ -10,9 +10,16 @@ import {
   X,
 } from 'lucide-react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import type { CatalogGame, HeroSkin, UserRole } from '../types/game';
+import type { AchievementDef, CatalogGame, HeroSkin, UnlockedAchievement, UserRole } from '../types/game';
 import { apiClient, type LineageData, type VersionRecord } from '../api/client';
 import { canDeleteGame } from '../utils/roles';
+import {
+  getPlaceAchievements,
+  loadAccountAchievements,
+  onAchievementsUpdated,
+  syncAccountAchievements,
+  unlockPlaceAchievement,
+} from '../utils/achievements';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { downloadGameAsHtml } from '../utils/exportHtml';
 import { GameCoverArt } from './GameCoverArt';
@@ -84,6 +91,21 @@ export const GamePage: React.FC<GamePageProps> = ({
   const [versions, setVersions] = useState<VersionRecord[]>([]);
   const [currentVerId, setCurrentVerId] = useState<number | null>(null);
   const [lineage, setLineage] = useState<LineageData | null>(null);
+  const [unlockedForNick, setUnlockedForNick] = useState<UnlockedAchievement[]>(() =>
+    loadAccountAchievements(currentNick)
+  );
+
+  useEffect(() => {
+    setUnlockedForNick(loadAccountAchievements(currentNick));
+    syncAccountAchievements(currentNick).then((rows) => {
+      setUnlockedForNick(rows);
+    });
+    return onAchievementsUpdated((nick) => {
+      if (!nick || nick === currentNick.replace(/^@/, '')) {
+        setUnlockedForNick(loadAccountAchievements(currentNick));
+      }
+    });
+  }, [currentNick]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -143,6 +165,17 @@ export const GamePage: React.FC<GamePageProps> = ({
   const isLiked = likedIds.includes(game.id);
   const isAuthor = game.authorNick === currentNick;
   const allowDelete = canDeleteGame(currentRole, game.authorNick, currentNick);
+  const placeAchievements = getPlaceAchievements(game);
+  const unlockedHereIds = new Set(
+    unlockedForNick.filter((a) => a.gameId === game.id).map((a) => a.achievementId)
+  );
+
+  const handleUnlockAchievement = async (ach: AchievementDef) => {
+    await unlockPlaceAchievement(currentNick, game.id, game.title, ach, (added) => {
+      onRewardCoins(added);
+    });
+    setUnlockedForNick(loadAccountAchievements(currentNick));
+  };
 
   const handleRollback = async (ver: VersionRecord) => {
     const res = await apiClient.rollbackVersion(game.id, ver.id, currentNick);
@@ -314,10 +347,44 @@ export const GamePage: React.FC<GamePageProps> = ({
                   {game.rating}
                 </span>
                 <span className="text-[#92A398]">Рейтинг Сбер Игр</span>
-                <span className="ml-auto text-white font-medium">
-                  ★ {(4 + (game.rating % 10) * 0.1).toFixed(1)}
+                <span className="ml-auto font-mono-num text-[11.5px] text-[#64C47E] font-medium">
+                  ★ {unlockedHereIds.size}/{placeAchievements.length} ачив.
                 </span>
               </div>
+
+              {placeAchievements.length > 0 && (
+                <div className="rounded-[12px] bg-[#141A16] border border-[#28352D] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-[#92A398]">
+                    <span>Достижения (@{currentNick})</span>
+                    <span className="font-mono-num text-[#64C47E]">
+                      {unlockedHereIds.size} из {placeAchievements.length}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {placeAchievements.slice(0, 3).map((ach) => {
+                      const done = unlockedHereIds.has(ach.id);
+                      return (
+                        <div
+                          key={ach.id}
+                          className={`flex items-center justify-between gap-2 text-[11.5px] px-2 py-1 rounded-[7px] ${
+                            done
+                              ? 'bg-[#21A038]/15 border border-[#21A038]/40 text-white'
+                              : 'bg-white/[0.03] text-[#98A89D]'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {done ? '✓ ' : '○ '}
+                            {ach.title}
+                          </span>
+                          <span className="font-mono-num text-[10.5px] shrink-0 text-[#4ADE80]">
+                            +{ach.rewardCoins ?? 15} 🪙
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -396,6 +463,8 @@ export const GamePage: React.FC<GamePageProps> = ({
               <PlayableGameStage
                 game={game}
                 activeSkin={activeSkin}
+                achievements={placeAchievements}
+                onUnlockAchievement={handleUnlockAchievement}
                 fullscreen={fullscreen}
                 onWin={() => {
                   apiClient.recordPlay(game.id, true);
@@ -445,6 +514,45 @@ export const GamePage: React.FC<GamePageProps> = ({
                   {showJson ? 'Скрыть JSON' : 'Показать JSON'}
                 </button>
               </div>
+
+              {placeAchievements.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between text-[12px] text-[#98A89D]">
+                    <span>Достижения этого плейса (аккаунт @{currentNick})</span>
+                    <span className="font-mono-num text-[#64C47E]">
+                      {unlockedHereIds.size}/{placeAchievements.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {placeAchievements.map((ach) => {
+                      const done = unlockedHereIds.has(ach.id);
+                      return (
+                        <div
+                          key={ach.id}
+                          className={`p-2.5 rounded-[10px] border ${
+                            done
+                              ? 'bg-[#21A038]/15 border-[#21A038]/50'
+                              : 'bg-[#141A16] border-[#28352D]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[12.5px] text-white">
+                              {done ? '✓ ' : ''}
+                              {ach.title}
+                            </span>
+                            <span className="font-mono-num text-[11px] text-[#4ADE80]">
+                              +{ach.rewardCoins ?? 15} 🪙
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] text-[#98A89D] mt-0.5">
+                            {ach.description}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {game.manifest.rules.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

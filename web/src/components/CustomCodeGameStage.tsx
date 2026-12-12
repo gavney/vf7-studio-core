@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Code2, Play, RotateCcw, Trophy } from 'lucide-react';
-import type { CustomGameConfig } from '../types/game';
+import type { AchievementDef, CustomGameConfig } from '../types/game';
 import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
 interface CustomCodeGameStageProps {
   title: string;
   config: CustomGameConfig;
+  achievements?: AchievementDef[];
+  onUnlockAchievement?: (ach: AchievementDef) => void;
   onWin?: (score: number) => void;
   onUpdateCode?: (nextCode: string) => void;
 }
@@ -335,6 +337,7 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   let particles = [];
   let floatingTexts = [];
   let shakeMag = 0;
+  const unlockedMap = {};
 
   function spawnFloatingText(text, x, y, color) {
     if (floatingTexts.length > 40) floatingTexts.shift();
@@ -555,6 +558,20 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     drawTexture: drawTexture,
     drawSpriteCentered: function (id, cx, cy, w, h, ang) { drawModel(id, cx - (w||36)/2, cy - (h||36)/2, w, h, ang); },
     playSound: playSound,
+    unlockAchievement: function (id, title, description, rewardCoins) {
+      const cleanId = String(id || 'custom_ach').slice(0, 48);
+      if (unlockedMap[cleanId]) return;
+      unlockedMap[cleanId] = true;
+      window.parent.postMessage({
+        type: 'achievement',
+        payload: {
+          id: cleanId,
+          title: String(title || 'Достижение'),
+          description: String(description || ''),
+          rewardCoins: typeof rewardCoins === 'number' ? rewardCoins : 15,
+        }
+      }, '*');
+    },
     setHud: function (hud) {
       const now = performance.now();
       if (now - lastHudEmit > 90) {
@@ -656,10 +673,28 @@ function buildSandboxHtml(userCode: string, origin: string): string {
 export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
   title,
   config,
+  achievements = [],
+  onUnlockAchievement,
   onWin,
   onUpdateCode,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const onUnlockRef = useRef(onUnlockAchievement);
+  onUnlockRef.current = onUnlockAchievement;
+  const achRef = useRef(achievements);
+  achRef.current = achievements;
+  const unlockedRunRef = useRef(new Set<string>());
+  const [achToast, setAchToast] = useState<AchievementDef | null>(null);
+
+  const fireAch = (ach: AchievementDef) => {
+    if (unlockedRunRef.current.has(ach.id)) return;
+    unlockedRunRef.current.add(ach.id);
+    setAchToast(ach);
+    window.setTimeout(() => {
+      setAchToast((cur) => (cur?.id === ach.id ? null : cur));
+    }, 3000);
+    onUnlockRef.current?.(ach);
+  };
   const [runSeed, setRunSeed] = useState(1);
   const [codeDraft, setCodeDraft] = useState(config.code);
   const [showCodeEditor, setShowCodeEditor] = useState(false);
@@ -699,6 +734,21 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
       if (!ev.data || typeof ev.data !== 'object') return;
       if (ev.data.type === 'hud' && ev.data.payload) {
         setHud(ev.data.payload);
+        const sc = Number(ev.data.payload?.score ?? 0);
+        if (sc >= 30 && achRef.current.length > 0) {
+          fireAch(achRef.current[0]);
+        }
+      } else if (ev.data.type === 'achievement' && ev.data.payload) {
+        const p = ev.data.payload;
+        const found = achRef.current.find((a) => a.id === p.id);
+        fireAch(
+          found ?? {
+            id: String(p.id || 'custom_ach'),
+            title: String(p.title || 'Достижение'),
+            description: String(p.description || ''),
+            rewardCoins: typeof p.rewardCoins === 'number' ? p.rewardCoins : 15,
+          }
+        );
       } else if (ev.data.type === 'win') {
         const score = Number(ev.data.payload?.score ?? 100);
         setOutcome({
@@ -706,6 +756,14 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
           score,
           message: String(ev.data.payload?.message ?? 'Победа!'),
         });
+        const winAch =
+          achRef.current[achRef.current.length - 1] ?? {
+            id: 'place_win',
+            title: 'Победа в плейсе',
+            description: `Успешное завершение игры «${title}»`,
+            rewardCoins: 25,
+          };
+        fireAch(winAch);
         onWin?.(score);
       } else if (ev.data.type === 'lose') {
         setOutcome({
@@ -812,6 +870,19 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
 
       {/* Изолированная сцена */}
       <div className="relative w-full aspect-[5/3] rounded-[14px] overflow-hidden border border-[#2A3730] bg-[#0B1210]">
+        {achToast && !outcome && (
+          <div className="pointer-events-none absolute top-3 right-3 z-20 flex items-center gap-2.5 rounded-[10px] bg-[#141A16]/95 border border-[#21A038] px-3 py-2 shadow-xl">
+            <span className="w-7 h-7 rounded-[6px] bg-[#21A038] text-white text-[13px] font-bold flex items-center justify-center shrink-0">
+              ★
+            </span>
+            <div className="leading-tight">
+              <div className="text-[10px] font-bold text-[#4ADE80] uppercase font-mono-num">
+                Достижение · +{achToast.rewardCoins ?? 15} 🪙
+              </div>
+              <div className="text-[11.5px] font-semibold text-white">{achToast.title}</div>
+            </div>
+          </div>
+        )}
         {safetyViolation ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white space-y-2">
             <div className="text-[15px] font-bold text-[#FCA5A5]">

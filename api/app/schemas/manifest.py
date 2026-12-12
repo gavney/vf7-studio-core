@@ -367,7 +367,9 @@ class ArcadeAction(BaseModel):
         "showUi",
         "hideUi",
         "setUiText",
+        "achievement",
     ]
+    achievement_id: str | None = Field(default=None, alias="achievementId", max_length=48)
     var_name: str | None = Field(default=None, alias="varName", max_length=32)
     value: float | None = None
     type: str | None = Field(default=None, max_length=48)
@@ -677,6 +679,18 @@ class CustomWorld(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class AchievementDef(BaseModel):
+    """Ситуативное достижение конкретного плейса."""
+
+    id: str = Field(min_length=2, max_length=48)
+    title: str = Field(min_length=2, max_length=64)
+    description: str = Field(min_length=2, max_length=160)
+    trigger: str | None = Field(default=None, max_length=96)
+    reward_coins: int = Field(default=15, alias="rewardCoins", ge=0, le=200)
+
+    model_config = {"populate_by_name": True}
+
+
 class GameManifest(BaseModel):
     """Строгая схема данных игры или изолированного SberScript-рантайма."""
 
@@ -700,6 +714,7 @@ class GameManifest(BaseModel):
     chat_sim: ChatSimWorld | None = Field(default=None, alias="chatSim")
     meme_arena: MemeArenaWorld | None = Field(default=None, alias="memeArena")
     custom: CustomWorld | None = None
+    achievements: list[AchievementDef] = Field(default_factory=list, max_length=16)
     rules: list[RuleBlock] = Field(default_factory=list, max_length=24)
     assets: dict[str, AssetRef] = Field(default_factory=dict)
     limits: ManifestLimits = Field(default_factory=ManifestLimits)
