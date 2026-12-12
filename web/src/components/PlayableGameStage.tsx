@@ -6,6 +6,7 @@ import { PhaserRunnerCanvas } from './PhaserRunnerCanvas';
 import { PhaserConstructCanvas } from './PhaserConstructCanvas';
 import ArcadeEngineCanvas from './ArcadeEngineCanvas';
 import { DressupScene } from './games/DressupScene';
+import { ChatSimScene } from './games/ChatSimScene';
 import { FirestoneRpgScene } from './games/FirestoneRpgScene';
 import {
   BuilderScene,
@@ -222,6 +223,11 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         onWin={onWin}
       />
     );
+  }
+
+  // ---------------- CHATSIM (Симулятор переписки) ----------------
+  if (manifest.chatSim) {
+    return <ChatSimScene config={manifest.chatSim} onWin={onWin} />;
   }
 
   // ---------------- ARCADE PRO (Sprites, Multi-level, Combat, Scripts) ----------------

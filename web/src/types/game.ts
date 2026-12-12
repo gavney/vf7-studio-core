@@ -202,6 +202,51 @@ export interface ClinicConfig {
   patients: ClinicPatient[];
 }
 
+export interface ChatSimChoice {
+  id: string;
+  text: string;
+  nextNodeId: string;
+  gemCost?: number;
+  gemReward?: number;
+  trustDelta?: number;
+  tag?: string;
+}
+
+export interface ChatSimNode {
+  id: string;
+  incoming: Array<{
+    text: string;
+    time?: string;
+    delayMs?: number;
+  }>;
+  reactionLabel?: string;
+  choices: ChatSimChoice[];
+  endingTitle?: string;
+  endingKind?: 'win' | 'neutral' | 'drama';
+  endingSummary?: string;
+}
+
+export interface ChatSimThread {
+  id: string;
+  name: string;
+  subtitle: string;
+  phoneOrTag: string;
+  avatarUrl?: string;
+  avatarTone: string;
+  statusText: string;
+  bio: string;
+  introContext: string;
+  startNodeId: string;
+  initialTrust: number;
+  nodes: Record<string, ChatSimNode>;
+}
+
+export interface ChatSimConfig {
+  subtitle: string;
+  startGems: number;
+  threads: ChatSimThread[];
+}
+
 export interface GameManifest {
   schema: 1;
   template: GameTemplate;
@@ -226,6 +271,7 @@ export interface GameManifest {
   clinic?: ClinicConfig;
   arcade?: ArcadeWorld;
   idleRpg?: IdleRpgConfig;
+  chatSim?: ChatSimConfig;
   rules: RuleBlock[];
   limits: {
     maxNodes: number;

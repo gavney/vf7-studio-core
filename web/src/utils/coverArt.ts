@@ -7,6 +7,7 @@ const GEMINI_COVERS: Record<string, string> = {
   'drone-bunker-lab': '/assets/covers/drone-bunker-lab.jpg',
   'mage-arena-royale': '/assets/covers/mage-arena-royale.jpg',
   'lost-star-map': '/assets/covers/lost-star-map.jpg',
+  'chatsim-messenger': '/assets/covers/chatsim-messenger.jpg',
   'cat-alchemy-merge': '/assets/covers/cat-alchemy-merge.jpg',
   'runner-monorail': '/assets/covers/runner-monorail.jpg',
   'clinic-doctor-1': '/assets/covers/clinic-doctor-1.jpg',

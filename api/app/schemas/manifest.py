@@ -569,6 +569,63 @@ class IdleRpgWorld(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class ChatSimChoice(BaseModel):
+    id: str = Field(max_length=48)
+    text: str = Field(min_length=1, max_length=180)
+    next_node_id: str = Field(alias="nextNodeId", max_length=48)
+    gem_cost: int | None = Field(default=None, alias="gemCost", ge=0, le=500)
+    gem_reward: int | None = Field(default=None, alias="gemReward", ge=0, le=500)
+    trust_delta: int | None = Field(default=None, alias="trustDelta", ge=-100, le=100)
+    tag: str | None = Field(default=None, max_length=40)
+
+    model_config = {"populate_by_name": True}
+
+
+class ChatSimIncomingMsg(BaseModel):
+    text: str = Field(min_length=1, max_length=260)
+    time: str | None = Field(default=None, max_length=16)
+    delay_ms: int | None = Field(default=None, alias="delayMs", ge=0, le=5000)
+
+    model_config = {"populate_by_name": True}
+
+
+class ChatSimNode(BaseModel):
+    id: str = Field(max_length=48)
+    incoming: list[ChatSimIncomingMsg] = Field(default_factory=list, max_length=8)
+    reaction_label: str | None = Field(default=None, alias="reactionLabel", max_length=120)
+    choices: list[ChatSimChoice] = Field(default_factory=list, max_length=5)
+    ending_title: str | None = Field(default=None, alias="endingTitle", max_length=80)
+    ending_kind: Literal["win", "neutral", "drama"] | None = Field(default=None, alias="endingKind")
+    ending_summary: str | None = Field(default=None, alias="endingSummary", max_length=240)
+
+    model_config = {"populate_by_name": True}
+
+
+class ChatSimThread(BaseModel):
+    id: str = Field(max_length=48)
+    name: str = Field(min_length=1, max_length=48)
+    subtitle: str = Field(default="", max_length=64)
+    phone_or_tag: str = Field(alias="phoneOrTag", max_length=64)
+    avatar_url: str | None = Field(default=None, alias="avatarUrl", max_length=200)
+    avatar_tone: str = Field(default="#21A038", alias="avatarTone", max_length=24)
+    status_text: str = Field(default="в сети", alias="statusText", max_length=32)
+    bio: str = Field(default="", max_length=240)
+    intro_context: str = Field(default="", alias="introContext", max_length=260)
+    start_node_id: str = Field(alias="startNodeId", max_length=48)
+    initial_trust: int = Field(default=40, alias="initialTrust", ge=0, le=100)
+    nodes: dict[str, ChatSimNode] = Field(min_length=1, max_length=40)
+
+    model_config = {"populate_by_name": True}
+
+
+class ChatSimWorld(BaseModel):
+    subtitle: str = Field(default="Симулятор переписки", max_length=80)
+    start_gems: int = Field(default=30, alias="startGems", ge=0, le=1000)
+    threads: list[ChatSimThread] = Field(min_length=1, max_length=10)
+
+    model_config = {"populate_by_name": True}
+
+
 class AssetRef(BaseModel):
     hash: str = Field(max_length=128)
     source: Literal["library", "generated", "uploaded"] = "library"
@@ -603,6 +660,7 @@ class GameManifest(BaseModel):
     clinic: ClinicWorld | None = None
     arcade: ArcadeWorld | None = None
     idle_rpg: IdleRpgWorld | None = Field(default=None, alias="idleRpg")
+    chat_sim: ChatSimWorld | None = Field(default=None, alias="chatSim")
     rules: list[RuleBlock] = Field(default_factory=list, max_length=24)
     assets: dict[str, AssetRef] = Field(default_factory=dict)
     limits: ManifestLimits = Field(default_factory=ManifestLimits)
