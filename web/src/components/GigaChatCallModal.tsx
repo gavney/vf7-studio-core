@@ -20,6 +20,7 @@ import { validateManifest } from '../utils/validateManifest';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { GameCoverArt } from './GameCoverArt';
 import { soundFx } from '../utils/soundFx';
+import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG } from '../data/customScripts';
 
 export type GigaChatCallMode = 'create' | 'pick';
 
@@ -46,10 +47,10 @@ interface SpeechRecLike {
 }
 
 const QUICK_IDEAS_CREATE = [
+  'Напиши гонки по ночному городу с дрифтом и нитро (JS)',
   'Аркада про БПЛА и кибер-боссов',
   'Ферма с урожаем и мемами как Hay Day',
-  'Гонки по ночному городу на спорткарах',
-  'Кликер кофейни с улучшениями и Лёней',
+  'Своя игра: космический шутер со спрайтами и мемом 67 (JS)',
 ];
 
 const QUICK_IDEAS_PICK = [
@@ -94,7 +95,8 @@ function matchGamesFromCatalog(query: string, games: CatalogGame[]): CatalogGame
 
 function detectTemplateFromAnswers(idea: string, pace: string): GameTemplate {
   const s = `${idea} ${pace}`.toLowerCase();
-  if (/гон|машин|болид|тачк|авто/.test(s)) return 'dressup';
+  if (/кастом|скрипт|js|с нуля|гон|машин|болид|дрифт|трек|ралли|футбол|змейк|арканоид|тамагоч|башн/.test(s)) return 'custom';
+  if (/тюнинг|одевал|образ|стиль/.test(s)) return 'dressup';
   if (/ферм|hay|строй|гряд|город/.test(s)) return 'builder';
   if (/врач|клиник|зуб|дантист/.test(s)) return 'clinic';
   if (/кликер|тап|пекар|кофей|бул/.test(s)) return 'clicker';
@@ -463,6 +465,12 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       title: titleBase || 'Игра от ГигаЧата',
       theme: detectedTheme,
       hero: { skin: activeSkin.id, name: activeSkin.name },
+      custom:
+        detectedTemplate === 'custom'
+          ? /гон|машин|дрифт|трек|болид|ралли/.test(lower)
+            ? RACING_CUSTOM_CONFIG
+            : ARCADE_CUSTOM_CONFIG
+          : undefined,
       clicker:
         detectedTemplate === 'clicker'
           ? {

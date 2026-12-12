@@ -48,6 +48,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   dressup: 'Стилизация',
   builder: 'Стройка',
   clinic: 'Симулятор клиники',
+  custom: 'Скрипт ГигаЧата (JS)',
 };
 
 export const GamePage: React.FC<GamePageProps> = ({

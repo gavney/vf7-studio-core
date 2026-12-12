@@ -163,6 +163,31 @@ def verify_game_reachability(manifest: GameManifest) -> tuple[bool, str]:
             return False, "В аркаде должна быть цель уровня или событие победы"
         return True, "Многоуровневая аркада и события проверены"
 
+    if manifest.template == "custom":
+        if not manifest.custom or len(manifest.custom.code.strip()) < 20:
+            return False, "Отсутствует скрипт игры custom"
+        code_low = manifest.custom.code.lower()
+        forbidden_script_tokens = (
+            "fetch(",
+            "xmlhttprequest",
+            "websocket",
+            "window.parent",
+            "window.top",
+            "document.cookie",
+            "localstorage",
+            "eval(",
+            "new function",
+            "<script",
+            "http://",
+            "https://",
+        )
+        for tok in forbidden_script_tokens:
+            if tok in code_low:
+                return False, f"В скрипте запрещена небезопасная конструкция: {tok}"
+        if "update" not in code_low and "draw" not in code_low:
+            return False, "Скрипт должен содержать функции update(api, dt) и draw(api, ctx)"
+        return True, "Скрипт SberScript JS и модели проверены"
+
     return False, "Неизвестный шаблон"
 
 

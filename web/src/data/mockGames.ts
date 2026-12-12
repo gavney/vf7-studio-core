@@ -2,6 +2,7 @@ import type { CatalogGame, HeroSkin } from '../types/game';
 import { ARCADE_CATALOG_GAMES } from './arcadeGames';
 import { CHATSIM_CATALOG_GAME } from './chatSimPreset';
 import { FIRESTONE_CATALOG_GAME } from './firestonePreset';
+import { RACING_CUSTOM_CONFIG } from './customScripts';
 
 export const HERO_SKINS: HeroSkin[] = [
   {
@@ -522,6 +523,36 @@ export const INITIAL_GAMES: CatalogGame[] = [
       },
       rules: [{ when: 'choice:confirm', then: 'win' }],
       limits: { maxNodes: 8, maxPlaySeconds: 60 },
+    },
+  },
+  {
+    id: 'custom-night-drift',
+    title: 'Ночной Дрифт: Трасса Сбер GT',
+    authorNick: 'kosmokot',
+    version: 'v1.0',
+    updatedAt: 'сегодня',
+    status: 'Опубликовано',
+    template: 'custom',
+    categories: ['all', 'new', 'recommended', 'custom'],
+    theme: 'robots',
+    rating: 96,
+    badge: 'Новое',
+    plays: 420,
+    likes: 118,
+    durationSec: 120,
+    coverTone: '#11221A',
+    coverInk: '#86EFAC',
+    coverMotif: 'garage',
+    shortHook: 'Настоящая гонка на SberScript JS: обгоняй соперников, собирай нитро и монеты.',
+    manifest: {
+      schema: 1,
+      template: 'custom',
+      title: 'Ночной Дрифт: Трасса Сбер GT',
+      theme: 'robots',
+      hero: { skin: 'sber-bot', name: 'Пилот Сбер GT' },
+      custom: RACING_CUSTOM_CONFIG,
+      rules: [{ when: 'custom:finish', then: 'win' }],
+      limits: { maxNodes: 16, maxPlaySeconds: 180 },
     },
   },
 ];

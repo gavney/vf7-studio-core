@@ -9,7 +9,8 @@ export type GameTemplate =
   | 'builder'
   | 'construct'
   | 'clinic'
-  | 'arcade';
+  | 'arcade'
+  | 'custom';
 
 export type UserRole =
   | 'child_junior'
@@ -48,6 +49,7 @@ export type CategoryId =
   | 'match'
   | 'dressup'
   | 'builder'
+  | 'custom'
   | 'space'
   | 'favorites';
 
@@ -283,6 +285,14 @@ export interface ChatSimConfig {
   threads: ChatSimThread[];
 }
 
+export interface CustomGameConfig {
+  description: string;
+  controlsHint: string;
+  touchPreset: 'racing' | 'dpad' | 'arcade' | 'pointer' | 'click';
+  assetsUsed?: string[];
+  code: string;
+}
+
 export interface GameManifest {
   schema: 1;
   template: GameTemplate;
@@ -309,6 +319,7 @@ export interface GameManifest {
   idleRpg?: IdleRpgConfig;
   chatSim?: ChatSimConfig;
   memeArena?: MemeArenaConfig;
+  custom?: CustomGameConfig;
   rules: RuleBlock[];
   limits: {
     maxNodes: number;

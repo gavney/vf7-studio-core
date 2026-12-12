@@ -13,6 +13,7 @@ import { PlayableGameStage } from './PlayableGameStage';
 import { MasterLevelEditor } from './MasterLevelEditor';
 import { BlocklyRulesEditor } from './BlocklyRulesEditor';
 import { createStarterArcadeWorld } from './ProArcadeEditor';
+import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG } from '../data/customScripts';
 
 interface StudioViewProps {
   currentNick: string;
@@ -34,6 +35,12 @@ const PRESET_IDEAS: Array<{
   theme: CatalogGame['theme'];
   prompt: string;
 }> = [
+  {
+    label: 'Гонки и дрифт на JS (ГигаКод)',
+    template: 'custom',
+    theme: 'robots',
+    prompt: 'Ночные гонки на машинах с обгонами соперников, нитро и монетами',
+  },
   {
     label: 'Платформер Construct 2D',
     template: 'construct',
@@ -225,8 +232,10 @@ export const StudioView: React.FC<StudioViewProps> = ({
     const lower = prompt.toLowerCase();
     const detectedTemplate: GameTemplate =
       forcedTemplate ??
-      (lower.includes('шутер') || lower.includes('босс') || lower.includes('драк') || lower.includes('аркад')
-        ? 'arcade'
+      (/кастом|скрипт|js|гон|дрифт|футбол|змейк|арканоид/.test(lower)
+        ? 'custom'
+        : lower.includes('шутер') || lower.includes('босс') || lower.includes('драк') || lower.includes('аркад')
+          ? 'arcade'
         : lower.includes('врач') || lower.includes('клиник') || lower.includes('доктор') || lower.includes('зуб')
         ? 'clinic'
         : lower.includes('construct') || lower.includes('конструкт') || lower.includes('батут')
@@ -317,6 +326,13 @@ export const StudioView: React.FC<StudioViewProps> = ({
             { when: 'reach:goal', then: 'win' },
           ],
           limits: { maxNodes: 12, maxPlaySeconds: 90 },
+          ...(detectedTemplate === 'custom'
+            ? {
+                custom: /гон|машин|дрифт|трек|авто/.test(lower)
+                  ? RACING_CUSTOM_CONFIG
+                  : ARCADE_CUSTOM_CONFIG,
+              }
+            : {}),
           ...(detectedTemplate === 'obby'
             ? {
                 obby: {

@@ -18,6 +18,13 @@ GIGACHAT_OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 GIGACHAT_CHAT_URL = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
 
 KNOWN_SPRITES = [
+    ("car-green", "Зелёный спорткар игрока (вид сверху)"),
+    ("car-red", "Красный гоночный болид соперника"),
+    ("car-blue", "Синий гоночный болид"),
+    ("car-police", "Перехватчик / спецмашина"),
+    ("nitro-boost", "Баллон нитро-ускорения"),
+    ("cone-road", "Дорожный конус-препятствие"),
+    ("flag-finish", "Финишный флаг"),
     ("hero-shooter", "Спецагент с бластером (платформер/шутер)"),
     ("hero-brawler", "Боец ближнего боя (уличный экшен)"),
     ("hero-knight", "Рыцарь со щитом и мечом"),
@@ -42,7 +49,61 @@ KNOWN_SPRITES = [
     ("bullet-laser", "Лазерный луч"),
     ("bullet-fire", "Огненный снаряд"),
     ("bullet-enemy", "Вражеский снаряд"),
+    ("meme-lenya", "Персонаж-мем Лёня Воронин"),
+    ("meme-67", "Мем-спрайт 67"),
+    ("meme-mognu", "Мем-кот Могну"),
+    ("meme-chinas", "Мем Чиназес"),
+    ("meme-altushka", "Мем Альтушка"),
+    ("doc-hero", "Добрый врач / доктор"),
 ]
+
+CUSTOM_JS_SDK_PROMPT = f"""Ты — главный игровой разработчик платформы Сбер Игры. Ты пишешь ПОЛНОЦЕННЫЕ, увлекательные 2D-игры с нуля на языке SberScript (JavaScript + HTML5 Canvas 2D SDK) под ЛЮБУЮ задумку ребёнка (гонки с физикой и рулением, футбол, арканоид, змейку, защиту башни, лабиринт, тамагочи, скролл-шутер, ритм-игру и т.д.).
+
+Верни ответ СТРОГО в двух блоках (без лишнего текста):
+
+Блок 1 — метаданные в ```json (БЕЗ поля code):
+```json
+{{
+  "schema": 1,
+  "template": "custom",
+  "title": "Короткое название игры (до 42 символов)",
+  "theme": "robots",
+  "custom": {{
+    "description": "Понятное описание целей игры на русском",
+    "controlsHint": "Как управлять (напр. A/D — поворот, W — газ, Space — нитро)",
+    "touchPreset": "racing",
+    "assetsUsed": ["car-green", "car-red", "item-coin"]
+  }}
+}}
+```
+(touchPreset может быть: "racing" | "dpad" | "arcade" | "pointer" | "click")
+
+Блок 2 — чистый JavaScript код игры в ```js:
+```js
+let player = {{}};
+function init(api) {{ ... }}
+function update(api, dt) {{ ... }}
+function draw(api, ctx) {{ ... }}
+```
+
+Документация движка SberScript JS SDK (доступен объект api в init/update/draw):
+- Экран: api.width (800), api.height (480), api.time (секунды), dt (дельта кадра в секундах, ~0.016).
+- Ввод (автоматически дублируется кнопками на телефоне!):
+  - api.keys.ArrowLeft / ArrowRight / ArrowUp / ArrowDown / a / d / w / s / Space / f / j (boolean)
+  - api.mouse.x, api.mouse.y (координаты 0..800, 0..480), api.mouse.down (boolean), api.mouse.clicked (boolean на кадр клика)
+- Отрисовка готовых моделей (верхний левый угол x, y, ширина w, высота h, поворот angleRad опционально):
+  api.drawModel(modelId, x, y, w, h, angleRad)
+  Все доступные modelId и их контекст:
+{chr(10).join(f"  * {sid}: {desc}" for sid, desc in KNOWN_SPRITES)}
+- Звуки: api.playSound('pickup' | 'shoot' | 'hit' | 'jump' | 'win' | 'lose' | 'boost')
+- Интерфейс/HUD: api.setHud({{ score: number, hp: number, progress: 0..100, label: 'текст статуса' }})
+- Завершение игры: api.win(score, 'поздравление') и api.lose(score, 'подсказка попробовать ещё раз')
+
+ЖЁСТКИЕ ТРЕБОВАНИЯ К КОДУ В "code":
+1. Напиши самодостаточный чистый ES6+ JS без внешних библиотек: объявляй переменные состояния через let вверху скрипта и реализуй init(api), update(api, dt), draw(api, ctx).
+2. Игра должна быть реально интересной и законченной: с движением, препятствиями/соперниками/целями, очками, прогрессом и достижимым api.win(...) / api.lose(...).
+3. Активно используй api.drawModel(...) для подходящих под тему моделей (для гонок: car-green, car-red, car-blue, nitro-boost, cone-road, item-coin; для БПЛА/космоса: hero-ship, enemy-drone, boss-mech, bullet-laser; для мемов: meme-lenya, meme-67, meme-mognu, meme-chinas; и стандартную 2D графику ctx для дорог, травы, неба, лазеров, частиц).
+4. ЗАПРЕЩЕНО использовать fetch, XMLHttpRequest, WebSocket, eval, Function, window.parent, document, localStorage, внешние URL http/https."""
 
 ASSET_CONTEXT_GUIDE = "\n".join(f"- {sid}: {desc}" for sid, desc in KNOWN_SPRITES)
 
@@ -50,7 +111,8 @@ PLACE_SYSTEM_PROMPT = f"""Ты — движок-генератор игровы�
 Твоя задача: по описанию пользователя собрать полноценный, проходимый игровой проект и вернуть ТОЛЬКО валидный JSON (без markdown-обёрток ```json, без пояснений до или после JSON).
 
 Доступные шаблоны (pole "template"):
-- "arcade" (предпочтительно для экшенов, шутеров, приключений, БПЛА, боссов, паркура с врагами)
+- "custom" (САМЫЙ МОЩНЫЙ универсальный JS+Canvas режим: используй для ГОНОК, футбола, змейки, арканоида, tower defense, лабиринтов, выживания, любых уникальных игр! Тогда заполняй "custom": {{"description", "controlsHint", "touchPreset", "assetsUsed", "code"}})
+- "arcade" (готовый платформер/шутер с уровнями и тайлами)
 - "construct" (2D платформер с текстурами: grass, stone, metal, ice, clinic, wood)
 - "obby" (паркур по координатам платформ [x, y, width])
 - "quest" (текстовый квест с развилками и мини-загадками)
@@ -112,7 +174,9 @@ PLACE_SYSTEM_PROMPT = f"""Ты — движок-генератор игровы�
 
 def _extract_json_block(raw: str) -> dict[str, Any]:
     text = raw.strip()
-    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+    fence = re.search(r"```json\s*([\s\S]*?)```", text, re.I) or re.search(
+        r"```\s*(\{[\s\S]*?\})\s*```", text
+    )
     if fence:
         text = fence.group(1).strip()
     start = text.find("{")
@@ -123,6 +187,50 @@ def _extract_json_block(raw: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError("Ответ GigaChat не является JSON-объектом")
     return parsed
+
+
+def _extract_custom_response(raw: str, idea: str) -> dict[str, Any]:
+    """Разбирает ответ GigaChat с метаданными JSON и блоком чистого JS-кода."""
+    normalized = re.sub(
+        r"```(?:json|js|javascript)\s*\n+\s*(```(?:json|js|javascript))",
+        r"\1",
+        raw,
+        flags=re.I,
+    )
+    js_blocks = re.findall(
+        r"```(?:js|javascript)\s*\n([\s\S]*?)(?:```|$)", normalized, re.I
+    )
+    code = max(js_blocks, key=len).strip() if js_blocks else ""
+    try:
+        meta = _extract_json_block(normalized)
+    except Exception:
+        title_match = re.search(r'"title"\s*:\s*"([^"]+)"', normalized)
+        desc_match = re.search(r'"description"\s*:\s*"([^"]+)"', normalized)
+        meta = {
+            "schema": 1,
+            "template": "custom",
+            "title": (title_match.group(1) if title_match else idea[:36]) or "Кастомная игра",
+            "theme": "robots",
+            "custom": {
+                "description": (desc_match.group(1) if desc_match else f"Игра от ГигаЧата: {idea[:120]}"),
+            },
+        }
+    if not isinstance(meta.get("custom"), dict):
+        meta["custom"] = {}
+    if code:
+        meta["custom"]["code"] = code
+    meta.setdefault("template", "custom")
+    meta["custom"].setdefault("description", f"Игра от ГигаЧата: {idea[:120]}")
+    meta["custom"].setdefault("controlsHint", "Стрелки / W A S D, Space, мышь")
+    if meta["custom"].get("touchPreset") not in ("racing", "dpad", "arcade", "pointer", "click"):
+        meta["custom"]["touchPreset"] = (
+            "racing"
+            if any(w in idea.lower() for w in ("гон", "машин", "дрифт", "трек", "ралли"))
+            else "arcade"
+        )
+    if not isinstance(meta["custom"].get("assetsUsed"), list):
+        meta["custom"]["assetsUsed"] = []
+    return meta
 
 
 def _repair_manifest_payload(
@@ -145,6 +253,7 @@ def _repair_manifest_payload(
         "construct",
         "clinic",
         "arcade",
+        "custom",
     ):
         data["template"] = fallback_template
     if data.get("theme") not in ("space", "forest", "castle", "winter", "robots"):
@@ -278,38 +387,66 @@ class SberLlmProvider:
         if not self.credentials:
             return MockLlmProvider().generate_game(template, idea)
 
+        use_custom_prompt = template == "custom" or any(
+            k in sanitized.cleaned_text.lower()
+            for k in (
+                "кастом",
+                "скрипт",
+                "с нуля",
+                "гон",
+                "дрифт",
+                "футбол",
+                "змейк",
+                "арканоид",
+                "башн",
+                "тамагоч",
+                "ритм",
+            )
+        )
+        sys_prompt = CUSTOM_JS_SDK_PROMPT if use_custom_prompt else PLACE_SYSTEM_PROMPT
+        target_tpl: TemplateType = "custom" if use_custom_prompt else template
+
         user_prompt = (
-            f"Создай игровой плейс (шаблон '{template}' или более подходящий из списка, "
-            f"если пользователь описал другой жанр). Идея пользователя: «{sanitized.cleaned_text}». "
-            "Верни только JSON-объект по схеме GameManifest."
+            f"Создай полноценный игровой плейс на базе шаблона '{target_tpl}'. "
+            f"Идея пользователя: «{sanitized.cleaned_text}». "
+            "Верни строго один JSON-объект по схеме GameManifest."
         )
         raw = self._chat_completion(
             messages=[
-                {"role": "system", "content": PLACE_SYSTEM_PROMPT},
+                {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=0.4,
-            max_tokens=1700,
+            temperature=0.45 if use_custom_prompt else 0.4,
+            max_tokens=2600 if use_custom_prompt else 1700,
         )
-        parsed = _extract_json_block(raw)
-        repaired = _repair_manifest_payload(parsed, template, sanitized.cleaned_text)
+        parsed = (
+            _extract_custom_response(raw, sanitized.cleaned_text)
+            if use_custom_prompt
+            else _extract_json_block(raw)
+        )
+        repaired = _repair_manifest_payload(parsed, target_tpl, sanitized.cleaned_text)
         try:
-            return GameManifest.model_validate(repaired)
+            manifest = GameManifest.model_validate(repaired)
+            from app.services.safety import verify_game_reachability
+
+            ok_reach, _ = verify_game_reachability(manifest)
+            if ok_reach:
+                return manifest
         except Exception:
-            # Достраиваем безопасной базой выбранного шаблона, сохраняя название/тему от GigaChat
-            base = MockLlmProvider().generate_game(
-                repaired.get("template", template),  # type: ignore[arg-type]
-                repaired.get("title") or sanitized.cleaned_text,
+            pass
+
+        base = MockLlmProvider().generate_game(
+            repaired.get("template", target_tpl),  # type: ignore[arg-type]
+            repaired.get("title") or sanitized.cleaned_text,
+        )
+        if isinstance(base, GameManifest):
+            return base.model_copy(
+                update={
+                    "title": repaired.get("title") or base.title,
+                    "theme": repaired.get("theme") or base.theme,
+                }
             )
-            if isinstance(base, GameManifest):
-                patched = base.model_copy(
-                    update={
-                        "title": repaired.get("title") or base.title,
-                        "theme": repaired.get("theme") or base.theme,
-                    }
-                )
-                return patched
-            raise
+        raise RuntimeError("Не удалось собрать игровой манифест")
 
     def assist_call(
         self,
@@ -333,10 +470,12 @@ class SberLlmProvider:
 {{
   "reply": "твой ответ для озвучки в звонке",
   "ready_to_build": false,
-  "template_hint": "arcade",
+  "template_hint": "custom" | "arcade" | "builder" | "clicker" | "clinic" | "quest" | "obby" | "runner" | "dressup" | "merge" | "match",
   "recommended_ids": ["id1", "id2"],
   "quick_replies": ["вариант 1", "вариант 2", "вариант 3"]
 }}
+
+Важно: для гонок, футбола, змейки, арканоида, tower defense, выживания и любых нестандартных игр ставь "template_hint": "custom" (тогда движок ГигаЧата сам напишет полноценный игровой скрипт с модельками машин, БПЛА, мемов и т.д.).
 
 Правила режима "{mode}":
 - Если mode="pick": порекомендуй 1-3 подходящих id из каталога в "recommended_ids" и коротко расскажи о них в "reply".

@@ -1,0 +1,589 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Code2, Play, RotateCcw, Trophy } from 'lucide-react';
+import type { CustomGameConfig } from '../types/game';
+
+interface CustomCodeGameStageProps {
+  title: string;
+  config: CustomGameConfig;
+  onWin?: (score: number) => void;
+  onUpdateCode?: (nextCode: string) => void;
+}
+
+const UNSAFE_PATTERNS = [
+  'fetch(',
+  'xmlhttprequest',
+  'websocket',
+  'window.parent',
+  'window.top',
+  'document.cookie',
+  'localstorage',
+  'eval(',
+  'new function',
+  '<script',
+  'http://',
+  'https://',
+];
+
+function buildSandboxHtml(userCode: string): string {
+  const safeEncodedCode = JSON.stringify(userCode);
+  return `<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0B1210; display: flex; align-items: center; justify-content: center; font-family: system-ui, -apple-system, sans-serif; }
+  canvas { width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="800" height="480"></canvas>
+<script>
+(function () {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const keys = Object.create(null);
+  const mouse = { x: 400, y: 240, down: false, clicked: false };
+  let startTs = performance.now();
+  let lastTs = startTs;
+  let stopped = false;
+  let lastHudEmit = 0;
+
+  let audioCtx = null;
+  function playSound(name) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const map = {
+        pickup: ['triangle', 660, 990, 0.11],
+        shoot: ['square', 480, 180, 0.08],
+        hit: ['sawtooth', 170, 65, 0.14],
+        jump: ['sine', 300, 560, 0.12],
+        boost: ['sawtooth', 240, 740, 0.18],
+        win: ['triangle', 520, 1040, 0.3],
+        lose: ['sawtooth', 240, 95, 0.3],
+      };
+      const cfg = map[name] || map.pickup;
+      osc.type = cfg[0];
+      osc.frequency.setValueAtTime(cfg[1], now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, cfg[2]), now + cfg[3]);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + cfg[3]);
+      osc.start(now);
+      osc.stop(now + cfg[3]);
+    } catch (e) {}
+  }
+
+  function drawCar(c, bodyColor, stripeColor, isPolice) {
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,0.35)';
+    c.beginPath(); c.roundRect(-20, -32, 44, 70, 11); c.fill();
+    // Wheels
+    c.fillStyle = '#111827';
+    c.fillRect(-24, -26, 7, 16); c.fillRect(17, -26, 7, 16);
+    c.fillRect(-24, 10, 7, 16); c.fillRect(17, 10, 7, 16);
+    // Chassis
+    c.fillStyle = bodyColor;
+    c.beginPath(); c.roundRect(-19, -34, 38, 68, 10); c.fill();
+    // Stripe / roof
+    c.fillStyle = stripeColor;
+    c.fillRect(-4, -34, 8, 68);
+    // Windshield
+    c.fillStyle = '#93C5FD';
+    c.beginPath(); c.roundRect(-13, -15, 26, 15, 4); c.fill();
+    c.fillStyle = '#1E293B';
+    c.beginPath(); c.roundRect(-11, 2, 22, 12, 3); c.fill();
+    // Headlights
+    c.fillStyle = '#FEF08A';
+    c.fillRect(-15, -34, 7, 4); c.fillRect(8, -34, 7, 4);
+    if (isPolice) {
+      const blink = Math.floor(performance.now() / 160) % 2 === 0;
+      c.fillStyle = blink ? '#EF4444' : '#3B82F6';
+      c.fillRect(-10, -2, 10, 5);
+      c.fillStyle = blink ? '#3B82F6' : '#EF4444';
+      c.fillRect(0, -2, 10, 5);
+    }
+    c.restore();
+  }
+
+  function drawModel(id, x, y, w, h, angleRad) {
+    const rw = w || 36;
+    const rh = h || 36;
+    const cx = x + rw / 2;
+    const cy = y + rh / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (angleRad) ctx.rotate(angleRad);
+    const sx = rw / 48;
+    const sy = rh / 48;
+    ctx.scale(sx, sy);
+
+    if (id === 'car-green') {
+      ctx.scale(1, 0.72);
+      drawCar(ctx, '#21A038', '#A7F3D0', false);
+    } else if (id === 'car-red') {
+      ctx.scale(1, 0.72);
+      drawCar(ctx, '#DC2626', '#FECACA', false);
+    } else if (id === 'car-blue') {
+      ctx.scale(1, 0.72);
+      drawCar(ctx, '#2563EB', '#BFDBFE', false);
+    } else if (id === 'car-police') {
+      ctx.scale(1, 0.72);
+      drawCar(ctx, '#0F172A', '#F8FAFC', true);
+    } else if (id === 'nitro-boost') {
+      ctx.fillStyle = '#0EA5E9';
+      ctx.beginPath(); ctx.roundRect(-10, -16, 20, 28, 6); ctx.fill();
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(0, 23); ctx.lineTo(6, 12); ctx.fill();
+      ctx.fillStyle = '#FFF';
+      ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('N2O', 0, 2);
+    } else if (id === 'cone-road') {
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(14, 16); ctx.lineTo(-14, 16); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#FFF';
+      ctx.fillRect(-7, -2, 14, 5);
+    } else if (id === 'flag-finish') {
+      ctx.fillStyle = '#E5E7EB'; ctx.fillRect(-16, -20, 3, 40);
+      for (let r = 0; r < 4; r++) for (let col = 0; col < 5; col++) {
+        ctx.fillStyle = (r + col) % 2 === 0 ? '#111' : '#FFF';
+        ctx.fillRect(-13 + col * 6, -20 + r * 5, 6, 5);
+      }
+    } else if (id === 'hero-ship') {
+      ctx.fillStyle = '#21A038';
+      ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(18, 16); ctx.lineTo(6, 12); ctx.lineTo(0, 20); ctx.lineTo(-6, 12); ctx.lineTo(-18, 16); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#93C5FD';
+      ctx.beginPath(); ctx.ellipse(0, -4, 5, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FACC15'; ctx.fillRect(-4, 16, 8, 6);
+    } else if (id === 'enemy-drone' || id === 'enemy-flyer') {
+      const spin = (performance.now() * 0.025);
+      ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-16, -12); ctx.lineTo(16, 12); ctx.moveTo(16, -12); ctx.lineTo(-16, 12); ctx.stroke();
+      [[-16,-12],[16,-12],[-16,12],[16,12]].forEach(([px,py]) => {
+        ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(px, py, 7, 2 + Math.abs(Math.sin(spin))*4, 0, 0, Math.PI*2); ctx.stroke();
+      });
+      ctx.fillStyle = id === 'enemy-flyer' ? '#7C3AED' : '#334155';
+      ctx.beginPath(); ctx.roundRect(-10, -8, 20, 16, 5); ctx.fill();
+      ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (id === 'boss-mech') {
+      ctx.fillStyle = '#B91C1C';
+      ctx.beginPath(); ctx.roundRect(-20, -18, 40, 36, 8); ctx.fill();
+      ctx.fillStyle = '#FACC15'; ctx.fillRect(-14, -8, 10, 6); ctx.fillRect(4, -8, 10, 6);
+      ctx.fillStyle = '#1F2937'; ctx.fillRect(-24, -4, 6, 18); ctx.fillRect(18, -4, 6, 18);
+    } else if (id === 'enemy-asteroid') {
+      ctx.fillStyle = '#78716C';
+      ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#57534E';
+      ctx.beginPath(); ctx.arc(-6, -5, 5, 0, Math.PI*2); ctx.arc(7, 4, 4, 0, Math.PI*2); ctx.fill();
+    } else if (id === 'bullet-laser' || id === 'bullet-fire' || id === 'bullet-enemy') {
+      ctx.fillStyle = id === 'bullet-enemy' ? '#FB7185' : id === 'bullet-fire' ? '#F97316' : '#EF4444';
+      ctx.beginPath(); ctx.roundRect(-4, -18, 8, 36, 4); ctx.fill();
+      ctx.fillStyle = '#FFF'; ctx.fillRect(-1.5, -14, 3, 28);
+    } else if (id === 'item-coin') {
+      ctx.fillStyle = '#F59E0B'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FDE047'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#92400E'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('₽', 0, 5);
+    } else if (id === 'item-medkit') {
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.roundRect(-16, -13, 32, 26, 5); ctx.fill();
+      ctx.fillStyle = '#EF4444'; ctx.fillRect(-3, -9, 6, 18); ctx.fillRect(-9, -3, 18, 6);
+    } else if (id === 'tile-grass' || id === 'tile-brick' || id === 'tile-crate') {
+      ctx.fillStyle = id === 'tile-grass' ? '#16A34A' : id === 'tile-brick' ? '#9A3412' : '#B45309';
+      ctx.beginPath(); ctx.roundRect(-22, -22, 44, 44, 4); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.strokeRect(-20, -20, 40, 40);
+    } else if (id === 'hazard-spike') {
+      ctx.fillStyle = '#DC2626';
+      ctx.beginPath(); ctx.moveTo(-18, 18); ctx.lineTo(0, -18); ctx.lineTo(18, 18); ctx.closePath(); ctx.fill();
+    } else if (id === 'obj-portal') {
+      ctx.strokeStyle = '#22C55E'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.ellipse(0, 0, 16, 20, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(34,197,94,0.35)'; ctx.fill();
+    } else if (id && id.startsWith('meme-')) {
+      const label = id === 'meme-lenya' ? 'ЛЁНЯ' : id === 'meme-67' ? '67!' : id === 'meme-mognu' ? 'МОГНУ' : id === 'meme-chinas' ? 'ЧИНА' : 'АЛЬТ';
+      const bg = id === 'meme-67' ? '#F59E0B' : id === 'meme-lenya' ? '#0EA5E9' : '#EC4899';
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(-18, -18, 36, 36, 8); ctx.fill();
+      ctx.fillStyle = '#FFE4C4'; ctx.beginPath(); ctx.arc(0, -4, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111827'; ctx.fillRect(-5, -7, 3, 3); ctx.fillRect(2, -7, 3, 3);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, 0, 14);
+    } else {
+      const isHero = id && id.startsWith('hero');
+      const isEnemy = id && id.startsWith('enemy');
+      ctx.fillStyle = isHero ? '#21A038' : isEnemy ? '#E11D48' : '#38BDF8';
+      ctx.beginPath(); ctx.roundRect(-16, -18, 32, 36, 9); ctx.fill();
+      ctx.fillStyle = '#FFF'; ctx.fillRect(-8, -7, 5, 5); ctx.fillRect(3, -7, 5, 5);
+    }
+    ctx.restore();
+  }
+
+  const api = {
+    width: 800,
+    height: 480,
+    time: 0,
+    keys: keys,
+    mouse: mouse,
+    drawModel: drawModel,
+    drawSpriteCentered: function (id, cx, cy, w, h, ang) { drawModel(id, cx - (w||36)/2, cy - (h||36)/2, w, h, ang); },
+    playSound: playSound,
+    setHud: function (hud) {
+      const now = performance.now();
+      if (now - lastHudEmit > 90) {
+        lastHudEmit = now;
+        window.parent.postMessage({ type: 'hud', payload: hud }, '*');
+      }
+    },
+    win: function (score, message) {
+      if (stopped) return;
+      stopped = true;
+      playSound('win');
+      window.parent.postMessage({ type: 'win', payload: { score: Number(score || 0), message: message || 'Победа!' } }, '*');
+    },
+    lose: function (score, message) {
+      if (stopped) return;
+      stopped = true;
+      playSound('lose');
+      window.parent.postMessage({ type: 'lose', payload: { score: Number(score || 0), message: message || 'Попробуй ещё раз!' } }, '*');
+    }
+  };
+
+  window.addEventListener('keydown', function (e) {
+    keys[e.key] = true;
+    keys[e.key.toLowerCase()] = true;
+    if (e.code === 'Space') keys.Space = true;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  });
+  window.addEventListener('keyup', function (e) {
+    keys[e.key] = false;
+    keys[e.key.toLowerCase()] = false;
+    if (e.code === 'Space') keys.Space = false;
+  });
+  window.addEventListener('message', function (ev) {
+    if (!ev.data) return;
+    if (ev.data.type === 'vkey') {
+      keys[ev.data.key] = !!ev.data.down;
+    }
+  });
+
+  function updateMouse(e) {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    mouse.x = ((e.clientX - r.left) / r.width) * 800;
+    mouse.y = ((e.clientY - r.top) / r.height) * 480;
+  }
+  canvas.addEventListener('pointermove', updateMouse);
+  canvas.addEventListener('pointerdown', function (e) { updateMouse(e); mouse.down = true; mouse.clicked = true; });
+  window.addEventListener('pointerup', function () { mouse.down = false; });
+
+  try {
+    const userSource = ${safeEncodedCode};
+    const runner = new Function(
+      userSource + '; return { init: typeof init === "function" ? init : null, update: typeof update === "function" ? update : null, draw: typeof draw === "function" ? draw : null };'
+    );
+    const hooks = runner();
+    if (hooks.init) hooks.init(api);
+    function frame(now) {
+      if (stopped) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      api.time = (now - startTs) / 1000;
+      try {
+        if (hooks.update) hooks.update(api, dt);
+        if (hooks.draw) hooks.draw(api, ctx);
+      } catch (err) {
+        stopped = true;
+        window.parent.postMessage({ type: 'error', payload: String(err && err.message ? err.message : err) }, '*');
+        return;
+      }
+      mouse.clicked = false;
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  } catch (err) {
+    window.parent.postMessage({ type: 'error', payload: String(err && err.message ? err.message : err) }, '*');
+  }
+})();
+</script>
+</body>
+</html>`;
+}
+
+export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
+  title,
+  config,
+  onWin,
+  onUpdateCode,
+}) => {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [runSeed, setRunSeed] = useState(1);
+  const [codeDraft, setCodeDraft] = useState(config.code);
+  const [showCodeEditor, setShowCodeEditor] = useState(false);
+  const [hud, setHud] = useState<{ score?: number; hp?: number; progress?: number; label?: string }>({
+    score: 0,
+    hp: 5,
+    progress: 0,
+    label: config.description,
+  });
+  const [outcome, setOutcome] = useState<{
+    kind: 'win' | 'lose';
+    score: number;
+    message: string;
+  } | null>(null);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCodeDraft(config.code);
+    setOutcome(null);
+    setRuntimeError(null);
+    setRunSeed((s) => s + 1);
+  }, [config.code]);
+
+  const safetyViolation = useMemo(() => {
+    const low = codeDraft.toLowerCase();
+    return UNSAFE_PATTERNS.find((pat) => low.includes(pat)) ?? null;
+  }, [codeDraft]);
+
+  const srcDoc = useMemo(() => {
+    if (safetyViolation) return '';
+    return buildSandboxHtml(codeDraft);
+  }, [codeDraft, safetyViolation]);
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (!ev.data || typeof ev.data !== 'object') return;
+      if (ev.data.type === 'hud' && ev.data.payload) {
+        setHud(ev.data.payload);
+      } else if (ev.data.type === 'win') {
+        const score = Number(ev.data.payload?.score ?? 100);
+        setOutcome({
+          kind: 'win',
+          score,
+          message: String(ev.data.payload?.message ?? 'Победа!'),
+        });
+        onWin?.(score);
+      } else if (ev.data.type === 'lose') {
+        setOutcome({
+          kind: 'lose',
+          score: Number(ev.data.payload?.score ?? 0),
+          message: String(ev.data.payload?.message ?? 'Попробуй ещё раз!'),
+        });
+      } else if (ev.data.type === 'error') {
+        setRuntimeError(String(ev.data.payload ?? 'Ошибка выполнения скрипта'));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [onWin]);
+
+  const sendVirtualKey = (key: string, down: boolean) => {
+    iframeRef.current?.contentWindow?.postMessage({ type: 'vkey', key, down }, '*');
+  };
+
+  const holdButtonProps = (key: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.preventDefault();
+      sendVirtualKey(key, true);
+    },
+    onPointerUp: () => sendVirtualKey(key, false),
+    onPointerLeave: () => sendVirtualKey(key, false),
+    onPointerCancel: () => sendVirtualKey(key, false),
+  });
+
+  const handleRestart = () => {
+    setOutcome(null);
+    setRuntimeError(null);
+    setHud({ score: 0, hp: 5, progress: 0, label: config.description });
+    setRunSeed((s) => s + 1);
+  };
+
+  return (
+    <div className="w-full max-w-[920px] mx-auto space-y-2.5">
+      {/* Верхний HUD игры */}
+      <div className="rounded-[12px] bg-[#141A16] border border-[#26332C] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
+        <div className="flex items-center gap-3">
+          <span className="text-[13px] font-semibold text-[#64C47E]">{title}</span>
+          <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-white/10">
+            Очки: {hud.score ?? 0}
+          </span>
+          {typeof hud.hp === 'number' && (
+            <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-[#EF4444]/20 text-[#FCA5A5]">
+              HP: {hud.hp}
+            </span>
+          )}
+          {typeof hud.progress === 'number' && (
+            <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-[#21A038]/25 text-[#86EFAC]">
+              {hud.progress}%
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {hud.label && (
+            <span className="text-[11.5px] text-[#A7B8AE] hidden sm:inline">
+              {hud.label}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCodeEditor((v) => !v)}
+            className="h-7 px-2.5 rounded-[7px] bg-white/10 hover:bg-white/15 text-[11.5px] font-medium flex items-center gap-1 cursor-pointer"
+          >
+            <Code2 className="w-3.5 h-3.5 text-[#64C47E]" />
+            <span>{showCodeEditor ? 'Скрыть код' : 'Код SberScript'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRestart}
+            className="h-7 px-2.5 rounded-[7px] bg-[#21A038] hover:bg-[#198B2E] text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Заново</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Изолированная сцена */}
+      <div className="relative w-full aspect-[5/3] rounded-[14px] overflow-hidden border border-[#2A3730] bg-[#0B1210]">
+        {safetyViolation ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white space-y-2">
+            <div className="text-[15px] font-bold text-[#FCA5A5]">
+              Скрипт остановлен проверкой безопасности
+            </div>
+            <div className="text-[12.5px] text-[#CBD5E1]">
+              Обнаружена запрещённая конструкция: <code>{safetyViolation}</code>
+            </div>
+          </div>
+        ) : (
+          <iframe
+            key={runSeed}
+            ref={iframeRef}
+            title={title}
+            sandbox="allow-scripts"
+            srcDoc={srcDoc}
+            className="w-full h-full border-0"
+          />
+        )}
+
+        {runtimeError && (
+          <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
+            <div className="text-[15px] font-bold text-[#FCA5A5]">
+              Ошибка в скрипте игры
+            </div>
+            <div className="text-[12px] font-mono-num text-[#E2E8F0] max-w-md bg-white/10 p-3 rounded-[8px]">
+              {runtimeError}
+            </div>
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="h-9 px-4 rounded-full bg-[#21A038] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Перезапустить
+            </button>
+          </div>
+        )}
+
+        {outcome && (
+          <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
+            <div
+              className={`w-12 h-12 rounded-full flex items-center justify-center ${
+                outcome.kind === 'win' ? 'bg-[#21A038]' : 'bg-[#DC2626]'
+              }`}
+            >
+              <Trophy className="w-6 h-6" />
+            </div>
+            <div className="text-[20px] font-bold">
+              {outcome.kind === 'win' ? 'Победа!' : 'Финиш заезда'}
+            </div>
+            <div className="text-[13.5px] text-[#D1FAE5]">{outcome.message}</div>
+            <div className="font-mono-num text-[14px] font-semibold text-[#FACC15]">
+              Итоговый счёт: {outcome.score}
+            </div>
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="h-9 px-5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              Сыграть ещё
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Подсказка и виртуальные кнопки под телефон / планшет */}
+      <div className="rounded-[12px] bg-[#141A16] border border-[#26332C] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
+        <span className="text-[11.5px] text-[#98A89D]">{config.controlsHint}</span>
+
+        <div className="flex items-center gap-1.5 select-none">
+          <button
+            type="button"
+            {...holdButtonProps('ArrowLeft')}
+            className="h-9 w-11 rounded-[8px] bg-white/10 active:bg-[#21A038] font-bold text-[14px] cursor-pointer"
+          >
+            ◀
+          </button>
+          <button
+            type="button"
+            {...holdButtonProps('ArrowUp')}
+            className="h-9 px-3 rounded-[8px] bg-white/10 active:bg-[#21A038] text-[12px] font-semibold cursor-pointer"
+          >
+            {config.touchPreset === 'racing' ? 'Газ' : '▲'}
+          </button>
+          <button
+            type="button"
+            {...holdButtonProps('ArrowDown')}
+            className="h-9 px-3 rounded-[8px] bg-white/10 active:bg-[#21A038] text-[12px] font-semibold cursor-pointer"
+          >
+            {config.touchPreset === 'racing' ? 'Тормоз' : '▼'}
+          </button>
+          <button
+            type="button"
+            {...holdButtonProps('ArrowRight')}
+            className="h-9 w-11 rounded-[8px] bg-white/10 active:bg-[#21A038] font-bold text-[14px] cursor-pointer"
+          >
+            ▶
+          </button>
+          <button
+            type="button"
+            {...holdButtonProps('Space')}
+            className="h-9 px-3.5 rounded-[8px] bg-[#21A038] active:bg-[#167C29] text-[12px] font-bold cursor-pointer ml-1"
+          >
+            {config.touchPreset === 'racing' ? 'Нитро' : 'Огонь / Прыжок'}
+          </button>
+        </div>
+      </div>
+
+      {/* Редактор кода скрипта от ГигаЧата */}
+      {showCodeEditor && (
+        <div className="rounded-[12px] bg-[#101512] border border-[#2A3730] p-3 space-y-2 text-white">
+          <div className="flex items-center justify-between text-[12px]">
+            <span className="font-semibold text-[#64C47E]">
+              Живой код SberScript JS (init / update / draw + api.drawModel)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateCode?.(codeDraft);
+                handleRestart();
+              }}
+              className="h-7 px-3 rounded-[6px] bg-[#21A038] hover:bg-[#198B2E] text-[11.5px] font-semibold cursor-pointer"
+            >
+              Применить код и перезапустить
+            </button>
+          </div>
+          <textarea
+            value={codeDraft}
+            onChange={(e) => setCodeDraft(e.target.value)}
+            rows={12}
+            spellCheck={false}
+            className="w-full p-2.5 rounded-[8px] bg-[#070A08] border border-[#223028] font-mono-num text-[12px] text-[#E2E8F0] focus:outline-none focus:border-[#21A038]"
+          />
+        </div>
+      )}
+    </div>
+  );
+};

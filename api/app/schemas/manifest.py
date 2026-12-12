@@ -16,6 +16,7 @@ TemplateType = Literal[
     "construct",
     "clinic",
     "arcade",
+    "custom",
 ]
 ThemeType = Literal["space", "forest", "castle", "winter", "robots"]
 
@@ -660,8 +661,24 @@ class ManifestLimits(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class CustomWorld(BaseModel):
+    description: str = Field(default="Кастомная игра от ГигаЧата", max_length=240)
+    controls_hint: str = Field(
+        default="Стрелки / W A S D и мышь", alias="controlsHint", max_length=160
+    )
+    touch_preset: Literal["racing", "dpad", "arcade", "pointer", "click"] = Field(
+        default="dpad", alias="touchPreset"
+    )
+    assets_used: list[str] = Field(
+        default_factory=list, alias="assetsUsed", max_length=24
+    )
+    code: str = Field(min_length=20, max_length=28000)
+
+    model_config = {"populate_by_name": True}
+
+
 class GameManifest(BaseModel):
-    """Строгая схема данных игры: код не хранится и не исполняется."""
+    """Строгая схема данных игры или изолированного SberScript-рантайма."""
 
     schema_version: Literal[1] = Field(default=1, alias="schema")
     template: TemplateType
@@ -682,6 +699,7 @@ class GameManifest(BaseModel):
     idle_rpg: IdleRpgWorld | None = Field(default=None, alias="idleRpg")
     chat_sim: ChatSimWorld | None = Field(default=None, alias="chatSim")
     meme_arena: MemeArenaWorld | None = Field(default=None, alias="memeArena")
+    custom: CustomWorld | None = None
     rules: list[RuleBlock] = Field(default_factory=list, max_length=24)
     assets: dict[str, AssetRef] = Field(default_factory=dict)
     limits: ManifestLimits = Field(default_factory=ManifestLimits)

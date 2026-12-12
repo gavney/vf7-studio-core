@@ -23,6 +23,7 @@ const CATEGORIES: Array<{ id: CategoryId; label: string; icon: string }> = [
   { id: 'match', label: 'Поиск пар', icon: '/assets/icons/cat-match.svg' },
   { id: 'dressup', label: 'Стилизация', icon: '/assets/icons/cat-dressup.svg' },
   { id: 'builder', label: 'Стройка', icon: '/assets/icons/cat-builder.svg' },
+  { id: 'custom', label: 'ГигаКод JS', icon: '/assets/icons/ui-sparkles.svg' },
   { id: 'space', label: 'Космос', icon: '/assets/icons/cat-space.svg' },
   { id: 'favorites', label: 'Отмеченные', icon: '/assets/icons/cat-favorites.svg' },
 ];

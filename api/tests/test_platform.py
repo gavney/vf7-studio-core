@@ -790,3 +790,37 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
     assert repaired["arcade"]["types"][0]["sprite"] == "hero-shooter"
     assert repaired["arcade"]["types"][1]["sprite"] == "enemy-drone"
 
+
+def test_custom_js_game_generation_publish_and_safety(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "custom", "idea": "Ночные гонки с дрифтом и нитро"},
+    )
+    assert gen.status_code == 200
+    payload = gen.json()
+    assert payload["manifest"]["template"] == "custom"
+    assert payload["reachable"] is True
+    assert "car-green" in payload["manifest"]["custom"]["code"]
+
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": payload["manifest"]},
+    )
+    assert pub.status_code == 200
+
+    # Небезопасный сетевой вызов внутри custom-скрипта блокируется на сервере
+    bad_manifest = dict(payload["manifest"])
+    bad_manifest["custom"] = {
+        **bad_manifest["custom"],
+        "code": "function update(api){ fetch('https://evil.test'); } function draw(){}",
+    }
+    bad_pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": bad_manifest},
+    )
+    assert bad_pub.status_code == 400
+

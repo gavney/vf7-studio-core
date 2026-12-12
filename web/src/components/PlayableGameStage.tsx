@@ -9,6 +9,7 @@ import { DressupScene } from './games/DressupScene';
 import { ChatSimScene } from './games/ChatSimScene';
 import { FirestoneRpgScene } from './games/FirestoneRpgScene';
 import { MemeArenaScene } from './games/MemeArenaScene';
+import { CustomCodeGameStage } from './CustomCodeGameStage';
 import {
   BuilderScene,
   ClickerScene,
@@ -234,6 +235,17 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
   // ---------------- MEME ARENA (Битва мемов) ----------------
   if (manifest.memeArena) {
     return <MemeArenaScene config={manifest.memeArena} onWin={onWin} />;
+  }
+
+  // ---------------- CUSTOM (GigaChat SberScript JS Sandbox) ----------------
+  if (manifest.template === 'custom' && manifest.custom) {
+    return (
+      <CustomCodeGameStage
+        title={game.title}
+        config={manifest.custom}
+        onWin={() => onWin?.()}
+      />
+    );
   }
 
   // ---------------- ARCADE PRO (Sprites, Multi-level, Combat, Scripts) ----------------

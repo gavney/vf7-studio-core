@@ -44,6 +44,7 @@ const CATEGORY_TITLES: Record<CategoryId, string> = {
   match: 'Поиск пар',
   dressup: 'Стилизация',
   builder: 'Стройка',
+  custom: 'ГигаКод JS: кастомные игры',
   space: 'Космос',
   favorites: 'Избранные игры',
 };
@@ -83,6 +84,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     match: games.filter((g) => g.template === 'match').length,
     dressup: games.filter((g) => g.template === 'dressup').length,
     builder: games.filter((g) => g.template === 'builder').length,
+    custom: games.filter((g) => g.template === 'custom').length,
     space: games.filter((g) => g.theme === 'space').length,
     favorites: likedIds.length,
   };
@@ -108,7 +110,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       activeCategory === 'builder' ||
       activeCategory === 'construct' ||
       activeCategory === 'clinic' ||
-      activeCategory === 'arcade'
+      activeCategory === 'arcade' ||
+      activeCategory === 'custom'
     ) {
       return g.template === activeCategory;
     }
