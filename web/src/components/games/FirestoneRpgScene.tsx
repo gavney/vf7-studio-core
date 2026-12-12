@@ -551,7 +551,7 @@ export const FirestoneRpgScene: React.FC<FirestoneRpgSceneProps> = ({
                       idx === waveIdx
                         ? 'bg-[#D97706] border-[#FDE68A] scale-110'
                         : idx < waveIdx
-                          ? 'bg-[#158A43] border-[#64C47E]'
+                          ? 'bg-[#21A038] border-[#64C47E]'
                           : 'bg-[#3F2E26] border-[#78573E]'
                     }`}
                   >
@@ -617,7 +617,7 @@ export const FirestoneRpgScene: React.FC<FirestoneRpgSceneProps> = ({
                 <div className="relative h-4 rounded-[5px] bg-black/55 border border-white/15 overflow-hidden">
                   <div
                     className={`h-full transition-all duration-200 ${
-                      questJustDone ? 'bg-[#158A43]' : 'bg-[#D97706]'
+                      questJustDone ? 'bg-[#21A038]' : 'bg-[#D97706]'
                     }`}
                     style={{ width: `${(activeQuestValue / currentQuest.target) * 100}%` }}
                   />
@@ -806,7 +806,7 @@ export const FirestoneRpgScene: React.FC<FirestoneRpgSceneProps> = ({
                       );
                     }}
                     title={h.skillName}
-                    className="h-10 px-2.5 rounded-[7px] bg-[#158A43] hover:bg-[#107036] disabled:bg-[#374151] text-white text-[10.5px] font-bold cursor-pointer"
+                    className="h-10 px-2.5 rounded-[7px] bg-[#21A038] hover:bg-[#1B872E] disabled:bg-[#374151] text-white text-[10.5px] font-bold cursor-pointer"
                   >
                     {cd > 0 ? `${cd}с` : h.skillName.split(' ')[0]}
                   </button>

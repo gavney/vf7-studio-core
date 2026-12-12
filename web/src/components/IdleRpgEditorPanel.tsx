@@ -193,7 +193,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
           >
             ← В 2D Аркады (Физика)
           </button>
-          <span className="px-2.5 py-1 rounded-[8px] bg-[#E6F4EC] text-[#158A43] border border-[#A7D6B9] text-[12px] font-semibold">
+          <span className="px-2.5 py-1 rounded-[8px] bg-[#E9F7EC] text-[#21A038] border border-[#A5E0B1] text-[12px] font-semibold">
             Режим: Idle RPG + Кат-сцены (Firestone)
           </span>
         </div>
@@ -204,7 +204,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
             onClick={() => setPreviewNonce((n) => n + 1)}
             className="h-8 px-3 rounded-[8px] bg-[var(--bg-recessed)] border border-[var(--border-strong)] hover:bg-[var(--border-subtle)] text-[12px] font-medium flex items-center gap-1.5 cursor-pointer"
           >
-            <Play className="w-3.5 h-3.5 text-[#158A43]" />
+            <Play className="w-3.5 h-3.5 text-[#21A038]" />
             Перезапустить тест
           </button>
           <button
@@ -218,7 +218,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
           <button
             type="button"
             onClick={handlePublish}
-            className="h-8 px-4 rounded-[8px] bg-[#158A43] hover:bg-[#107036] text-white text-[12.5px] font-semibold cursor-pointer"
+            className="h-8 px-4 rounded-[8px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[12.5px] font-semibold cursor-pointer"
           >
             Опубликовать игру
           </button>
@@ -229,7 +229,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
         <div
           className={`px-3.5 py-2 rounded-[10px] border text-[12.5px] font-medium flex items-center justify-between gap-2 ${
             notice.kind === 'ok'
-              ? 'bg-[#E6F4EC] border-[#A7D6B9] text-[#14532D]'
+              ? 'bg-[#E9F7EC] border-[#A5E0B1] text-[#14532D]'
               : 'bg-[#FEE2E2] border-[#FCA5A5] text-[#991B1B]'
           }`}
         >
@@ -238,7 +238,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
             <button
               type="button"
               onClick={() => navigate(`/game/${encodeURIComponent(notice.gameId!)}`)}
-              className="px-3 py-1 rounded-[6px] bg-[#158A43] text-white text-[12px] font-semibold cursor-pointer"
+              className="px-3 py-1 rounded-[6px] bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
             >
               Открыть игру →
             </button>
@@ -265,7 +265,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
                 onClick={() => setTab(k)}
                 className={`h-8 px-3 rounded-[8px] text-[12px] font-medium cursor-pointer border ${
                   tab === k
-                    ? 'bg-[#158A43] text-white border-[#158A43]'
+                    ? 'bg-[#21A038] text-white border-[#21A038]'
                     : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -409,7 +409,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
                       };
                       setRpg((p) => ({ ...p, introCutscene: [...p.introCutscene, next] }));
                     }}
-                    className="h-7 px-2.5 rounded-[6px] bg-[#158A43] text-white font-medium flex items-center gap-1 cursor-pointer"
+                    className="h-7 px-2.5 rounded-[6px] bg-[#21A038] text-white font-medium flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" /> Реплика
                   </button>
@@ -634,7 +634,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
                     };
                     setRpg((p) => ({ ...p, heroes: [...p.heroes, nh] }));
                   }}
-                  className="h-7 px-2.5 rounded-[6px] bg-[#158A43] text-white font-medium flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded-[6px] bg-[#21A038] text-white font-medium flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Герой
                 </button>
@@ -803,7 +803,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
                       ],
                     }))
                   }
-                  className="h-7 px-2.5 rounded-[6px] bg-[#158A43] text-white font-medium flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded-[6px] bg-[#21A038] text-white font-medium flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Этап
                 </button>
@@ -816,7 +816,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-[5px] bg-[#158A43] text-white font-mono-num font-bold">
+                      <span className="px-2 py-0.5 rounded-[5px] bg-[#21A038] text-white font-mono-num font-bold">
                         #{st.stageNumber}
                       </span>
                       <input
@@ -1005,7 +1005,7 @@ export const IdleRpgEditorPanel: React.FC<IdleRpgEditorPanelProps> = ({
                       ],
                     }))
                   }
-                  className="h-7 px-2.5 rounded-[6px] bg-[#158A43] text-white font-medium flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded-[6px] bg-[#21A038] text-white font-medium flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Задание
                 </button>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, RotateCcw, Sparkles, Volume2, Zap } from 'lucide-react';
+import { RotateCcw, Sparkles, Volume2, Zap } from 'lucide-react';
 import type {
   BuilderConfig,
   ClickerConfig,
@@ -873,21 +873,37 @@ export const QuestScene: React.FC<{
   compact,
   onWin,
 }) => {
+  const [shields, setShields] = React.useState(3);
+  const [cipherVal, setCipherVal] = React.useState('');
+  const [seqPicked, setSeqPicked] = React.useState<string[]>([]);
+  const [puzzleError, setPuzzleError] = React.useState<string | null>(null);
+
   const node = questData.nodes[currentNodeId] ?? Object.values(questData.nodes)[0];
 
-  const handleChoice = (choice: NonNullable<typeof node.choices>[number]) => {
-    soundFx.click();
-    if (choice.requiresItem && !inventory.includes(choice.requiresItem)) {
-      const loseNode = Object.entries(questData.nodes).find(([, n]) => n.ending === 'lose');
-      if (loseNode) setCurrentNodeId(loseNode[0]);
-      return;
-    }
-    if (choice.givesItem && !inventory.includes(choice.givesItem)) {
+  React.useEffect(() => {
+    setCipherVal('');
+    setSeqPicked([]);
+    setPuzzleError(null);
+  }, [currentNodeId]);
+
+  const damageShip = (amount: number) => {
+    setShields((prev) => {
+      const next = Math.max(0, prev - amount);
+      if (next <= 0) {
+        const loseNode = Object.entries(questData.nodes).find(([, n]) => n.ending === 'lose');
+        if (loseNode) setCurrentNodeId(loseNode[0]);
+      }
+      return next;
+    });
+  };
+
+  const advanceTo = (nextId: string, rewardItem?: string) => {
+    if (rewardItem && !inventory.includes(rewardItem)) {
       soundFx.pickup();
-      setInventory((prev) => [...prev, choice.givesItem!]);
+      setInventory((prev) => [...prev, rewardItem]);
     }
-    const nextNode = questData.nodes[choice.to];
-    setCurrentNodeId(choice.to);
+    const nextNode = questData.nodes[nextId];
+    setCurrentNodeId(nextId);
     setQuestSteps((s) => s + 1);
     if (nextNode?.ending === 'win') {
       soundFx.win();
@@ -895,17 +911,55 @@ export const QuestScene: React.FC<{
     }
   };
 
+  const handleChoice = (choice: NonNullable<typeof node.choices>[number]) => {
+    soundFx.click();
+    if (choice.requiresItem && !inventory.includes(choice.requiresItem)) {
+      setPuzzleError(`Требуется предмет: ${choice.requiresItem}`);
+      return;
+    }
+    if (choice.damageShield && choice.damageShield > 0) {
+      soundFx.hit();
+      setPuzzleError('Ошибка расчёта! Щит корабля получил удар.');
+      damageShip(choice.damageShield);
+      if (choice.to === currentNodeId) return;
+    }
+    if (choice.givesItem && !inventory.includes(choice.givesItem)) {
+      soundFx.pickup();
+      setInventory((prev) => [...prev, choice.givesItem!]);
+    }
+    advanceTo(choice.to);
+  };
+
+  const solvePuzzleAttempt = (candidate: string) => {
+    const pz = node.puzzle;
+    if (!pz) return;
+    if (candidate.trim().toLowerCase() === pz.answer.trim().toLowerCase()) {
+      setPuzzleError(null);
+      soundFx.win();
+      advanceTo(pz.successTo, pz.rewardItem);
+    } else {
+      soundFx.hit();
+      setCipherVal('');
+      setSeqPicked([]);
+      setPuzzleError('Неверный ответ! Повреждение щита (-1). Попробуй ещё раз.');
+      damageShip(1);
+    }
+  };
+
   const sceneLower = `${node.scene} ${node.dialog}`.toLowerCase();
-  const isSpace = /косм|орбит|звёзд|кораб|планет|кратер|гейл|стыков|отсек|шлюз|станц|марс|луна/.test(sceneLower);
+  const isSpace = /косм|орбит|звёзд|кораб|планет|кратер|гейл|стыков|отсек|шлюз|станц|марс|луна|энергоузел|астероид/.test(sceneLower);
   const bgHero = isSpace ? '/assets/hd/hd-hero-ship-blue.png' : '/assets/hd/hd-hero-adventurer.png';
   const bgProp = isSpace ? '/assets/hd/hd-item-star.png' : '/assets/hd/hd-decor-tree-green.png';
 
   return (
-    <div className="relative w-full h-full min-h-[440px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-[#121620] border border-[#2C3544] text-[#F4F4F2]">
+    <div className="relative w-full h-full min-h-[460px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-[#121620] border border-[#2C3544] text-[#F4F4F2]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#28303E] text-[12px]">
         <div className="flex items-center gap-3 font-mono-num text-[#CBD5E1]">
           <span>Локация: <strong className="text-white">{node.scene}</strong></span>
-          <span className="text-[#4ADE80]">Шаг {questSteps}</span>
+          <span className="text-[#4ADE80]">Этап {questSteps}</span>
+          <span className="px-2 py-0.5 rounded-[6px] bg-[#1E293B] border border-[#334155] text-[#38BDF8]">
+            Щиты: {'🛡️'.repeat(shields)}{shields === 0 ? '0' : ''}
+          </span>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           {inventory.length > 0 ? (
@@ -924,30 +978,29 @@ export const QuestScene: React.FC<{
         </div>
       </div>
 
-      {/* Иллюстрированная сцена */}
+      {/* Иллюстрированная сцена + текст */}
       <div className={`my-auto ${compact ? 'py-2' : 'py-3'} max-w-2xl mx-auto w-full space-y-3`}>
         <div
-          className={`relative h-36 rounded-[14px] border border-[#2E3A4D] overflow-hidden flex items-center justify-between px-8 ${
+          className={`relative h-28 rounded-[14px] border border-[#2E3A4D] overflow-hidden flex items-center justify-between px-8 ${
             isSpace
               ? 'bg-gradient-to-b from-[#0D162B] via-[#131F3D] to-[#1A2644]'
               : 'bg-gradient-to-b from-[#1A2F28] via-[#213B31] to-[#17261E]'
           }`}
         >
-          {/* Декор фона */}
           {isSpace ? (
             <>
-              <span className="w-1.5 h-1.5 rounded-full bg-white/70 absolute top-5 left-12" />
-              <span className="w-1 h-1 rounded-full bg-white/50 absolute top-8 left-1/2" />
-              <span className="w-2 h-2 rounded-full bg-[#38BDF8]/60 absolute top-6 right-24" />
+              <span className="w-1.5 h-1.5 rounded-full bg-white/70 absolute top-4 left-12" />
+              <span className="w-1 h-1 rounded-full bg-white/50 absolute top-7 left-1/2" />
+              <span className="w-2 h-2 rounded-full bg-[#38BDF8]/60 absolute top-5 right-24" />
             </>
           ) : (
             <div className="absolute bottom-0 inset-x-0 h-5 bg-[#26422F] border-t border-[#3B6B4A]" />
           )}
-          <img src={bgHero} alt={activeSkin.name} className="w-16 h-16 object-contain z-10 drop-shadow-lg" />
-          <img src={bgProp} alt="" className="w-14 h-14 object-contain z-10 drop-shadow-lg" />
+          <img src={bgHero} alt={activeSkin.name} className="w-14 h-14 object-contain z-10 drop-shadow-lg" />
+          <img src={bgProp} alt="" className="w-12 h-12 object-contain z-10 drop-shadow-lg" />
         </div>
 
-        <div className="bg-[#1A212D] border border-[#303B4E] rounded-[12px] p-4 space-y-2">
+        <div className="bg-[#1A212D] border border-[#303B4E] rounded-[12px] p-3.5 space-y-2">
           <div className="flex items-center justify-between text-[11px] font-mono-num uppercase tracking-wider text-[#4ADE80]">
             <span>{node.speaker}</span>
             <button
@@ -966,8 +1019,116 @@ export const QuestScene: React.FC<{
               Озвучить
             </button>
           </div>
-          <p className="text-[14.5px] text-white leading-relaxed">{node.dialog}</p>
+          <p className="text-[13.5px] text-white leading-relaxed">{node.dialog}</p>
         </div>
+
+        {puzzleError && (
+          <div className="px-3 py-2 rounded-[8px] bg-[#7F1D1D]/70 border border-[#EF4444]/60 text-[12px] text-[#FEE2E2]">
+            {puzzleError}
+          </div>
+        )}
+
+        {/* ИНТЕРАКТИВНЫЕ ЗАГАДКИ И КОДОВЫЕ ЗАМКИ */}
+        {node.puzzle && !node.ending && (
+          <div className="bg-[#161D2A] border border-[#334155] rounded-[12px] p-3.5 space-y-3">
+            <div className="text-[12.5px] font-medium text-[#BAE6FD]">{node.puzzle.prompt}</div>
+
+            {node.puzzle.kind === 'cipher' && (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-10 rounded-[8px] bg-[#0B101B] border border-[#334155] px-3 flex items-center font-mono-num text-[18px] tracking-[0.25em] text-[#4ADE80]">
+                    {cipherVal || '----'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCipherVal('')}
+                    className="h-10 px-3 rounded-[8px] bg-[#242E42] text-[12px] text-[#CBD5E1] cursor-pointer"
+                  >
+                    Сброс
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => solvePuzzleAttempt(cipherVal)}
+                    className="h-10 px-4 rounded-[8px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[13px] font-semibold cursor-pointer"
+                  >
+                    Ввод
+                  </button>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setCipherVal((v) => (v.length < 6 ? v + d : v))}
+                      className="h-9 rounded-[8px] bg-[#222B3D] hover:bg-[#313E57] border border-[#3B4A66] font-mono-num text-[14px] font-bold text-white cursor-pointer"
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {node.puzzle.kind === 'sequence' && node.puzzle.items && (
+              <div className="space-y-2.5">
+                <div className="min-h-[36px] px-3 py-1.5 rounded-[8px] bg-[#0B101B] border border-[#334155] text-[12.5px] font-mono-num text-[#FACC15] flex items-center justify-between">
+                  <span>{seqPicked.length > 0 ? seqPicked.join(' → ') : 'Выбери по очереди...'}</span>
+                  {seqPicked.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSeqPicked([])}
+                      className="text-[11px] text-[#94A3B8] hover:text-white cursor-pointer"
+                    >
+                      Очистить
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {node.puzzle.items.map((item) => {
+                    const pickedIdx = seqPicked.indexOf(item);
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        disabled={pickedIdx >= 0}
+                        onClick={() => {
+                          soundFx.click();
+                          const next = [...seqPicked, item];
+                          setSeqPicked(next);
+                          if (next.length === node.puzzle!.items!.length) {
+                            solvePuzzleAttempt(next.join('→'));
+                          }
+                        }}
+                        className={`h-10 px-2.5 rounded-[8px] border text-[12.5px] font-semibold cursor-pointer ${
+                          pickedIdx >= 0
+                            ? 'bg-[#21A038]/30 border-[#21A038] text-[#86EFAC]'
+                            : 'bg-[#222B3D] hover:bg-[#2E3A52] border-[#3B4A66] text-white'
+                        }`}
+                      >
+                        {pickedIdx >= 0 ? `${pickedIdx + 1}. ${item}` : item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {node.puzzle.kind === 'riddle' && node.puzzle.items && (
+              <div className="flex flex-col gap-2">
+                {node.puzzle.items.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => solvePuzzleAttempt(opt)}
+                    className="w-full py-2 px-3 rounded-[8px] bg-[#222B3D] hover:bg-[#21A038] border border-[#3B4A66] text-left text-[13px] font-medium text-white cursor-pointer transition-colors"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-2 max-w-2xl mx-auto w-full">
@@ -975,6 +1136,7 @@ export const QuestScene: React.FC<{
           <button
             type="button"
             onClick={() => {
+              setShields(3);
               setCurrentNodeId(questData.start);
               setInventory([]);
               setQuestSteps(1);
@@ -982,7 +1144,7 @@ export const QuestScene: React.FC<{
             className="w-full py-2.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            {node.ending === 'win' ? 'Финал пройден (+25 мон). Начать сначала' : 'Тупик. Вернуться к началу'}
+            {node.ending === 'win' ? 'Миссия пройдена (+25 мон). Начать сначала' : 'Щиты потеряны. Начать заново'}
           </button>
         ) : (
           node.choices?.map((ch) => {
@@ -1014,16 +1176,94 @@ export const QuestScene: React.FC<{
 };
 
 // ---------------------------------------------------------------------------
-// 6. MERGE (Оранжерея / Алхимия слияния с HD-артефактами)
+// 6. MERGE / MATCH-3 (Оранжерея: графическое многоуровневое 3-в-ряд с блоками мха и комбо)
 // ---------------------------------------------------------------------------
-const MERGE_TIER_ICONS = [
-  '/assets/hd/hd-decor-flower-blue.png',
-  '/assets/hd/hd-decor-flower-red.png',
-  '/assets/hd/hd-decor-bush.png',
-  '/assets/hd/hd-item-gem-green.png',
-  '/assets/hd/hd-item-gem-red.png',
-  '/assets/hd/hd-item-crown.png',
+interface M3Tile {
+  kind: number;
+  bomb: boolean;
+  frost: number;
+}
+
+const M3_GEMS = [
+  { name: 'Алый бутон', icon: '/assets/hd/hd-decor-flower-red.png', bg: 'from-[#5A1D2B] to-[#3B121C]', border: '#FB7185' },
+  { name: 'Синий лотос', icon: '/assets/hd/hd-decor-flower-blue.png', bg: 'from-[#18385E] to-[#10243D]', border: '#38BDF8' },
+  { name: 'Изумруд', icon: '/assets/hd/hd-item-gem-green.png', bg: 'from-[#164A32] to-[#0E3121]', border: '#4ADE80' },
+  { name: 'Рубин', icon: '/assets/hd/hd-item-gem-red.png', bg: 'from-[#632617] to-[#3E170E]', border: '#FB923C' },
+  { name: 'Золотая звезда', icon: '/assets/hd/hd-item-star.png', bg: 'from-[#574214] to-[#38290B]', border: '#FACC15' },
+  { name: 'Корона', icon: '/assets/hd/hd-item-crown.png', bg: 'from-[#44255C] to-[#2B163B]', border: '#C084FC' },
 ];
+
+const M3_LEVELS = [
+  { level: 1, title: 'Оранжерея 1: Первые ростки', target: 260, moves: 16, kinds: 5, frostCells: [] as number[] },
+  { level: 2, title: 'Оранжерея 2: Морозные плитки', target: 560, moves: 18, kinds: 5, frostCells: [14, 15, 20, 21] },
+  { level: 3, title: 'Оранжерея 3: Ромб алхимии', target: 920, moves: 20, kinds: 6, frostCells: [8, 9, 13, 16, 19, 22, 26, 27] },
+  { level: 4, title: 'Оранжерея 4: Мастер синтеза', target: 1350, moves: 22, kinds: 6, frostCells: [1, 4, 7, 10, 14, 15, 20, 21, 25, 28] },
+];
+
+const M3_SIZE = 6;
+
+function findMatchIndices(grid: Array<M3Tile | null>): { matched: Set<number>; fourPlus: Set<number> } {
+  const matched = new Set<number>();
+  const fourPlus = new Set<number>();
+  // Горизонтали
+  for (let r = 0; r < M3_SIZE; r++) {
+    let c = 0;
+    while (c < M3_SIZE) {
+      const idx = r * M3_SIZE + c;
+      const cell = grid[idx];
+      if (!cell) {
+        c++;
+        continue;
+      }
+      let end = c + 1;
+      while (end < M3_SIZE && grid[r * M3_SIZE + end]?.kind === cell.kind) end++;
+      const runLen = end - c;
+      if (runLen >= 3) {
+        for (let k = c; k < end; k++) matched.add(r * M3_SIZE + k);
+        if (runLen >= 4) fourPlus.add(r * M3_SIZE + c + 1);
+      }
+      c = end;
+    }
+  }
+  // Вертикали
+  for (let c = 0; c < M3_SIZE; c++) {
+    let r = 0;
+    while (r < M3_SIZE) {
+      const idx = r * M3_SIZE + c;
+      const cell = grid[idx];
+      if (!cell) {
+        r++;
+        continue;
+      }
+      let end = r + 1;
+      while (end < M3_SIZE && grid[end * M3_SIZE + c]?.kind === cell.kind) end++;
+      const runLen = end - r;
+      if (runLen >= 3) {
+        for (let k = r; k < end; k++) matched.add(k * M3_SIZE + c);
+        if (runLen >= 4) fourPlus.add((r + 1) * M3_SIZE + c);
+      }
+      r = end;
+    }
+  }
+  return { matched, fourPlus };
+}
+
+function buildInitialM3Grid(kinds: number, frostCells: number[]): M3Tile[] {
+  const grid: M3Tile[] = [];
+  for (let i = 0; i < M3_SIZE * M3_SIZE; i++) {
+    const r = Math.floor(i / M3_SIZE);
+    const c = i % M3_SIZE;
+    let kind = Math.floor(Math.random() * kinds);
+    while (
+      (c >= 2 && grid[i - 1]?.kind === kind && grid[i - 2]?.kind === kind) ||
+      (r >= 2 && grid[i - M3_SIZE]?.kind === kind && grid[i - M3_SIZE * 2]?.kind === kind)
+    ) {
+      kind = (kind + 1) % kinds;
+    }
+    grid.push({ kind, bomb: false, frost: frostCells.includes(i) ? 1 : 0 });
+  }
+  return grid;
+}
 
 export const MergeScene: React.FC<{
   mergeData: MergeConfig;
@@ -1039,165 +1279,276 @@ export const MergeScene: React.FC<{
   setMergeWon: React.Dispatch<React.SetStateAction<boolean>>;
   onWin?: () => void;
 }> = ({
-  mergeData,
-  board,
-  setBoard,
-  selectedSlot,
-  setSelectedSlot,
   mergeScore,
   setMergeScore,
-  mergeEnergy,
-  setMergeEnergy,
   mergeWon,
   setMergeWon,
   onWin,
 }) => {
-  const handleSlotClick = (idx: number) => {
-    if (mergeWon) return;
-    const val = board[idx];
-    if (selectedSlot === null) {
-      if (val !== null) {
-        soundFx.click();
-        setSelectedSlot(idx);
+  const [lvlIdx, setLvlIdx] = React.useState(0);
+  const lvlDef = M3_LEVELS[lvlIdx] ?? M3_LEVELS[0];
+  const [grid, setGrid] = React.useState<M3Tile[]>(() =>
+    buildInitialM3Grid(M3_LEVELS[0].kinds, M3_LEVELS[0].frostCells),
+  );
+  const [selected, setSelected] = React.useState<number | null>(null);
+  const [movesLeft, setMovesLeft] = React.useState(M3_LEVELS[0].moves);
+  const [comboText, setComboText] = React.useState<string>('Собери 3+ кристалла в ряд');
+  const [lostState, setLostState] = React.useState(false);
+
+  const resetLevel = (nextIdx: number, resetScore = false) => {
+    const def = M3_LEVELS[nextIdx] ?? M3_LEVELS[0];
+    setLvlIdx(nextIdx);
+    setGrid(buildInitialM3Grid(def.kinds, def.frostCells));
+    setMovesLeft(def.moves);
+    setSelected(null);
+    setLostState(false);
+    setComboText(`${def.title} · Цель: ${def.target}`);
+    if (resetScore) {
+      setMergeScore(0);
+      setMergeWon(false);
+    }
+  };
+
+  const resolveBoard = (startGrid: M3Tile[], currentMoves: number, curScore: number) => {
+    let work: Array<M3Tile | null> = startGrid.map((c) => ({ ...c }));
+    let totalGain = 0;
+    let chain = 0;
+
+    while (true) {
+      const { matched, fourPlus } = findMatchIndices(work);
+      if (matched.size === 0) break;
+      chain += 1;
+
+      // Если среди сработавших есть бомба — взрываем всю строку и колонку!
+      const extraClear = new Set<number>();
+      for (const idx of matched) {
+        if (work[idx]?.bomb) {
+          const rr = Math.floor(idx / M3_SIZE);
+          const cc = idx % M3_SIZE;
+          for (let k = 0; k < M3_SIZE; k++) {
+            extraClear.add(rr * M3_SIZE + k);
+            extraClear.add(k * M3_SIZE + cc);
+          }
+        }
       }
-      return;
+      for (const e of extraClear) matched.add(e);
+
+      // Ломаем мох в соседних и совпавших клетках
+      for (const idx of matched) {
+        const cur = work[idx];
+        if (cur && cur.frost > 0) {
+          cur.frost = Math.max(0, cur.frost - 1);
+        }
+        const r = Math.floor(idx / M3_SIZE);
+        const c = idx % M3_SIZE;
+        [
+          r > 0 ? idx - M3_SIZE : -1,
+          r < M3_SIZE - 1 ? idx + M3_SIZE : -1,
+          c > 0 ? idx - 1 : -1,
+          c < M3_SIZE - 1 ? idx + 1 : -1,
+        ].forEach((nb) => {
+          if (nb >= 0 && work[nb] && work[nb]!.frost > 0) {
+            work[nb]!.frost = Math.max(0, work[nb]!.frost - 1);
+          }
+        });
+      }
+
+      totalGain += matched.size * 15 * chain;
+      for (const idx of matched) {
+        if (fourPlus.has(idx) && work[idx]) {
+          work[idx] = { kind: work[idx]!.kind, bomb: true, frost: 0 };
+        } else {
+          work[idx] = null;
+        }
+      }
+
+      // Гравитация падения кристаллов сверху вниз
+      for (let c = 0; c < M3_SIZE; c++) {
+        const col: M3Tile[] = [];
+        for (let r = M3_SIZE - 1; r >= 0; r--) {
+          const item = work[r * M3_SIZE + c];
+          if (item) col.push(item);
+        }
+        let wi = 0;
+        for (let r = M3_SIZE - 1; r >= 0; r--) {
+          if (wi < col.length) {
+            work[r * M3_SIZE + c] = col[wi++];
+          } else {
+            work[r * M3_SIZE + c] = {
+              kind: Math.floor(Math.random() * lvlDef.kinds),
+              bomb: false,
+              frost: 0,
+            };
+          }
+        }
+      }
     }
-    if (selectedSlot === idx) {
-      setSelectedSlot(null);
-      return;
-    }
-    const prevVal = board[selectedSlot];
-    if (prevVal !== null && val === prevVal && prevVal < mergeData.targetLevel) {
-      const nextLevel = prevVal + 1;
-      const nextBoard = [...board];
-      nextBoard[selectedSlot] = null;
-      nextBoard[idx] = nextLevel;
-      setBoard(nextBoard);
-      setSelectedSlot(null);
-      setMergeScore((s) => s + nextLevel * 25);
-      soundFx.pickup();
-      if (nextLevel >= mergeData.targetLevel) {
+
+    if (totalGain === 0) return false;
+
+    const nextGrid = work as M3Tile[];
+    const nextScore = curScore + totalGain;
+    const frostRemaining = nextGrid.filter((t) => t.frost > 0).length;
+    setGrid(nextGrid);
+    setMergeScore(nextScore);
+    setComboText(
+      chain > 1
+        ? `Каскад x${chain}! +${totalGain} очков`
+        : `+${totalGain} очков${frostRemaining > 0 ? ` · Осталось льда: ${frostRemaining}` : ''}`,
+    );
+    soundFx.pickup();
+
+    if (nextScore >= lvlDef.target && frostRemaining === 0) {
+      if (lvlIdx + 1 < M3_LEVELS.length) {
+        soundFx.win();
+        const nxt = lvlIdx + 1;
+        setComboText(`Этап ${lvlDef.level} пройден! Переход в ${M3_LEVELS[nxt].title}`);
+        window.setTimeout(() => resetLevel(nxt, false), 650);
+      } else {
         setMergeWon(true);
         soundFx.win();
         onWin?.();
       }
-    } else if (val === null && prevVal !== null) {
-      const nextBoard = [...board];
-      nextBoard[idx] = prevVal;
-      nextBoard[selectedSlot] = null;
-      setBoard(nextBoard);
-      setSelectedSlot(null);
+    } else if (currentMoves <= 0) {
+      setLostState(true);
+      soundFx.hit();
+    }
+    return true;
+  };
+
+  const handleCellClick = (idx: number) => {
+    if (mergeWon || lostState) return;
+    if (selected === null) {
+      soundFx.click();
+      setSelected(idx);
+      return;
+    }
+    if (selected === idx) {
+      setSelected(null);
+      return;
+    }
+    const r1 = Math.floor(selected / M3_SIZE);
+    const c1 = selected % M3_SIZE;
+    const r2 = Math.floor(idx / M3_SIZE);
+    const c2 = idx % M3_SIZE;
+    if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) {
+      soundFx.click();
+      setSelected(idx);
+      return;
+    }
+    if (grid[selected].frost > 0 || grid[idx].frost > 0) {
+      soundFx.hit();
+      setComboText('Замороженную клетку нельзя двигать — разбей рядом!');
+      setSelected(null);
+      return;
+    }
+
+    const swapped = grid.map((c) => ({ ...c }));
+    [swapped[selected], swapped[idx]] = [swapped[idx], swapped[selected]];
+    setSelected(null);
+
+    const nextMoves = movesLeft - 1;
+    const ok = resolveBoard(swapped, nextMoves, mergeScore);
+    if (ok) {
+      setMovesLeft(nextMoves);
     } else {
-      setSelectedSlot(val !== null ? idx : null);
+      soundFx.hit();
+      setComboText('Нет совпадений в ряд!');
     }
   };
 
-  const spawnItem = () => {
-    const emptyIdx = board.findIndex((x) => x === null);
-    if (emptyIdx === -1 || mergeEnergy <= 0) return;
-    soundFx.click();
-    const nextBoard = [...board];
-    nextBoard[emptyIdx] = 1;
-    setBoard(nextBoard);
-    setMergeEnergy((e) => Math.max(0, e - 1));
-  };
-
-  const targetItem = mergeData.items[mergeData.items.length - 1];
-
   return (
-    <div className="relative w-full h-full min-h-[440px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-gradient-to-b from-[#172522] to-[#111917] border border-[#2C423B] text-[#F4F4F2]">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#273B35] text-[12px]">
-        <div className="flex items-center gap-2 flex-wrap">
-          {mergeData.items.map((it, i) => (
-            <span key={it.level} className="flex items-center gap-1 text-[11px]">
-              <img
-                src={MERGE_TIER_ICONS[(it.level - 1) % MERGE_TIER_ICONS.length]}
-                alt={it.name}
-                className="w-5 h-5 object-contain"
-              />
-              {i < mergeData.items.length - 1 && <span className="text-[#64748B]">→</span>}
-            </span>
-          ))}
-        </div>
-        <div className="flex items-center gap-3 font-mono-num">
-          <span className="text-[#4ADE80]">Энергия: {mergeEnergy}/10</span>
-          <span className="text-white">Очки: {mergeScore}</span>
-        </div>
+    <div className="relative w-full h-full min-h-[500px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] overflow-hidden bg-gradient-to-b from-[#112A24] via-[#142521] to-[#0D1916] border border-[#2C4B42] text-[#F4F4F2] select-none">
+      {/* Стеклянные своды оранжереи на фоне */}
+      <div className="absolute inset-x-0 top-0 h-28 pointer-events-none opacity-25 flex justify-around">
+        {[1, 2, 3, 4].map((arch) => (
+          <div key={arch} className="w-28 h-28 rounded-b-full border-2 border-[#6EE7B7]" />
+        ))}
       </div>
 
-      <div className="grid grid-cols-4 gap-2.5 my-auto py-4 max-w-lg mx-auto w-full">
-        {board.map((lvl, idx) => {
-          const item = mergeData.items.find((i) => i.level === lvl);
-          const isSelected = selectedSlot === idx;
-          return (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => handleSlotClick(idx)}
-              className={`h-24 rounded-[12px] flex flex-col items-center justify-center gap-1 border-2 transition-all cursor-pointer ${
-                item
-                  ? 'bg-[#1D2F2A] border-[#3B5E53] hover:border-[#4ADE80]'
-                  : 'bg-[#15221E] border-dashed border-[#2C453E]'
-              } ${isSelected ? 'ring-2 ring-[#4ADE80] border-[#4ADE80] scale-[1.03]' : ''}`}
-            >
-              {item ? (
-                <>
-                  <img
-                    src={MERGE_TIER_ICONS[(item.level - 1) % MERGE_TIER_ICONS.length]}
-                    alt={item.name}
-                    className="w-10 h-10 object-contain drop-shadow"
-                  />
-                  <span className="text-[10.5px] text-[#E2E8F0] font-medium truncate max-w-full px-1">
-                    {item.name}
-                  </span>
-                </>
-              ) : (
-                <span className="font-mono-num text-[#3D5E54] text-[12px]">·</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {mergeWon ? (
-        <div className="rounded-[10px] bg-[#1E3B2B] border border-[#2E6A47] px-4 py-3 flex items-center justify-between text-[13px]">
-          <span className="text-[#DCFCE7]">
-            Синтез завершён ({targetItem.name})! Очки: {mergeScore}. +25 монет.
+      {/* Верхняя строка прогресса уровня */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#27443C] text-[12px]">
+        <div className="space-y-0.5">
+          <div className="font-semibold text-[#A7F3D0]">{lvlDef.title}</div>
+          <div className="text-[11px] text-[#94A3B8]">{comboText}</div>
+        </div>
+        <div className="flex items-center gap-2 font-mono-num">
+          <span className="px-2.5 py-1 rounded-[8px] bg-[#18332B] border border-[#2D5E50] text-[#4ADE80]">
+            Очки: {mergeScore}/{lvlDef.target}
+          </span>
+          <span className="px-2.5 py-1 rounded-[8px] bg-[#1D2838] border border-[#334155] text-[#FACC15]">
+            Ходы: {movesLeft}
           </span>
           <button
             type="button"
             onClick={() => {
-              setBoard([1, 1, 2, null, 1, null, 2, null, 1, null, null, null]);
-              setMergeScore(0);
-              setMergeEnergy(8);
-              setMergeWon(false);
+              soundFx.click();
+              setGrid(buildInitialM3Grid(lvlDef.kinds, grid.map((c, i) => (c.frost > 0 ? i : -1)).filter((i) => i >= 0)));
             }}
+            className="px-2.5 py-1 rounded-[8px] bg-[#213B33] hover:bg-[#2C4F44] border border-[#3B6859] text-white text-[11px] cursor-pointer"
+          >
+            Перемешать
+          </button>
+        </div>
+      </div>
+
+      {/* Игровое поле 6x6 3-в-ряд с HD-самоцветами */}
+      <div className="relative z-10 my-auto py-2 flex justify-center">
+        <div className="grid grid-cols-6 gap-1.5 sm:gap-2 p-2.5 rounded-[16px] bg-[#0B1714]/85 border-2 border-[#2A4C42] shadow-2xl">
+          {grid.map((cell, idx) => {
+            const gem = M3_GEMS[cell.kind % M3_GEMS.length];
+            const isSel = selected === idx;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleCellClick(idx)}
+                className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-[10px] bg-gradient-to-br ${gem.bg} border-2 flex items-center justify-center cursor-pointer transition-transform ${
+                  isSel ? 'scale-110 ring-2 ring-[#FACC15] z-20' : 'hover:scale-105'
+                }`}
+                style={{ borderColor: cell.frost > 0 ? '#7DD3FC' : isSel ? '#FACC15' : gem.border }}
+              >
+                <img
+                  src={gem.icon}
+                  alt={gem.name}
+                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow"
+                />
+                {cell.bomb && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#FACC15] text-[#141413] text-[10px] font-bold flex items-center justify-center shadow">
+                    ⚡
+                  </span>
+                )}
+                {cell.frost > 0 && (
+                  <div className="absolute inset-0 rounded-[8px] bg-[#38BDF8]/35 border border-[#BAE6FD] flex items-center justify-center text-[11px] font-bold text-white shadow-inner">
+                    ❄️
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Статус финала или подсказка */}
+      {mergeWon || lostState ? (
+        <div className="relative z-10 rounded-[10px] bg-[#18332B] border border-[#2E6A47] px-4 py-2.5 flex items-center justify-between text-[13px]">
+          <span className={mergeWon ? 'text-[#DCFCE7]' : 'text-[#FECACA]'}>
+            {mergeWon
+              ? `Все 4 уровня Оранжереи 3-в-ряд пройдены! Счёт: ${mergeScore} (+25 мон).`
+              : `Ходы закончились на этапе ${lvlDef.level}! Счёт: ${mergeScore}.`}
+          </span>
+          <button
+            type="button"
+            onClick={() => resetLevel(0, true)}
             className="px-3.5 py-1.5 rounded-full bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
           >
-            Сброс
+            Сначала
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-4 gap-2">
-          <button
-            type="button"
-            onClick={spawnItem}
-            disabled={!board.includes(null) || mergeEnergy <= 0}
-            className="col-span-3 py-2.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
-          >
-            <Plus className="w-4 h-4" />
-            Вырастить «{mergeData.items[0].name}» (-1 эн.)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              soundFx.click();
-              setMergeEnergy((e) => Math.min(10, e + 3));
-            }}
-            className="py-2.5 rounded-full bg-[#1D2F2A] border border-[#3B5E53] hover:border-[#4ADE80] text-[12px] font-medium cursor-pointer"
-          >
-            +3 энергии
-          </button>
+        <div className="relative z-10 flex items-center justify-between text-[11.5px] text-[#94A3B8]">
+          <span>Уровень {lvlDef.level} из {M3_LEVELS.length} · 4 в ряд = ⚡ крест-бомба</span>
+          <span>Соединяй 3+ кристалла соседними кликами</span>
         </div>
       )}
     </div>

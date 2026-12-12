@@ -1,17 +1,17 @@
 export const designTokens = {
   brand: {
     name: 'Сбер Игры',
-    accent: '#1E823A',
-    accentHover: '#176B2F',
-    accentSoft: '#EBF5EE',
-    accentBorder: '#B9DFC4',
+    accent: '#21A038',
+    accentHover: '#1B872E',
+    accentSoft: '#E9F7EC',
+    accentBorder: '#A5E0B1',
   },
   surface: {
-    canvas: '#F4F4F2',
-    panel: '#F9F8F6',
-    recessed: '#ECECE8',
-    stage: '#1C1C1A',
-    stageElevated: '#262623',
+    canvas: '#F5F5F5',
+    panel: '#FFFFFF',
+    recessed: '#EDEDED',
+    stage: '#141414',
+    stageElevated: '#262626',
   },
   border: {
     subtle: '#E2E2DC',

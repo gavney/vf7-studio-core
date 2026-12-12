@@ -124,7 +124,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       title: '50 сберкоинов в подарок',
       subtitle: 'Получайте бонусы за победы и открывайте скины в магазине Сбер Игр',
       cta: 'Забрать бонус',
-      bg: 'from-[#0E4A29] via-[#126237] to-[#1A7D46]',
+      bg: 'from-[#1D9E38] via-[#139149] to-[#0E8388]',
       image: '/assets/covers/mage-arena-royale.jpg',
       icon: '/assets/icons/ui-coin.svg',
       action: () => (onOpenCoinsModal ? onOpenCoinsModal() : onNavigate('shop')),
@@ -136,8 +136,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       title: 'Конструктор 2D и ИИ-студия',
       subtitle: 'Соберите собственную игру из 189 ассетов с физикой, врагами и скриптами',
       cta: 'Создать игру',
-      bg: 'from-[#163928] via-[#1B5737] to-[#157541]',
-      image: '/assets/covers/space-obby-1.jpg',
+      bg: 'from-[#167E35] via-[#1B933E] to-[#21A038]',
+      image: '/assets/covers/construct-robot-school.jpg',
       icon: '/assets/icons/ui-studio.svg',
       action: () => onNavigate('editor'),
     },
@@ -148,7 +148,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       title: 'Аркады Pro: Сюжет и боссы',
       subtitle: 'Полноценные многоуровневые экшены, диалоги и прокачка в браузере',
       cta: 'Играть сейчас',
-      bg: 'from-[#1B2B23] via-[#1D4E35] to-[#158A43]',
+      bg: 'from-[#1D2D26] via-[#1B6E3A] to-[#21A038]',
       image: '/assets/covers/citadel-shooter.jpg',
       icon: '/assets/icons/cat-arcade.svg',
       action: () => {
@@ -182,14 +182,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="w-[92px] h-[92px] rounded-[16px] bg-gradient-to-br from-[#178F47] to-[#0E6431] text-white p-2.5 flex flex-col items-center justify-between shrink-0 cursor-pointer hover:brightness-105 transition-all shadow-xs"
+                className="w-[92px] h-[92px] rounded-[16px] bg-gradient-to-br from-[#64DF1C] via-[#21A038] to-[#0EA5E9] text-white p-2.5 flex flex-col items-center justify-between shrink-0 cursor-pointer hover:brightness-105 transition-all shadow-xs"
               >
-                <span className="text-[12.5px] font-bold leading-tight text-center mt-1">
+                <span className="text-[12.5px] font-bold leading-tight text-center mt-1 drop-shadow-xs">
                   Мои
                   <br />
                   игры
                 </span>
-                <span className="w-7 h-7 rounded-full bg-white text-[#158A43] flex items-center justify-center shadow-xs">
+                <span className="w-7 h-7 rounded-full bg-white text-[#21A038] flex items-center justify-center shadow-xs">
                   <ChevronRight className="w-4 h-4 stroke-[2.5]" />
                 </span>
               </button>
@@ -203,7 +203,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     onClick={() => onPlayGame(g)}
                     className="w-[92px] shrink-0 group text-left cursor-pointer"
                   >
-                    <div className="relative w-[92px] h-[92px] rounded-[16px] overflow-hidden border border-[var(--border-subtle)] group-hover:border-[#158A43] bg-white shadow-xs transition-transform group-hover:-translate-y-0.5">
+                    <div className="relative w-[92px] h-[92px] rounded-[16px] overflow-hidden border border-[var(--border-subtle)] group-hover:border-[#21A038] bg-white shadow-xs transition-transform group-hover:-translate-y-0.5">
                       {url ? (
                         <img
                           src={url}
@@ -218,12 +218,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         />
                       )}
                       {g.badge === 'Топ' && (
-                        <span className="absolute top-1.5 left-1.5 px-1.5 py-px rounded-[5px] bg-[#158A43] text-white text-[9px] font-bold">
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-px rounded-[5px] bg-[#21A038] text-white text-[9px] font-bold">
                           Хит
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 px-0.5 text-[11.5px] leading-tight font-medium text-[var(--text-primary)] group-hover:text-[#158A43] line-clamp-2">
+                    <div className="mt-1 px-0.5 text-[11.5px] leading-tight font-medium text-[var(--text-primary)] group-hover:text-[#21A038] line-clamp-2">
                       {g.title}
                     </div>
                   </button>
@@ -247,19 +247,19 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     alt=""
                     className="w-full h-[230px] object-cover group-hover:scale-105 transition-transform"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#0E3F24]/75 to-[#0E3F24]/45" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#166E2E]/70 to-[#166E2E]/35" />
                 </button>
 
                 {/* Главный центральный баннер */}
                 <div
-                  className={`lg:col-span-8 rounded-[20px] overflow-hidden relative h-[210px] sm:h-[230px] bg-gradient-to-r ${activeSlide.bg} border border-[#1E7E45]/30 flex items-center justify-between shadow-sm`}
+                  className={`lg:col-span-8 rounded-[20px] overflow-hidden relative h-[210px] sm:h-[230px] bg-gradient-to-r ${activeSlide.bg} border border-[#21A038]/30 flex items-center justify-between shadow-sm`}
                 >
                   <img
                     src={activeSlide.image}
                     alt={activeSlide.title}
                     className="absolute right-0 inset-y-0 w-[68%] h-full object-cover object-center opacity-95"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#0E3D22] via-[#104A2A]/92 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#167A2E] via-[#1C8F36]/90 to-transparent" />
 
                   <span
                     className={`absolute top-3.5 right-3.5 px-2.5 py-1 rounded-[8px] text-[11.5px] font-bold shadow-xs ${activeSlide.tagColor}`}
@@ -282,7 +282,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       <button
                         type="button"
                         onClick={activeSlide.action}
-                        className="h-10 px-5 rounded-[12px] bg-[#1D9A4B] hover:bg-[#17823E] text-white text-[13.5px] font-semibold cursor-pointer shadow-sm transition-colors"
+                        className="h-10 px-5 rounded-[12px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[13.5px] font-semibold cursor-pointer shadow-sm transition-colors"
                       >
                         {activeSlide.cta}
                       </button>
@@ -316,7 +316,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     alt=""
                     className="w-full h-[230px] object-cover group-hover:scale-105 transition-transform"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-l from-[#0E3F24]/75 to-[#0E3F24]/45" />
+                  <div className="absolute inset-0 bg-gradient-to-l from-[#166E2E]/70 to-[#166E2E]/35" />
                 </button>
               </div>
 
@@ -357,7 +357,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('editor')}
-            className="h-8 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#158A43] text-[12.5px] font-semibold text-[#158A43] flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#21A038] text-[12.5px] font-semibold text-[#21A038] flex items-center gap-1.5 cursor-pointer"
           >
             <img src="/assets/icons/ui-studio.svg" alt="" className="w-3.5 h-3.5 object-contain" />
             <span>Создать свою игру</span>

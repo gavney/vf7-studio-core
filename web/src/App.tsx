@@ -52,14 +52,14 @@ export function App() {
   const [activeCategory, setActiveCategory] =
     useState<CategoryId>('recommended');
   const [searchQuery, setSearchQuery] = useState('');
-  const [likedIds, setLikedIds] = useState<string[]>(['space-obby-1']);
+  const [likedIds, setLikedIds] = useState<string[]>(['firestone-idle-rpg', 'star-interceptor']);
   const [recentIds, setRecentIds] = useState<string[]>([
-    'space-obby-1',
+    'firestone-idle-rpg',
+    'star-interceptor',
+    'cyber-brawler',
     'lost-star-map',
     'cat-alchemy-merge',
-    'citadel-shooter',
-    'fire-temple-knight',
-    'clicker-bakery',
+    'runner-monorail',
   ]);
 
   const [ageMode, setAgeMode] = useState<AgeMode>('wizard');
@@ -278,7 +278,7 @@ export function App() {
               Автотест пройден
             </div>
             <div className="text-[var(--text-secondary)]">
-              «Паркур над кратером Гейла» v3.2 опубликован в каталоге.
+              «Звёздный перехватчик» v3.0 (бесконечные волны) опубликован в каталоге.
             </div>
           </div>
           <div className="p-2.5 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[12px] space-y-0.5">

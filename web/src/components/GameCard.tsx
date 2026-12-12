@@ -37,7 +37,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             onPlay(game);
           }
         }}
-        className={`relative w-full rounded-[14px] overflow-hidden cursor-pointer border border-[var(--border-subtle)] group-hover:border-[#158A43] transition-all duration-150 group-hover:-translate-y-0.5 shadow-xs group-hover:shadow-md ${
+        className={`relative w-full rounded-[14px] overflow-hidden cursor-pointer border border-[var(--border-subtle)] group-hover:border-[#21A038] transition-all duration-150 group-hover:-translate-y-0.5 shadow-xs group-hover:shadow-md ${
           wide ? 'aspect-[16/7.6]' : 'aspect-[16/10]'
         }`}
       >
@@ -106,8 +106,8 @@ export const GameCard: React.FC<GameCardProps> = ({
               game.badge === 'Топ' || game.badge === 'Выбор редакции'
                 ? 'bg-[#F5C431] text-[#142119]'
                 : game.badge === 'Ремикс'
-                  ? 'bg-[#158A43] text-white'
-                  : 'bg-[#18221C]/85 text-white'
+                  ? 'bg-[#21A038] text-white'
+                  : 'bg-[#262626]/85 text-white'
             }`}
           >
             {game.badge === 'Топ' ? 'Топовая' : game.badge}
@@ -119,14 +119,14 @@ export const GameCard: React.FC<GameCardProps> = ({
         )}
 
         {/* Рейтинг в нижнем левом углу — сберовский зелёный */}
-        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-[6px] bg-[#158A43] text-white font-mono-num text-[11px] font-bold shadow-xs">
+        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-[6px] bg-[#21A038] text-white font-mono-num text-[11px] font-bold shadow-xs">
           {game.rating}
         </span>
 
         {/* Ховер-действия в духе Яндекс Игр */}
-        <div className="absolute inset-0 bg-[#101C14]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-          <span className="h-8 px-3.5 rounded-full bg-white text-[#142119] text-[12px] font-semibold flex items-center gap-1.5 shadow">
-            <Play className="w-3.5 h-3.5 fill-current text-[#158A43]" />
+        <div className="absolute inset-0 bg-[#1A1A1A]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+          <span className="h-8 px-3.5 rounded-full bg-white text-[#262626] text-[12px] font-semibold flex items-center gap-1.5 shadow">
+            <Play className="w-3.5 h-3.5 fill-current text-[#21A038]" />
             Играть
           </span>
           <button
@@ -135,7 +135,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               e.stopPropagation();
               onRemix(game);
             }}
-            className="h-8 px-2.5 rounded-full bg-[#158A43] hover:bg-[#107036] text-white text-[11.5px] font-medium cursor-pointer shadow"
+            className="h-8 px-2.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[11.5px] font-medium cursor-pointer shadow"
           >
             Ремикс
           </button>
@@ -152,8 +152,8 @@ export const GameCard: React.FC<GameCardProps> = ({
             aria-label="Нравится"
             className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shadow ${
               isLiked
-                ? 'bg-[#158A43] text-white'
-                : 'bg-white/95 text-[#485B50] hover:text-[#158A43]'
+                ? 'bg-[#21A038] text-white'
+                : 'bg-white/95 text-[#595959] hover:text-[#21A038]'
             }`}
           >
             <ThumbsUp className="w-3.5 h-3.5" />
@@ -175,7 +175,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           onClick={() => onToggleLike(game.id)}
           aria-label="В избранное"
           className={`shrink-0 flex items-center gap-1 font-mono-num text-[11px] cursor-pointer ${
-            isLiked ? 'text-[#158A43] font-semibold' : 'text-[var(--text-muted)] hover:text-[#158A43]'
+            isLiked ? 'text-[#21A038] font-semibold' : 'text-[var(--text-muted)] hover:text-[#21A038]'
           }`}
         >
           <Heart className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`} />

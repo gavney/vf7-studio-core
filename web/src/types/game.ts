@@ -75,15 +75,27 @@ export interface ObbyScene {
   goal: [number, number];
 }
 
+export interface QuestPuzzle {
+  kind: 'cipher' | 'sequence' | 'riddle';
+  prompt: string;
+  answer: string;
+  items?: string[];
+  rewardItem?: string;
+  successTo: string;
+  failTo?: string;
+}
+
 export interface QuestNode {
   scene: string;
   speaker: string;
   dialog: string;
+  puzzle?: QuestPuzzle;
   choices?: Array<{
     text: string;
     to: string;
     requiresItem?: string;
     givesItem?: string;
+    damageShield?: number;
   }>;
   ending?: 'win' | 'lose';
 }
@@ -341,7 +353,7 @@ export interface ArcadeInstance {
   };
 }
 
-export type ArcadeBgStyle = 'plain' | 'grid' | 'stars' | 'sky' | 'cave' | 'night' | 'snow';
+export type ArcadeBgStyle = 'plain' | 'grid' | 'stars' | 'sky' | 'cave' | 'night' | 'snow' | 'city' | 'mansion';
 
 export interface ArcadeLevel {
   id: string;
@@ -476,6 +488,7 @@ export interface ArcadeUiWidget {
 
 export interface ArcadeWorld {
   mode: ArcadeMode;
+  endless?: boolean;
   gravity: number;
   jump: number;
   playerSpeed: number;

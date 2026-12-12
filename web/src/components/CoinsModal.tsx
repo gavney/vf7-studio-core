@@ -90,11 +90,11 @@ export const CoinsModal: React.FC<CoinsModalProps> = ({
                 }}
                 className={`relative rounded-[14px] p-2.5 text-left transition-all cursor-pointer border ${
                   isSelected
-                    ? 'bg-[#EAF6EE] border-[#158A43] ring-1 ring-[#158A43]/30'
+                    ? 'bg-[#EAF6EE] border-[#21A038] ring-1 ring-[#21A038]/30'
                     : 'bg-[#F7FAF8] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                 }`}
               >
-                <span className="absolute -top-1.5 right-1.5 px-1.5 py-0.5 rounded-[6px] bg-[#158A43] text-white font-mono-num text-[10px] font-bold">
+                <span className="absolute -top-1.5 right-1.5 px-1.5 py-0.5 rounded-[6px] bg-[#21A038] text-white font-mono-num text-[10px] font-bold">
                   {p.badge}
                 </span>
 
@@ -103,7 +103,7 @@ export const CoinsModal: React.FC<CoinsModalProps> = ({
                   <span>{p.amount}</span>
                 </div>
                 {p.popular ? (
-                  <div className="text-[10px] font-semibold text-[#158A43] leading-tight">
+                  <div className="text-[10px] font-semibold text-[#21A038] leading-tight">
                     Хит выбора
                   </div>
                 ) : (
@@ -133,19 +133,19 @@ export const CoinsModal: React.FC<CoinsModalProps> = ({
           value={customInput}
           onChange={(e) => setCustomInput(e.target.value)}
           placeholder="Другое количество от 5 до 10 000 коинов"
-          className="w-full h-10 px-3.5 rounded-[12px] bg-[#F5F8F6] border border-[var(--border-subtle)] focus:border-[#158A43] focus:outline-none text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          className="w-full h-10 px-3.5 rounded-[12px] bg-[#F5F5F5] border border-[var(--border-subtle)] focus:border-[#21A038] focus:outline-none text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
         />
 
         <button
           type="button"
           onClick={handleConfirm}
-          className="w-full h-11 rounded-[12px] bg-[#158A43] hover:bg-[#107036] text-white text-[14px] font-semibold cursor-pointer transition-colors"
+          className="w-full h-11 rounded-[12px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[14px] font-semibold cursor-pointer transition-colors"
         >
           Получить +{effectiveAmount} сберкоинов (демо)
         </button>
 
         <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
-          <span className="flex items-center gap-1.5 text-[#158A43] font-medium">
+          <span className="flex items-center gap-1.5 text-[#21A038] font-medium">
             <img src="/assets/icons/ui-shield.svg" alt="" className="w-3.5 h-3.5 object-contain" />
             Безопасный демо-режим
           </span>
@@ -155,7 +155,7 @@ export const CoinsModal: React.FC<CoinsModalProps> = ({
               onClose();
               onOpenParentLimits();
             }}
-            className="text-[var(--text-secondary)] hover:text-[#158A43] font-medium underline underline-offset-2 cursor-pointer"
+            className="text-[var(--text-secondary)] hover:text-[#21A038] font-medium underline underline-offset-2 cursor-pointer"
           >
             Настройки родителя →
           </button>

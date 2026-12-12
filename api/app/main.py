@@ -59,7 +59,7 @@ def seed_demo_data() -> None:
                         title="Космическая неделя",
                         theme="space",
                         description="Подборка паркуров, квестов и кликеров про орбиту и роботов",
-                        game_ids_json='["g-crater","g-starmap","g-clicker-drone"]',
+                        game_ids_json='["g-starmap","g-clicker-drone"]',
                         curator_nick="curator_demo",
                     ),
                     CuratedCollection(
@@ -78,7 +78,6 @@ def seed_demo_data() -> None:
         if not existing_games:
             llm = MockLlmProvider()
             samples = [
-                ("g-crater", "kirill.dev", "obby", "Паркур над кратером Гейла", 1482, 342, 92),
                 ("g-starmap", "lisa_art", "quest", "Потерянная звёздная карта в космосе", 1124, 289, 89),
                 ("g-greenhouse", "masha_09", "merge", "Синтез образцов в оранжерее", 963, 315, 94),
                 ("g-clicker-drone", "timur_k", "clicker", "Зарядка орбитальных дронов", 1310, 390, 95),

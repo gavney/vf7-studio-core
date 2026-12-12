@@ -46,6 +46,19 @@ class QuestChoice(BaseModel):
     to: str = Field(min_length=1, max_length=32)
     requires_item: str | None = Field(default=None, alias="requiresItem", max_length=40)
     gives_item: str | None = Field(default=None, alias="givesItem", max_length=40)
+    damage_shield: int | None = Field(default=None, alias="damageShield", ge=0, le=3)
+
+    model_config = {"populate_by_name": True}
+
+
+class QuestPuzzle(BaseModel):
+    kind: Literal["cipher", "sequence", "riddle"]
+    prompt: str = Field(min_length=1, max_length=240)
+    answer: str = Field(min_length=1, max_length=80)
+    items: list[str] | None = None
+    reward_item: str | None = Field(default=None, alias="rewardItem", max_length=40)
+    success_to: str = Field(alias="successTo", min_length=1, max_length=32)
+    fail_to: str | None = Field(default=None, alias="failTo", max_length=32)
 
     model_config = {"populate_by_name": True}
 
@@ -53,7 +66,8 @@ class QuestChoice(BaseModel):
 class QuestNode(BaseModel):
     scene: str = Field(min_length=1, max_length=48)
     speaker: str = Field(min_length=1, max_length=40)
-    dialog: str = Field(min_length=1, max_length=240)
+    dialog: str = Field(min_length=1, max_length=260)
+    puzzle: QuestPuzzle | None = None
     choices: list[QuestChoice] = Field(default_factory=list, max_length=4)
     ending: Literal["win", "lose"] | None = None
 
@@ -296,7 +310,7 @@ class ArcadeLevel(BaseModel):
     width: int = Field(ge=320, le=4096)
     height: int = Field(ge=240, le=2048)
     bg: str = Field(max_length=24)
-    bg_style: Literal["plain", "grid", "stars", "sky", "cave", "night", "snow"] | None = Field(
+    bg_style: Literal["plain", "grid", "stars", "sky", "cave", "night", "snow", "city", "mansion"] | None = Field(
         default="grid", alias="bgStyle"
     )
     scroll_speed: float | None = Field(default=None, alias="scrollSpeed")
@@ -437,6 +451,7 @@ class ArcadeUiWidget(BaseModel):
 
 class ArcadeWorld(BaseModel):
     mode: Literal["platformer", "topdown", "brawler", "shmup"]
+    endless: bool | None = None
     gravity: float = Field(default=920, ge=0, le=2400)
     jump: float = Field(default=450, ge=0, le=1200)
     player_speed: float = Field(default=230, alias="playerSpeed", ge=40, le=800)
@@ -448,7 +463,7 @@ class ArcadeWorld(BaseModel):
     script_source: str | None = Field(default=None, alias="scriptSource", max_length=12000)
     sprites: list[ArcadeSprite] = Field(min_length=1, max_length=128)
     types: list[ArcadeEntityType] = Field(min_length=2, max_length=64)
-    levels: list[ArcadeLevel] = Field(min_length=1, max_length=16)
+    levels: list[ArcadeLevel] = Field(min_length=1, max_length=32)
     events: list[ArcadeEvent] = Field(default_factory=list, max_length=64)
     variables: list[ArcadeVariable] = Field(default_factory=list, max_length=24)
     ui: list[ArcadeUiWidget] | None = Field(default=None, max_length=32)

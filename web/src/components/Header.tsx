@@ -67,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
             <SberGamesLogo />
           </button>
 
-          <div className="hidden sm:flex items-center h-9 w-[190px] lg:w-[220px] rounded-full bg-[#F0F5F2] border border-transparent focus-within:border-[#158A43] focus-within:bg-white px-3 transition-colors">
+          <div className="hidden sm:flex items-center h-9 w-[190px] lg:w-[220px] rounded-full bg-[#F5F5F5] border border-transparent focus-within:border-[#21A038] focus-within:bg-white px-3 transition-colors">
             <input
               type="text"
               value={searchQuery}
@@ -103,7 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
                     type="button"
                     onClick={() => onPlayGame(rg)}
                     title={rg.title}
-                    className="w-8 h-8 rounded-[8px] overflow-hidden border border-[var(--border-subtle)] hover:border-[#158A43] transition-transform hover:-translate-y-0.5 cursor-pointer shrink-0 bg-[#E6F4EC]"
+                    className="w-8 h-8 rounded-[8px] overflow-hidden border border-[var(--border-subtle)] hover:border-[#21A038] transition-transform hover:-translate-y-0.5 cursor-pointer shrink-0 bg-[#E9F7EC]"
                   >
                     {url ? (
                       <img src={url} alt={rg.title} className="w-full h-full object-cover" />
@@ -139,8 +139,8 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onTabChange(item.id)}
                 className={`h-9 px-3.5 rounded-full text-[13.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#E6F4EC] text-[#158A43] font-semibold'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[#F0F5F2]'
+                    ? 'bg-[#E9F7EC] text-[#21A038] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[#F5F5F5]'
                 }`}
               >
                 <img src={item.icon} alt="" className="w-4 h-4 object-contain shrink-0" />
@@ -157,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => setMobileSearchOpen((v) => !v)}
             title="Поиск игр"
             aria-label="Поиск игр"
-            className="sm:hidden w-8 h-8 rounded-full bg-[#F0F5F2] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+            className="sm:hidden w-8 h-8 rounded-full bg-[#F5F5F5] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
           >
             <Search className="w-4 h-4" />
           </button>
@@ -167,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => onPlayGame(featuredQuickGame)}
               title={`Быстрый старт: ${featuredQuickGame.title}`}
-              className="hidden lg:flex items-center gap-2 h-9 pl-3 pr-1 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] transition-colors cursor-pointer"
+              className="hidden lg:flex items-center gap-2 h-9 pl-3 pr-1 rounded-full bg-[#F5F5F5] hover:bg-[#E9F7EC] transition-colors cursor-pointer"
             >
               <span className="text-[12px] font-semibold text-[var(--text-primary)] max-w-[110px] truncate">
                 {featuredQuickGame.title}
@@ -178,7 +178,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          <div className="flex items-center h-9 pl-2.5 pr-1 rounded-full bg-[#F0F5F2] gap-1.5">
+          <div className="flex items-center h-9 pl-2.5 pr-1 rounded-full bg-[#F5F5F5] gap-1.5">
             <img src="/assets/icons/ui-coin.svg" alt="" className="w-4 h-4 object-contain shrink-0" />
             <span className="font-mono-num text-[13px] font-bold text-[var(--text-primary)]">
               {coins}
@@ -188,7 +188,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenCoinsModal}
               title="Пополнить сберкоины (демо)"
               aria-label="Пополнить сберкоины"
-              className="w-6 h-6 rounded-full bg-[#F5C431] hover:bg-[#E7B623] text-[#142119] flex items-center justify-center cursor-pointer transition-colors"
+              className="w-6 h-6 rounded-full bg-[#F5C431] hover:bg-[#E7B623] text-[#262626] flex items-center justify-center cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             </button>
@@ -198,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenParentModal}
             title="Лимит ИИ-генераций на сегодня"
-            className="hidden xl:flex items-center gap-1.5 h-9 px-2.5 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] text-[12px] text-[var(--text-secondary)] cursor-pointer"
+            className="hidden xl:flex items-center gap-1.5 h-9 px-2.5 rounded-full bg-[#F5F5F5] hover:bg-[#E9F7EC] text-[12px] text-[var(--text-secondary)] cursor-pointer"
           >
             <img src="/assets/icons/ui-sparkles.svg" alt="" className="w-3.5 h-3.5 object-contain" />
             <span className="font-mono-num font-semibold text-[var(--text-primary)]">
@@ -214,7 +214,7 @@ export const Header: React.FC<HeaderProps> = ({
               setMuted(next);
             }}
             title={muted ? 'Включить звук' : 'Выключить звук'}
-            className="hidden sm:flex w-9 h-9 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+            className="hidden sm:flex w-9 h-9 rounded-full bg-[#F5F5F5] hover:bg-[#E9F7EC] items-center justify-center text-[var(--text-secondary)] cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -223,11 +223,11 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenNotifications}
             title="Уведомления"
-            className="relative w-9 h-9 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] flex items-center justify-center cursor-pointer"
+            className="relative w-9 h-9 rounded-full bg-[#F5F5F5] hover:bg-[#E9F7EC] flex items-center justify-center cursor-pointer"
           >
             <img src="/assets/icons/ui-bell.svg" alt="" className="w-4 h-4 object-contain" />
             {notificationsCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#158A43]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#21A038]" />
             )}
           </button>
 
@@ -235,10 +235,10 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onTabChange('profile')}
             title={`Профиль @${currentNick}`}
-            className="relative w-9 h-9 rounded-full bg-[#E6F4EC] border border-[#A7D6B9] flex items-center justify-center cursor-pointer"
+            className="relative w-9 h-9 rounded-full bg-[#E9F7EC] border border-[#A5E0B1] flex items-center justify-center cursor-pointer"
           >
             <img src="/assets/icons/ui-avatar.svg" alt={currentNick} className="w-6 h-6 object-contain" />
-            <span className="absolute -top-1 -right-1.5 px-1 py-px rounded-full bg-[#158A43] text-white text-[8.5px] font-bold leading-none">
+            <span className="absolute -top-1 -right-1.5 px-1 py-px rounded-full bg-[#21A038] text-white text-[8.5px] font-bold leading-none">
               New
             </span>
           </button>
@@ -260,8 +260,8 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onTabChange(item.id)}
                 className={`h-8 rounded-full text-[11.5px] font-medium flex items-center justify-center gap-1 truncate cursor-pointer ${
                   isActive
-                    ? 'bg-[#E6F4EC] text-[#158A43] font-semibold'
-                    : 'text-[var(--text-secondary)] bg-[#F5F8F6]'
+                    ? 'bg-[#E9F7EC] text-[#21A038] font-semibold'
+                    : 'text-[var(--text-secondary)] bg-[#F5F5F5]'
                 }`}
               >
                 <img src={item.icon} alt="" className="w-3.5 h-3.5 object-contain shrink-0" />
@@ -272,7 +272,7 @@ export const Header: React.FC<HeaderProps> = ({
         </nav>
 
         {(mobileSearchOpen || searchQuery.trim().length > 0) && (
-          <div className="flex items-center h-9 px-3 rounded-full bg-[#F0F5F2]">
+          <div className="flex items-center h-9 px-3 rounded-full bg-[#F5F5F5]">
             <input
               type="text"
               value={searchQuery}

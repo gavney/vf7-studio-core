@@ -1221,6 +1221,16 @@ export default function ProArcadeEditor({
                 />
               </label>
             </div>
+            <label className="md:col-span-6 inline-flex items-center gap-2 text-[12px] text-[var(--text-primary)] pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(world.endless)}
+                onChange={(e) =>
+                  setWorld((p) => ({ ...p, endless: e.target.checked }))
+                }
+              />
+              <span>Бесконечный режим волн (уворачивание и выживание на рекорд + боссы каждые 5 волн)</span>
+            </label>
           </div>
         )}
 
@@ -1409,6 +1419,8 @@ export default function ProArcadeEditor({
                         <option value="grid">Сетка</option>
                         <option value="stars">Звёзды</option>
                         <option value="sky">Небо</option>
+                        <option value="city">Ночной город</option>
+                        <option value="mansion">Особняк (паркет)</option>
                         <option value="cave">Пещера</option>
                         <option value="night">Ночь</option>
                         <option value="snow">Снег</option>

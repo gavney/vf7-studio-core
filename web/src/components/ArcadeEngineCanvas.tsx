@@ -134,6 +134,8 @@ export default function ArcadeEngineCanvas({
     vars: Array<{ name: string; value: number }>;
     banner: string;
     enemiesLeft: number;
+    wave: number;
+    bestScore: number;
   }>({
     hp: 100,
     maxHp: 100,
@@ -144,6 +146,8 @@ export default function ArcadeEngineCanvas({
     vars: [],
     banner: '',
     enemiesLeft: 0,
+    wave: 1,
+    bestScore: Number(localStorage.getItem(`arcade-best-${world.mode}`) || 0),
   });
 
   const keysRef = useRef<Set<string>>(new Set());
@@ -253,12 +257,17 @@ export default function ArcadeEngineCanvas({
     let shakeTimer = 0;
     let levelTime = 0;
     let totalTime = 0;
+    let endlessWave = 1;
+    let endlessSpawnTimer = 0;
+    let endlessWaveTimer = 0;
+    let endlessRewarded = false;
     let bannerText = '';
     let bannerTimer = 0;
     let hadEnemiesOnLevel = false;
     let allKilledFiredForLevel = false;
     let prevTriggerKeys = new Set<string>();
     let pointerDown = false;
+    let pointerRightDown = false;
     let pointerWorldX = 0;
     let pointerWorldY = 0;
 
@@ -445,12 +454,18 @@ export default function ArcadeEngineCanvas({
       if (gameOverState !== 'playing') return;
       gameOverState = outcome;
       setStatus(outcome);
+      const sc = Math.round(vars.score ?? 0);
+      const bestKey = `arcade-best-${world.mode}`;
+      const prevBest = Number(localStorage.getItem(bestKey) || 0);
+      if (sc > prevBest) {
+        localStorage.setItem(bestKey, String(sc));
+      }
       if (outcome === 'won') {
         playSound('win');
-        onScore?.(Math.round(vars.score ?? 0), true);
+        onScore?.(sc, true);
       } else {
         playSound('lose');
-        onScore?.(Math.round(vars.score ?? 0), false);
+        onScore?.(sc, world.endless ? endlessRewarded : false);
       }
     };
 
@@ -726,12 +741,30 @@ export default function ArcadeEngineCanvas({
     ) => {
       const bType = findType(bulletTypeId);
       if (!bType) return;
+      if (fromPlayer && world.mode === 'shmup') {
+        const spd = speedOverride ?? bType.bulletSpeed ?? bType.speed ?? 680;
+        const b = spawnEntity(
+          bType.id,
+          shooter.x + shooter.w / 2 - bType.w / 2,
+          shooter.y - bType.h + 6,
+          bType.w,
+          bType.h,
+        );
+        if (b) {
+          b.vx = 0;
+          b.vy = -spd;
+          b.fromPlayer = true;
+          b.life = bType.life ?? 1.2;
+        }
+        playSound('shoot');
+        return;
+      }
       const len = Math.hypot(dx, dy) || 1;
       const nx = dx / len;
       const ny = dy / len;
       const baseAngle = Math.atan2(ny, nx);
       const count = Math.max(1, spreadOverride ?? bType.spread ?? 1);
-      const spd = speedOverride ?? bType.bulletSpeed ?? 360;
+      const spd = speedOverride ?? bType.bulletSpeed ?? bType.speed ?? 360;
       const arcStep = count > 1 ? 0.16 : 0;
       const startAngle = baseAngle - (arcStep * (count - 1)) / 2;
 
@@ -798,22 +831,32 @@ export default function ArcadeEngineCanvas({
             );
           }
           pointerDown = false;
+          pointerRightDown = false;
           return;
         }
       }
 
       pointerWorldX = sx + camX;
       pointerWorldY = sy + camY;
-      pointerDown = true;
+      if (e.button === 2) {
+        pointerRightDown = true;
+      } else {
+        pointerDown = true;
+      }
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!pointerDown) return;
+      if (!pointerDown && !pointerRightDown) return;
       const rect = canvas.getBoundingClientRect();
       pointerWorldX = (e.clientX - rect.left) * (VIEW_W / rect.width) + camX;
       pointerWorldY = (e.clientY - rect.top) * (VIEW_H / rect.height) + camY;
     };
-    const onPointerUp = () => {
-      pointerDown = false;
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.button === 2) pointerRightDown = false;
+      else if (e.button === 0) pointerDown = false;
+      else {
+        pointerDown = false;
+        pointerRightDown = false;
+      }
     };
 
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -849,6 +892,81 @@ export default function ArcadeEngineCanvas({
         if (st.y > Math.max(VIEW_H, lvl.height)) {
           st.y = 0;
           st.x = Math.random() * Math.max(VIEW_W, lvl.width);
+        }
+      }
+
+      // Бесконечный режим выживания: возрастающие волны, ускорение со временем, метеоры, эскадрильи, дропы и боссы
+      if (world.endless && gameOverState === 'playing') {
+        const hasBossAlive = ents.some(
+          (e) => !e.dead && findType(e.typeId)?.kind === 'enemy' && findType(e.typeId)?.ai === 'boss',
+        );
+        const timeDifficulty = 1 + totalTime / 24 + (endlessWave - 1) * 0.16;
+        endlessSpawnTimer += dt;
+        if (!hasBossAlive) endlessWaveTimer += dt;
+
+        if (endlessWaveTimer >= 10) {
+          endlessWaveTimer = 0;
+          endlessWave += 1;
+          vars.wave = endlessWave;
+          playSound('pickup');
+          bannerText =
+            endlessWave % 5 === 0
+              ? `ВОЛНА ${endlessWave}: ВНИМАНИЕ, БОСС!`
+              : `Волна ${endlessWave} — скорость и плотность выше!`;
+          bannerTimer = 2.2;
+
+          if (endlessWave >= 3 && !endlessRewarded) {
+            endlessRewarded = true;
+            onScore?.(Math.round(vars.score ?? 0), true);
+          }
+
+          // Бонусные щиты, очки и апгрейд оружия между волнами
+          const pickups = world.types.filter((t) => t.kind === 'pickup');
+          const dropPool = pickups.filter((p) => (endlessWave % 2 === 0 ? p.heal || p.weapon : true));
+          const chosenPickup = (dropPool[0] ? dropPool : pickups)[
+            endlessWave % Math.max(1, (dropPool[0] ? dropPool : pickups).length)
+          ];
+          if (chosenPickup) {
+            spawnEntity(
+              chosenPickup.id,
+              48 + Math.random() * Math.max(120, lvl.width - 120),
+              -20,
+            );
+          }
+
+          if (endlessWave % 5 === 0) {
+            const bossType = world.types.find((t) => t.kind === 'enemy' && t.ai === 'boss');
+            if (bossType) {
+              const spawnedBoss = spawnEntity(bossType.id, lvl.width / 2 - bossType.w / 2, 34);
+              if (spawnedBoss) {
+                const hpMult = Math.min(3.5, 1 + totalTime / 48 + (endlessWave - 1) * 0.16);
+                spawnedBoss.hp = Math.round(spawnedBoss.hp * hpMult);
+                spawnedBoss.maxHp = spawnedBoss.hp;
+              }
+            }
+          }
+        }
+
+        const spawnEvery = Math.max(0.28, 1.24 / Math.min(3.2, timeDifficulty));
+        if (endlessSpawnTimer >= spawnEvery) {
+          endlessSpawnTimer = 0;
+          const regularEnemies = world.types.filter(
+            (t) => t.kind === 'enemy' && t.ai !== 'boss',
+          );
+          if (regularEnemies.length > 0 && (!hasBossAlive || Math.random() < 0.42)) {
+            const poolLimit = Math.min(regularEnemies.length, 1 + Math.ceil(timeDifficulty));
+            const spawnCount = timeDifficulty >= 1.65 && Math.random() < 0.36 ? 2 : 1;
+            for (let s = 0; s < spawnCount; s += 1) {
+              const picked = regularEnemies[Math.floor(Math.random() * poolLimit)];
+              const sx = 24 + Math.random() * Math.max(80, lvl.width - picked.w - 48);
+              const spawned = spawnEntity(picked.id, sx, -picked.h + 4 - s * 22);
+              if (spawned) {
+                const hpScale = Math.min(3.2, 1 + totalTime / 42 + (endlessWave - 1) * 0.1);
+                spawned.hp = Math.round(spawned.hp * hpScale);
+                spawned.maxHp = spawned.hp;
+              }
+            }
+          }
         }
       }
 
@@ -909,8 +1027,11 @@ export default function ArcadeEngineCanvas({
       const moveDown = hasBound(ctrl?.down, ['ArrowDown', 'KeyS', 's']) || vInput.down;
       const jumpPressed =
         hasBound(ctrl?.jump, ['Space', 'ArrowUp', 'KeyW', 'w']) || vInput.jump;
+      const brawlerMouseCombat = world.mode === 'brawler';
       const meleePressed =
-        hasBound(ctrl?.melee, ['KeyJ', 'KeyF', 'j', 'f']) || vInput.melee;
+        hasBound(ctrl?.melee, ['KeyJ', 'KeyF', 'j', 'f']) ||
+        vInput.melee ||
+        (brawlerMouseCombat && pointerDown);
       const dashPressed =
         (ctrl?.allowDash !== false) &&
         (hasBound(ctrl?.dash, ['ShiftLeft', 'ShiftRight', 'KeyC', 'c']) || vInput.dash);
@@ -919,7 +1040,7 @@ export default function ArcadeEngineCanvas({
         hasBound(ctrl?.shoot, ['KeyK', 'KeyX', 'Enter', 'k', 'x']) ||
         (world.mode === 'shmup' && keys.has('Space')) ||
         vInput.shoot ||
-        (ctrl?.mouseAim !== false && pointerDown);
+        (brawlerMouseCombat ? pointerRightDown : ctrl?.mouseAim !== false && pointerDown);
 
       const justJumped = jumpPressed && !prevJumpDown;
       prevJumpDown = jumpPressed;
@@ -1025,6 +1146,19 @@ export default function ArcadeEngineCanvas({
           if (moveRight) dx += 1;
           if (moveUp) dy -= 1;
           if (moveDown) dy += 1;
+
+          if (world.mode === 'shmup' && pointerDown && dx === 0 && dy === 0) {
+            const tx = pointerWorldX - playerEnt.w / 2;
+            const ty = pointerWorldY - playerEnt.h / 2;
+            const pdx = tx - playerEnt.x;
+            const pdy = ty - playerEnt.y;
+            const pd = Math.hypot(pdx, pdy);
+            if (pd > 6) {
+              dx = pdx / pd;
+              dy = pdy / pd;
+            }
+          }
+
           const len = Math.hypot(dx, dy) || 1;
           playerEnt.vx =
             dx !== 0 || dy !== 0
@@ -1052,9 +1186,13 @@ export default function ArcadeEngineCanvas({
           }
         }
 
-        // Melee attack
+        // Melee attack (поддержка удара в сторону курсора при клике ЛКМ)
         if (meleePressed && playerMeleeCd <= 0) {
-          playerMeleeCd = 0.28;
+          if (brawlerMouseCombat && pointerDown) {
+            const cx = playerEnt.x + playerEnt.w / 2;
+            playerEnt.dir = pointerWorldX >= cx ? 1 : -1;
+          }
+          playerMeleeCd = 0.26;
           const reach = 38;
           const mx =
             playerEnt.dir >= 0 ? playerEnt.x + playerEnt.w - 4 : playerEnt.x - reach + 4;
@@ -1080,19 +1218,40 @@ export default function ArcadeEngineCanvas({
           }
         }
 
-        // Shoot weapon
+        // Shoot weapon (с поддержкой прицеливания ПКМ и конечного запаса патронов ammo)
         if (shootPressed && playerShootCd <= 0 && activeWeaponTypeId) {
           const bType = findType(activeWeaponTypeId);
           playerShootCd = bType?.fireRate ?? 0.22;
-          const aimX = pointerDown && world.mode !== 'shmup'
-            ? pointerWorldX - (playerEnt.x + playerEnt.w / 2)
-            : playerEnt.aimX || playerEnt.dir || 1;
-          const aimY = pointerDown && world.mode !== 'shmup'
-            ? pointerWorldY - (playerEnt.y + playerEnt.h / 2)
-            : world.mode === 'shmup'
-              ? -1
-              : playerEnt.aimY || 0;
-          fireWeapon(playerEnt, activeWeaponTypeId, true, aimX, aimY);
+          if (vars.ammo !== undefined && vars.ammo <= 0) {
+            playerShootCd = 0.35;
+            addFloat(playerEnt.x + playerEnt.w / 2, playerEnt.y - 10, 'Нет патронов!', '#F87171');
+            playSound('click');
+          } else {
+            if (vars.ammo !== undefined) {
+              vars.ammo = Math.max(0, vars.ammo - 1);
+            }
+            const usePointerAim =
+              world.mode !== 'shmup' &&
+              ((brawlerMouseCombat && pointerRightDown) || (!brawlerMouseCombat && pointerDown && ctrl?.mouseAim !== false));
+            const aimX =
+              world.mode === 'shmup'
+                ? 0
+                : usePointerAim
+                  ? pointerWorldX - (playerEnt.x + playerEnt.w / 2)
+                  : playerEnt.aimX !== 0
+                    ? playerEnt.aimX
+                    : playerEnt.dir || 1;
+            const aimY =
+              world.mode === 'shmup'
+                ? -1
+                : usePointerAim
+                  ? pointerWorldY - (playerEnt.y + playerEnt.h / 2)
+                  : playerEnt.aimY || 0;
+            if (usePointerAim && aimX !== 0) {
+              playerEnt.dir = aimX >= 0 ? 1 : -1;
+            }
+            fireWeapon(playerEnt, activeWeaponTypeId, true, aimX, aimY);
+          }
         }
       }
 
@@ -1113,6 +1272,12 @@ export default function ArcadeEngineCanvas({
           if (e.x < -60 || e.y < -60 || e.x > lvl.width + 60 || e.y > lvl.height + 60) {
             e.dead = true;
           }
+          continue;
+        }
+
+        if (t.kind === 'pickup' && world.mode === 'shmup') {
+          e.y += 62 * dt;
+          if (e.y > lvl.height + 40) e.dead = true;
           continue;
         }
 
@@ -1170,7 +1335,21 @@ export default function ArcadeEngineCanvas({
             e.vy = 0;
           }
         } else if (ai === 'flyer') {
-          if (dist < (t.range ?? 460)) {
+          if (world.mode === 'shmup') {
+            const speedRamp = world.endless ? Math.min(2.35, 1 + totalTime * 0.015) : 1;
+            e.vy = Math.max(52, spd * 0.65 * speedRamp);
+            e.vx = Math.sin(e.aiTimer * 2.8) * (spd * 0.92);
+            if (e.x < 10) e.vx = Math.abs(e.vx);
+            if (e.x + e.w > lvl.width - 10) e.vx = -Math.abs(e.vx);
+            if (e.y > lvl.height + 44) e.dead = true;
+            if (e.fireCd <= 0 && e.y > 0 && e.y < lvl.height - 80) {
+              e.fireCd = t.fireRate ?? 1.75;
+              const bId = t.bullet ?? world.types.find((x) => x.kind === 'bullet')?.id;
+              if (bId) {
+                fireWeapon(e, bId, false, (px - ex) * 0.35, 250, t.spread, t.bulletSpeed ?? 235);
+              }
+            }
+          } else if (dist < (t.range ?? 460)) {
             const ang = Math.atan2(py - ey, px - ex);
             e.vx = Math.cos(ang) * spd;
             e.vy = Math.sin(ang) * spd + Math.sin(e.aiTimer * 4) * 35;
@@ -1181,9 +1360,10 @@ export default function ArcadeEngineCanvas({
           }
         } else if (ai === 'drift') {
           if (world.mode === 'shmup') {
-            e.vy = spd;
-            e.vx = Math.sin(e.aiTimer * 2.2) * (spd * 0.45);
-            if (e.y > lvl.height + 40) e.dead = true;
+            const speedRamp = world.endless ? Math.min(2.4, 1 + totalTime * 0.016) : 1;
+            e.vy = spd * speedRamp;
+            e.vx = Math.sin(e.aiTimer * 2.2) * (spd * 0.42);
+            if (e.y > lvl.height + 44) e.dead = true;
           } else {
             if (e.vx === 0 && e.vy === 0) {
               e.vx = e.dir * spd;
@@ -1230,7 +1410,9 @@ export default function ArcadeEngineCanvas({
           e.dir = px >= ex ? 1 : -1;
           if (world.mode === 'shmup') {
             e.vx = Math.sin(e.aiTimer * 1.4) * spd;
-            e.vy = Math.sin(e.aiTimer * 0.9) * 18;
+            if (e.x < 18) e.vx = Math.abs(e.vx);
+            if (e.x + e.w > lvl.width - 18) e.vx = -Math.abs(e.vx);
+            e.vy = e.y < 52 ? 42 : Math.sin(e.aiTimer * 1.1) * 16;
           } else if (world.mode === 'platformer') {
             e.vx = Math.sin(e.aiTimer * 1.6) * spd;
             e.vy += (world.gravity || 920) * dt;
@@ -1309,6 +1491,11 @@ export default function ArcadeEngineCanvas({
         if (world.mode === 'brawler') {
           const minY = lvl.floorTop ?? Math.floor(lvl.height * 0.44);
           e.y = Math.max(minY, Math.min(lvl.height - e.h - 4, e.y));
+        } else if (world.mode === 'shmup' && t.kind === 'enemy' && t.ai !== 'boss') {
+          // В космическом шутере метеоры и корабли свободно пролетают вниз за край экрана и исчезают
+          if (e.y > lvl.height + 44) {
+            e.dead = true;
+          }
         } else {
           if (e.y < 0) {
             e.y = 0;
@@ -1459,9 +1646,12 @@ export default function ArcadeEngineCanvas({
               addFloat(other.x + other.w / 2, other.y - 12, wt?.name ?? 'Оружие+', '#22D3EE');
             }
             if (ot.givesVar) {
-              vars[ot.givesVar] = (vars[ot.givesVar] ?? 0) + 1;
+              const inc = ot.givesVar === 'ammo' ? Math.max(6, ot.score ? Math.round(ot.score / 2) : 8) : 1;
+              vars[ot.givesVar] = (vars[ot.givesVar] ?? 0) + inc;
               if (ot.givesVar === 'keys') {
                 addFloat(other.x + other.w / 2, other.y - 10, 'Ключ +1', '#38BDF8');
+              } else if (ot.givesVar === 'ammo') {
+                addFloat(other.x + other.w / 2, other.y - 10, `Патроны +${inc}`, '#38BDF8');
               }
             }
           } else if (ot.kind === 'checkpoint') {
@@ -1579,6 +1769,102 @@ export default function ArcadeEngineCanvas({
           ctx.fillRect(cx, 54, 72, 18);
           ctx.fillRect(cx + 16, 42, 40, 14);
         }
+      } else if (lvl.bgStyle === 'city') {
+        const floorTop = lvl.floorTop ?? Math.floor(lvl.height * 0.44);
+        // Городское ночное небо и силуэты многоэтажек на заднем фоне
+        const skyG = ctx.createLinearGradient(0, 0, 0, floorTop);
+        skyG.addColorStop(0, '#0F172A');
+        skyG.addColorStop(1, '#1E293B');
+        ctx.fillStyle = skyG;
+        ctx.fillRect(0, 0, lvl.width, floorTop);
+
+        for (let bx = 10, bi = 0; bx < lvl.width; bx += 78, bi += 1) {
+          const bh = 68 + ((bi * 37) % 88);
+          const bw = 58 + ((bi * 19) % 18);
+          const by = floorTop - bh - 18;
+          ctx.fillStyle = bi % 2 === 0 ? '#182235' : '#1E2B40';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = bi % 3 === 0 ? 'rgba(250, 204, 21, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+          for (let wy = by + 10; wy < floorTop - 28; wy += 16) {
+            for (let wx = bx + 8; wx < bx + bw - 12; wx += 14) {
+              if ((wx + wy + bi) % 5 !== 0) {
+                ctx.fillRect(wx, wy, 7, 8);
+              }
+            }
+          }
+        }
+
+        // Тротуар и бордюр
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, floorTop - 22, lvl.width, 22);
+        ctx.fillStyle = '#475569';
+        for (let sx = 0; sx < lvl.width; sx += 48) {
+          ctx.fillRect(sx, floorTop - 22, 46, 3);
+          ctx.fillRect(sx, floorTop - 6, 46, 6);
+        }
+
+        // Дорожная плитка кибер-квартала + зебра
+        ctx.fillStyle = '#1E242E';
+        ctx.fillRect(0, floorTop, lvl.width, lvl.height - floorTop);
+        for (let ty = floorTop + 4, row = 0; ty < lvl.height; ty += 32, row += 1) {
+          const offset = (row % 2) * 26;
+          for (let tx = -offset; tx < lvl.width; tx += 52) {
+            ctx.fillStyle = (tx + row) % 3 === 0 ? '#262E3B' : '#212834';
+            ctx.fillRect(tx + 1, ty + 1, 50, 30);
+          }
+        }
+        // Фонари и зебра
+        for (let lx = 110; lx < lvl.width; lx += 220) {
+          ctx.fillStyle = '#64748B';
+          ctx.fillRect(lx, floorTop - 72, 4, 54);
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(lx - 4, floorTop - 74, 12, 5);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
+          ctx.beginPath();
+          ctx.moveTo(lx + 2, floorTop - 68);
+          ctx.lineTo(lx - 44, floorTop + 40);
+          ctx.lineTo(lx + 48, floorTop + 40);
+          ctx.closePath();
+          ctx.fill();
+        }
+        for (let zx = 180; zx < lvl.width; zx += 340) {
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.25)';
+          for (let zy = floorTop + 26; zy < lvl.height - 20; zy += 26) {
+            ctx.fillRect(zx, zy, 44, 14);
+          }
+        }
+      } else if (lvl.bgStyle === 'mansion') {
+        // Тёплый паркет старого особняка + бордюр стен + ковровая дорожка + свет канделябров
+        ctx.fillStyle = '#2B1F18';
+        ctx.fillRect(0, 0, lvl.width, lvl.height);
+        for (let ty = 32, r = 0; ty < lvl.height - 24; ty += 24, r += 1) {
+          const off = (r % 2) * 28;
+          for (let tx = -off; tx < lvl.width; tx += 56) {
+            ctx.fillStyle = (Math.floor(tx / 56) + r) % 2 === 0 ? '#3E2C20' : '#35251A';
+            ctx.fillRect(tx + 1, ty + 1, 54, 22);
+          }
+        }
+        // Тёмный каменный периметр стен усадьбы сверху/снизу
+        ctx.fillStyle = '#1B1410';
+        ctx.fillRect(0, 0, lvl.width, 32);
+        ctx.fillRect(0, lvl.height - 24, lvl.width, 24);
+        ctx.fillStyle = '#78573E';
+        ctx.fillRect(0, 30, lvl.width, 4);
+        // Ковровая дорожка через холл
+        const midY = Math.floor(lvl.height / 2) - 46;
+        ctx.fillStyle = '#5B1E28';
+        ctx.fillRect(36, midY, lvl.width - 72, 92);
+        ctx.strokeStyle = '#D9A74A';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(40, midY + 4, lvl.width - 80, 84);
+        // Тёплое свечение люстр
+        for (let gx = 180; gx < lvl.width; gx += 280) {
+          const lg = ctx.createRadialGradient(gx, midY + 46, 8, gx, midY + 46, 135);
+          lg.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
+          lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = lg;
+          ctx.fillRect(gx - 140, midY - 95, 280, 280);
+        }
       } else if (lvl.bgStyle === 'cave') {
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
         for (let cx = 20; cx < lvl.width; cx += 90) {
@@ -1637,7 +1923,19 @@ export default function ArcadeEngineCanvas({
           ctx.fillRect(Math.round(e.x + 4), Math.round(e.y + e.h - 4), Math.max(8, e.w - 8), 5);
         }
 
-        if (t.tile && (e.w > t.w || e.h > t.h)) {
+        if (t.kind === 'bullet' && e.fromPlayer && world.mode === 'shmup') {
+          const lx = Math.round(e.x + e.w / 2);
+          const ly = Math.round(drawY);
+          const lh = Math.max(24, Math.round(e.h));
+          ctx.save();
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+          ctx.fillRect(lx - 4, ly - 2, 8, lh + 4);
+          ctx.fillStyle = '#EF4444';
+          ctx.fillRect(lx - 2, ly, 4, lh);
+          ctx.fillStyle = '#FEE2E2';
+          ctx.fillRect(lx - 1, ly + 2, 2, Math.max(8, lh - 4));
+          ctx.restore();
+        } else if (t.tile && (e.w > t.w || e.h > t.h)) {
           const tw = Math.max(16, t.w);
           const th = Math.max(16, t.h);
           for (let tx = 0; tx < e.w; tx += tw) {
@@ -1867,10 +2165,17 @@ export default function ArcadeEngineCanvas({
         }
         for (const v of world.variables) {
           if (v.hud && v.name !== 'score' && v.name !== 'keys') {
-            hudVars.push({ name: v.name, value: Math.round(vars[v.name] ?? 0) });
+            const label = v.name === 'ammo' ? 'Патроны' : v.name;
+            hudVars.push({ name: label, value: Math.round(vars[v.name] ?? 0) });
           }
         }
         const wt = findType(activeWeaponTypeId);
+        const curScore = Math.round(vars.score ?? 0);
+        const bestKey = `arcade-best-${world.mode}`;
+        const bestVal = Math.max(curScore, Number(localStorage.getItem(bestKey) || 0));
+        if (curScore > Number(localStorage.getItem(bestKey) || 0)) {
+          localStorage.setItem(bestKey, String(curScore));
+        }
         setHudState({
           hp: Math.round(playerEnt?.hp ?? 0),
           maxHp: Math.round(playerEnt?.maxHp ?? 100),
@@ -1881,6 +2186,8 @@ export default function ArcadeEngineCanvas({
           vars: hudVars,
           banner: bannerTimer > 0 ? bannerText : '',
           enemiesLeft,
+          wave: endlessWave,
+          bestScore: bestVal,
         });
       }
 
@@ -1924,7 +2231,9 @@ export default function ArcadeEngineCanvas({
 
           <span className="text-[#4A4A46]">|</span>
           <span className="font-mono tabular-nums text-[#D4D4CE]">
-            Ур. {hudState.levelIdx + 1}/{hudState.totalLevels}: {hudState.levelName}
+            {world.endless
+              ? `Волна ${hudState.wave} · Рекорд: ${hudState.bestScore}`
+              : `Ур. ${hudState.levelIdx + 1}/${hudState.totalLevels}: ${hudState.levelName}`}
           </span>
           <span className="text-[#4A4A46]">|</span>
           <span className="font-mono tabular-nums text-[#9E9E98]">
@@ -1958,6 +2267,7 @@ export default function ArcadeEngineCanvas({
           ref={canvasRef}
           width={VIEW_W}
           height={VIEW_H}
+          onContextMenu={(e) => e.preventDefault()}
           className={
             fullscreen
               ? 'w-full max-h-[calc(100vh-145px)] h-auto object-contain block cursor-crosshair'
@@ -1973,10 +2283,15 @@ export default function ArcadeEngineCanvas({
                 {status === 'won' ? 'Миссия выполнена' : 'Поражение'}
               </div>
               <h3 className="text-[20px] font-bold tracking-[-0.02em] mb-2">
-                {status === 'won' ? 'Уровни пройдены' : 'Персонаж повержен'}
+                {status === 'won'
+                  ? 'Уровни пройдены'
+                  : world.endless
+                    ? `Достигнута волна ${hudState.wave}`
+                    : 'Персонаж повержен'}
               </h3>
               <p className="text-[13px] text-[var(--text-secondary)] font-mono tabular-nums mb-4">
                 Итоговый счёт: {hudState.vars.find((v) => v.name === 'Очки')?.value ?? 0}
+                {world.endless ? ` · Рекорд: ${hudState.bestScore}` : ''}
               </p>
               <button
                 type="button"
@@ -2005,8 +2320,14 @@ export default function ArcadeEngineCanvas({
               {world.controls?.allowDash !== false && (
                 <span>· {(world.controls?.dash ?? 'Shift').toUpperCase()} — рывок</span>
               )}
-              <span>· {(world.controls?.melee ?? 'J').toUpperCase()} — удар</span>
-              <span>· {(world.controls?.shoot ?? 'K').toUpperCase()} / Клик — выстрел</span>
+              <span>
+                · {world.mode === 'brawler' ? 'ЛКМ / ' : ''}
+                {(world.controls?.melee ?? 'J').toUpperCase()} — удар
+              </span>
+              <span>
+                · {world.mode === 'brawler' ? 'ПКМ / ' : 'Клик / '}
+                {(world.controls?.shoot ?? 'K').toUpperCase()} — выстрел
+              </span>
             </div>
             <span className="text-[10.5px] text-[var(--text-muted)]">Сенсорные кнопки ниже</span>
           </div>

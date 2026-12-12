@@ -120,7 +120,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="h-10 px-5 rounded-[12px] bg-[#158A43] hover:bg-[#107036] text-white text-[13.5px] font-semibold cursor-pointer"
+          className="h-10 px-5 rounded-[12px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[13.5px] font-semibold cursor-pointer"
         >
           Вернуться в каталог
         </button>
@@ -169,7 +169,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             }}
             aria-label="Нравится"
             className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-              isLiked ? 'bg-[#158A43] text-white' : 'text-[#9FB0A5] hover:bg-white/10'
+              isLiked ? 'bg-[#21A038] text-white' : 'text-[#9FB0A5] hover:bg-white/10'
             }`}
           >
             <ThumbsUp className="w-3.5 h-3.5" />
@@ -228,7 +228,7 @@ export const GamePage: React.FC<GamePageProps> = ({
           <button
             type="button"
             onClick={() => onRemix(game)}
-            className="h-7 px-3 rounded-[8px] bg-[#158A43] hover:bg-[#107036] text-white text-[12px] font-semibold cursor-pointer"
+            className="h-7 px-3 rounded-[8px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[12px] font-semibold cursor-pointer"
           >
             Открыть в студии
           </button>
@@ -269,7 +269,7 @@ export const GamePage: React.FC<GamePageProps> = ({
                     <h1 className="text-[18px] font-bold leading-snug text-white">
                       {game.title}
                     </h1>
-                    <span className="px-1.5 py-0.5 rounded-[6px] bg-[#158A43]/25 text-[#64C47E] border border-[#158A43]/50 font-mono-num text-[11px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-[6px] bg-[#21A038]/25 text-[#64C47E] border border-[#21A038]/50 font-mono-num text-[11px] font-bold shrink-0">
                       6+
                     </span>
                   </div>
@@ -284,7 +284,7 @@ export const GamePage: React.FC<GamePageProps> = ({
               </div>
 
               <div className="flex items-center gap-3 pt-1 text-[12px]">
-                <span className="px-2 py-0.5 rounded-[6px] bg-[#158A43] text-white font-mono-num font-bold">
+                <span className="px-2 py-0.5 rounded-[6px] bg-[#21A038] text-white font-mono-num font-bold">
                   {game.rating}
                 </span>
                 <span className="text-[#92A398]">Рейтинг Сбер Игр</span>
@@ -296,7 +296,7 @@ export const GamePage: React.FC<GamePageProps> = ({
               <button
                 type="button"
                 onClick={() => setPhase('loading')}
-                className="w-full h-11 rounded-[12px] bg-[#158A43] hover:bg-[#107036] text-white text-[15px] font-semibold cursor-pointer transition-colors"
+                className="w-full h-11 rounded-[12px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[15px] font-semibold cursor-pointer transition-colors"
               >
                 Играть
               </button>
@@ -316,7 +316,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         {phase === 'loading' && (
           <div className="flex flex-col items-center justify-center gap-3.5">
             <div className="relative flex items-center justify-center">
-              <div className="absolute w-32 h-32 rounded-full bg-[#158A43]/20 blur-xl" />
+              <div className="absolute w-32 h-32 rounded-full bg-[#21A038]/20 blur-xl" />
               <div className="relative w-20 h-20 rounded-[18px] overflow-hidden border border-white/15 shadow-2xl">
                 {coverUrl ? (
                   <img src={coverUrl} alt={game.title} className="w-full h-full object-cover" />
@@ -462,7 +462,7 @@ export const GamePage: React.FC<GamePageProps> = ({
                         onClick={() => handleRollback(ver)}
                         className={`px-2.5 py-1 rounded-[6px] font-mono-num text-[11px] border ${
                           isCurrent
-                            ? 'bg-[#158A43]/25 text-[#64C47E] border-[#158A43]/50'
+                            ? 'bg-[#21A038]/25 text-[#64C47E] border-[#21A038]/50'
                             : 'bg-[#141A16] text-[#98A89D] border-[#2C3731]'
                         }`}
                       >

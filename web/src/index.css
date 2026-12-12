@@ -2,30 +2,31 @@
 
 :root {
   color-scheme: light;
-  --accent: #158a43;
-  --accent-hover: #107036;
-  --accent-soft: #e6f4ec;
-  --accent-border: #a7d6b9;
+  --accent: #21a038;
+  --accent-hover: #1b872e;
+  --accent-soft: #e9f7ec;
+  --accent-border: #a5e0b1;
 
-  --bg-canvas: #f2f7f4;
+  --bg-canvas: #f5f5f5;
   --bg-panel: #ffffff;
-  --bg-recessed: #ebf2ee;
-  --bg-stage: #0d120f;
+  --bg-recessed: #ededed;
+  --bg-stage: #141414;
 
-  --border-subtle: #dce8e0;
-  --border-strong: #bdd4c5;
+  --border-subtle: #e5e5e5;
+  --border-strong: #d4d4d4;
 
-  --text-primary: #142119;
-  --text-secondary: #4b5d52;
-  --text-muted: #708377;
+  --text-primary: #262626;
+  --text-secondary: #595959;
+  --text-muted: #8c8c8c;
   --text-inverse: #ffffff;
 
   --radius-badge: 8px;
   --radius-control: 12px;
   --radius-container: 18px;
 
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'SB Sans Text', 'OpenSans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-display: 'SB Sans Display', 'SB Sans Text', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'SB Sans Text Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 * {
@@ -45,7 +46,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+h1,
+h2,
+h3,
 .heading-tight {
+  font-family: var(--font-display);
   letter-spacing: -0.02em;
 }
 

@@ -43,6 +43,7 @@ const HD_DEFS: HdTuple[] = [
   ['hd-hero-car-blue', 'Синий болид (HD)', 'heroes', 'player', 34, 44, { hp: 120 }],
   ['hd-hero-tank-blue', 'Танк Защитник (HD)', 'heroes', 'player', 38, 38, { hp: 160 }],
   ['hd-hero-robot', 'Кибер-робот (HD)', 'heroes', 'player', 34, 38, { hp: 140 }],
+  ['hd-hero-knight', 'Рыцарь в доспехах (HD)', 'heroes', 'player', 34, 42, { hp: 150 }],
   ['hd-hero-panda', 'Панда-мастер (HD)', 'heroes', 'player', 34, 34, { hp: 120 }],
   ['hd-hero-penguin', 'Пингвин-исследователь (HD)', 'heroes', 'player', 34, 34, { hp: 110 }],
   ['hd-hero-rabbit', 'Кролик-бегун (HD)', 'heroes', 'player', 34, 34, { hp: 100 }],
@@ -71,6 +72,7 @@ const HD_DEFS: HdTuple[] = [
   ['hd-enemy-croc', 'Крокодил (HD)', 'enemies', 'enemy', 38, 38, { hp: 100, damage: 20, speed: 95, ai: 'chase', score: 95 }],
   ['hd-enemy-ghost', 'Призрак замка (HD)', 'enemies', 'enemy', 34, 36, { hp: 55, damage: 18, speed: 95, ai: 'flyer', score: 70 }],
   ['hd-enemy-spider', 'Пещерный паук (HD)', 'enemies', 'enemy', 36, 28, { hp: 55, damage: 15, speed: 110, ai: 'chase', score: 65 }],
+  ['hd-enemy-villain', 'Главный Злодей Доктор Вектор (HD)', 'enemies', 'enemy', 56, 56, { hp: 420, damage: 26, speed: 85, ai: 'boss', score: 650 }],
 
   // TILES
   ['hd-tile-grass', 'Травяная земля (HD)', 'tiles', 'platform', 36, 36, { tile: true }],

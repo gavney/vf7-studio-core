@@ -36,7 +36,6 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
 
   return (
     <>
-      {/* Узкий вертикальный рельс иконок как в Яндекс Играх, плавно раскрывается при наведении */}
       <aside
         aria-label="Жанры игр"
         onMouseEnter={() => setHovered(true)}
@@ -44,11 +43,13 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
         className="hidden lg:block w-[56px] shrink-0 relative z-30"
       >
         <div
-          className={`sticky top-[62px] bg-white border border-[var(--border-subtle)] rounded-[16px] py-2 transition-all duration-150 ${
-            hovered ? 'w-[224px] shadow-xl px-2' : 'w-[56px] px-1.5'
+          className={`sticky top-[68px] bg-white border border-[var(--border-subtle)] rounded-[18px] p-1.5 transition-[width,box-shadow] duration-150 overflow-hidden ${
+            hovered
+              ? 'w-[228px] shadow-[0_12px_32px_rgba(0,0,0,0.12)]'
+              : 'w-[56px] shadow-[0_1px_4px_rgba(0,0,0,0.04)]'
           }`}
         >
-          <nav className="space-y-0.5">
+          <nav className="flex flex-col gap-0.5">
             {CATEGORIES.map((cat) => {
               const isActive = activeCategory === cat.id;
               return (
@@ -57,21 +58,27 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
                   type="button"
                   title={cat.label}
                   onClick={() => onSelectCategory(cat.id)}
-                  className={`w-full h-9 flex items-center gap-2.5 rounded-[11px] transition-colors cursor-pointer px-2 ${
+                  className={`w-full h-10 flex items-center rounded-[12px] transition-colors cursor-pointer p-0 text-left focus:outline-none ${
                     isActive
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-recessed)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[#E9F7EC] text-[#21A038] font-semibold'
+                      : 'text-[#595959] hover:bg-[#F5F5F5] hover:text-[#262626]'
                   }`}
                 >
-                  <img
-                    src={cat.icon}
-                    alt=""
-                    className="w-5 h-5 object-contain shrink-0"
-                  />
+                  <span className="w-[42px] h-10 flex items-center justify-center shrink-0">
+                    <img
+                      src={cat.icon}
+                      alt=""
+                      className="w-5 h-5 object-contain"
+                    />
+                  </span>
                   {hovered && (
-                    <span className="flex-1 flex items-center justify-between min-w-0 text-[13px] whitespace-nowrap">
+                    <span className="flex-1 flex items-center justify-between min-w-0 pr-3 text-[13px] whitespace-nowrap">
                       <span className="truncate">{cat.label}</span>
-                      <span className="font-mono-num text-[11px] text-[var(--text-muted)] ml-2">
+                      <span
+                        className={`font-mono-num text-[11px] ml-2 ${
+                          isActive ? 'text-[#21A038]' : 'text-[#8C8C8C]'
+                        }`}
+                      >
                         {counts[cat.id]}
                       </span>
                     </span>
@@ -83,7 +90,6 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
         </div>
       </aside>
 
-      {/* Мобильная лента категорий с иконками */}
       <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
         {CATEGORIES.map((cat) => {
           const isActive = activeCategory === cat.id;
@@ -94,7 +100,7 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
               onClick={() => onSelectCategory(cat.id)}
               className={`h-8 px-3 rounded-full text-[12px] font-medium shrink-0 cursor-pointer border flex items-center gap-1.5 ${
                 isActive
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-semibold'
+                  ? 'bg-[#21A038] text-white border-[#21A038] font-semibold'
                   : 'bg-white text-[var(--text-secondary)] border-[var(--border-subtle)]'
               }`}
             >
