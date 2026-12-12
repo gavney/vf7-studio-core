@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db.models import (
     Asset,
+    AssistantChatMessage,
     BannedWord,
     CuratedCollection,
     Game,
@@ -295,9 +296,53 @@ class CallAssistantRequest(BaseModel):
     catalog_summary: list[dict[str, str]] = Field(default_factory=list, max_length=40)
 
 
+@router.get("/studio/assistant/history")
+def get_assistant_history(
+    mode: Literal["create", "pick"] | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = select(AssistantChatMessage).where(
+        AssistantChatMessage.user_nick == user.nickname
+    )
+    if mode:
+        stmt = stmt.where(AssistantChatMessage.mode == mode)
+    rows = db.scalars(stmt.order_by(AssistantChatMessage.id.asc()).limit(60)).all()
+    return {
+        "messages": [
+            {
+                "id": r.id,
+                "mode": r.mode,
+                "role": r.role,
+                "content": r.content,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.delete("/studio/assistant/history")
+def clear_assistant_history(
+    mode: Literal["create", "pick"] | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = select(AssistantChatMessage).where(
+        AssistantChatMessage.user_nick == user.nickname
+    )
+    if mode:
+        stmt = stmt.where(AssistantChatMessage.mode == mode)
+    for row in db.scalars(stmt).all():
+        db.delete(row)
+    db.commit()
+    return {"cleared": True}
+
+
 @router.post("/studio/assistant")
 def studio_call_assistant(
     body: CallAssistantRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -322,6 +367,26 @@ def studio_call_assistant(
             "provider": "safety",
         }
 
+    def _save_pair(payload: dict) -> dict:
+        db.add(
+            AssistantChatMessage(
+                user_nick=user.nickname,
+                mode=body.mode,
+                role="user",
+                content=sanitized.cleaned_text,
+            )
+        )
+        db.add(
+            AssistantChatMessage(
+                user_nick=user.nickname,
+                mode=body.mode,
+                role="assistant",
+                content=str(payload.get("reply", "")),
+            )
+        )
+        db.commit()
+        return payload
+
     llm = get_llm_provider(settings)
     assist_fn = getattr(llm, "assist_call", None)
     if callable(assist_fn):
@@ -333,47 +398,65 @@ def studio_call_assistant(
                 }
                 for m in body.messages
             ]
-            return assist_fn(body.mode, clean_msgs, body.catalog_summary)
+            return _save_pair(assist_fn(body.mode, clean_msgs, body.catalog_summary))
         except Exception:
             pass
 
     user_turns = sum(1 for m in body.messages if m.role == "user")
     if body.mode == "pick":
-        return {
-            "reply": f"Нашла отличные игры по запросу «{sanitized.cleaned_text[:60]}». Посмотри подборку ниже или уточни жанр!",
-            "ready_to_build": False,
-            "template_hint": "arcade",
-            "recommended_ids": [item.get("id", "") for item in body.catalog_summary[:3] if item.get("id")],
-            "quick_replies": ["Хочу с мемами", "Экшен и боссы", "Спокойная ферма"],
-            "provider": "mock",
-        }
+        return _save_pair(
+            {
+                "reply": f"Нашла отличные игры по запросу «{sanitized.cleaned_text[:60]}». Посмотри подборку ниже или уточни жанр!",
+                "ready_to_build": False,
+                "template_hint": "arcade",
+                "recommended_ids": [
+                    item.get("id", "") for item in body.catalog_summary[:3] if item.get("id")
+                ],
+                "quick_replies": ["Хочу с мемами", "Экшен и боссы", "Спокойная ферма"],
+                "provider": "mock",
+            }
+        )
 
     if user_turns <= 1:
-        return {
-            "reply": f"Крутая идея: «{sanitized.cleaned_text[:60]}»! Какой темп сделаем — быстрый экшен с боссами, гонки или спокойную ферму?",
-            "ready_to_build": False,
-            "template_hint": "arcade",
-            "recommended_ids": [],
-            "quick_replies": ["Динамичный экшен с боссами", "Уютная ферма или кликер", "Гонки и тюнинг машин"],
-            "provider": "mock",
-        }
+        return _save_pair(
+            {
+                "reply": f"Крутая идея: «{sanitized.cleaned_text[:60]}»! Какой темп сделаем — быстрый экшен с боссами, гонки или спокойную ферму?",
+                "ready_to_build": False,
+                "template_hint": "arcade",
+                "recommended_ids": [],
+                "quick_replies": [
+                    "Динамичный экшен с боссами",
+                    "Уютная ферма или кликер",
+                    "Гонки и тюнинг машин",
+                ],
+                "provider": "mock",
+            }
+        )
     if user_turns == 2:
-        return {
-            "reply": "Принял! Добавить в игру популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?",
-            "ready_to_build": False,
+        return _save_pair(
+            {
+                "reply": "Принял! Добавить в игру популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?",
+                "ready_to_build": False,
+                "template_hint": "arcade",
+                "recommended_ids": [],
+                "quick_replies": [
+                    "Да, с мемами и под телефон!",
+                    "Классический стиль без мемов",
+                    "Максимум уровней",
+                ],
+                "provider": "mock",
+            }
+        )
+    return _save_pair(
+        {
+            "reply": "Всё понял! Стартую разработку проекта с подходящими ассетами.",
+            "ready_to_build": True,
             "template_hint": "arcade",
             "recommended_ids": [],
-            "quick_replies": ["Да, с мемами и под телефон!", "Классический стиль без мемов", "Максимум уровней"],
+            "quick_replies": [],
             "provider": "mock",
         }
-    return {
-        "reply": "Всё понял! Стартую разработку проекта с подходящими ассетами.",
-        "ready_to_build": True,
-        "template_hint": "arcade",
-        "recommended_ids": [],
-        "quick_replies": [],
-        "provider": "mock",
-    }
+    )
 
 
 @router.post("/studio/image")

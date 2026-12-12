@@ -109,3 +109,14 @@ class CuratedCollection(Base):
     game_ids_json: Mapped[str] = mapped_column(Text, default="[]")
     curator_nick: Mapped[str] = mapped_column(String(40), default="curator_demo")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class AssistantChatMessage(Base):
+    __tablename__ = "assistant_chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_nick: Mapped[str] = mapped_column(String(40), index=True)
+    mode: Mapped[str] = mapped_column(String(16), default="create")
+    role: Mapped[str] = mapped_column(String(16))  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

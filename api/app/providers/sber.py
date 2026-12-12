@@ -350,14 +350,20 @@ class SberLlmProvider:
         parsed = _extract_json_block(raw)
         user_turns = sum(1 for m in messages if m.get("role") == "user")
         ready = bool(parsed.get("ready_to_build", False))
-        if mode == "create" and user_turns < 2:
-            ready = False
+        reply_text = str(parsed.get("reply") or "Понял! Подбираю лучший вариант для тебя.")
+        if mode == "create":
+            if user_turns < 2:
+                ready = False
+            elif user_turns >= 3:
+                ready = True
+                if not any(k in reply_text.lower() for k in ("старту", "разработ", "собира", "готов")):
+                    reply_text = "Всё понял! Стартую разработку проекта с подходящими ассетами."
         return {
-            "reply": str(parsed.get("reply") or "Понял! Подбираю лучший вариант для тебя."),
+            "reply": reply_text,
             "ready_to_build": ready,
             "template_hint": str(parsed.get("template_hint") or "arcade"),
             "recommended_ids": [str(x) for x in (parsed.get("recommended_ids") or [])][:3],
-            "quick_replies": [str(x) for x in (parsed.get("quick_replies") or [])][:3],
+            "quick_replies": [] if ready else [str(x) for x in (parsed.get("quick_replies") or [])][:3],
             "provider": "gigachat",
         }
 

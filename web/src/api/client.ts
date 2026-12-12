@@ -259,6 +259,38 @@ export const apiClient = {
     }
   },
 
+  async fetchAssistantHistory(
+    mode: 'create' | 'pick',
+    nick = 'kosmokot'
+  ): Promise<Array<{ id: number; role: 'user' | 'assistant'; content: string; created_at: string }> | null> {
+    try {
+      const res = await requestJson<{
+        messages: Array<{
+          id: number;
+          role: 'user' | 'assistant';
+          content: string;
+          created_at: string;
+        }>;
+      }>(`/studio/assistant/history?mode=${mode}`, undefined, nick);
+      return res.messages;
+    } catch {
+      return null;
+    }
+  },
+
+  async clearAssistantHistory(mode: 'create' | 'pick', nick = 'kosmokot'): Promise<boolean> {
+    try {
+      await requestJson(
+        `/studio/assistant/history?mode=${mode}`,
+        { method: 'DELETE' },
+        nick
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
   async reportGame(gameId: string, reason: string): Promise<boolean> {
     try {
       await requestJson(`/games/${gameId}/report`, {

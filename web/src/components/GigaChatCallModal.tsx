@@ -1,5 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, MicOff, Play, Plus, Send, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Check,
+  Loader2,
+  Mic,
+  MicOff,
+  Play,
+  Plus,
+  Rocket,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import type { CatalogGame, GameTemplate, HeroSkin } from '../types/game';
 import { apiClient } from '../api/client';
 import { validateManifest } from '../utils/validateManifest';
@@ -91,6 +105,57 @@ function detectTemplateFromAnswers(idea: string, pace: string): GameTemplate {
   return 'construct';
 }
 
+interface ChatEntry {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+}
+
+const STORAGE_GIGACHAT_HISTORY = 'sber_gigachat_history_v1';
+
+const BUILD_STAGES = [
+  'Анализ идеи, жанра и проверка безопасности',
+  'Запрос к ГигаЧату: генерация JSON-плейса и подбор ассетов',
+  'Сборка уровней, объектов, физики и управления',
+  'Публикация игры в каталог Сбер Игр',
+];
+
+function nowTimeStr(): string {
+  try {
+    return new Date().toLocaleTimeString('ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function loadStoredHistory(mode: GigaChatCallMode): ChatEntry[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_GIGACHAT_HISTORY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Partial<Record<GigaChatCallMode, ChatEntry[]>>;
+    return Array.isArray(parsed[mode]) ? parsed[mode]! : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredHistory(mode: GigaChatCallMode, items: ChatEntry[]) {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_GIGACHAT_HISTORY);
+    const parsed = raw
+      ? (JSON.parse(raw) as Partial<Record<GigaChatCallMode, ChatEntry[]>>)
+      : {};
+    parsed[mode] = items.slice(-40);
+    window.localStorage.setItem(STORAGE_GIGACHAT_HISTORY, JSON.stringify(parsed));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   open,
   initialMode,
@@ -113,12 +178,18 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   const [orbPulse, setOrbPulse] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('speaking');
   const [assistantSpeech, setAssistantSpeech] = useState('');
   const [dynamicChips, setDynamicChips] = useState<string[] | null>(null);
-  const [chatHistory, setChatHistory] = useState<
+  const [chatHistory, setChatHistory] = useState<ChatEntry[]>([]);
+  const [sessionMessages, setSessionMessages] = useState<
     Array<{ role: 'user' | 'assistant'; content: string }>
   >([]);
   const [pickedGames, setPickedGames] = useState<CatalogGame[]>([]);
   const [createdGame, setCreatedGame] = useState<CatalogGame | null>(null);
+  const [buildPercent, setBuildPercent] = useState(0);
+  const [buildStageIndex, setBuildStageIndex] = useState(0);
+  const [buildSourceLabel, setBuildSourceLabel] = useState<string>('');
+  const [assistantBusy, setAssistantBusy] = useState(false);
   const recognitionRef = useRef<SpeechRecLike | null>(null);
+  const historyEndRef = useRef<HTMLDivElement | null>(null);
 
   const speakBrowserVoice = (text: string) => {
     if (!voiceReplyOn || typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -141,6 +212,83 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     }
   };
 
+  const appendHistory = (entries: Array<{ role: 'user' | 'assistant'; content: string }>) => {
+    setChatHistory((prev) => {
+      const next = [
+        ...prev,
+        ...entries.map((e, i) => ({
+          id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          role: e.role,
+          content: e.content,
+          timestamp: nowTimeStr(),
+        })),
+      ];
+      saveStoredHistory(mode, next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    historyEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatHistory, step, buildStageIndex]);
+
+  const initSession = async (targetMode: GigaChatCallMode) => {
+    setMode(targetMode);
+    setStep('ask_idea');
+    setIdeaText('');
+    setPaceAnswer('');
+    setDetailsAnswer('');
+    setInputVal('');
+    setPlusMenuOpen(false);
+    setDynamicChips(null);
+    setSessionMessages([]);
+    setPickedGames([]);
+    setCreatedGame(null);
+    setBuildPercent(0);
+    setBuildStageIndex(0);
+    setBuildSourceLabel('');
+    setOrbPulse('speaking');
+
+    const welcome =
+      targetMode === 'create'
+        ? 'Привет! Я ГигаЧат. Расскажи голосом или текстом, какую игру придумаем — уточню 1–2 детали и сразу запущу сборку!'
+        : 'Привет! Скажи, во что хочется поиграть: мемы, ферма как Hay Day, гонки, клиника или экшен с БПЛА — сразу подберу из каталога!';
+
+    const localSaved = loadStoredHistory(targetMode);
+    if (localSaved.length > 0) {
+      setChatHistory(localSaved);
+      const lastAssistant = [...localSaved].reverse().find((m) => m.role === 'assistant');
+      setAssistantSpeech(lastAssistant?.content || welcome);
+    } else {
+      const initialEntry: ChatEntry = {
+        id: `welcome-${Date.now()}`,
+        role: 'assistant',
+        content: welcome,
+        timestamp: nowTimeStr(),
+      };
+      setChatHistory([initialEntry]);
+      saveStoredHistory(targetMode, [initialEntry]);
+      setAssistantSpeech(welcome);
+      speakBrowserVoice(welcome);
+    }
+
+    if (localSaved.length === 0) {
+      const remoteHist = await apiClient.fetchAssistantHistory(targetMode, currentNick);
+      if (remoteHist && remoteHist.length > 0) {
+        const mapped: ChatEntry[] = remoteHist.map((h) => ({
+          id: `srv-${h.id}`,
+          role: h.role,
+          content: h.content,
+          timestamp: h.created_at ? h.created_at.slice(11, 16) : '',
+        }));
+        setChatHistory(mapped);
+        saveStoredHistory(targetMode, mapped);
+        const lastAsst = [...mapped].reverse().find((m) => m.role === 'assistant');
+        if (lastAsst) setAssistantSpeech(lastAsst.content);
+      }
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -152,24 +300,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       }
       return;
     }
-    setMode(initialMode);
-    setStep('ask_idea');
-    setIdeaText('');
-    setPaceAnswer('');
-    setDetailsAnswer('');
-    setInputVal('');
-    setPlusMenuOpen(false);
-    setDynamicChips(null);
-    setPickedGames([]);
-    setCreatedGame(null);
-    setOrbPulse('speaking');
-    const welcome =
-      initialMode === 'create'
-        ? 'Привет! Я ГигаЧат. Расскажи голосом или текстом, какую игру придумаем — а я уточню детали и запущу разработку.'
-        : 'Привет! Скажи, во что хочется поиграть: мемы, ферма как Hay Day, гонки, клиника или экшен с БПЛА — сразу подберу из каталога!';
-    setAssistantSpeech(welcome);
-    setChatHistory([{ role: 'assistant', content: welcome }]);
-    speakBrowserVoice(welcome);
+    void initSession(initialMode);
   }, [open, initialMode]);
 
   useEffect(() => {
@@ -189,24 +320,39 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     };
   }, []);
 
-  const switchMode = (nextMode: GigaChatCallMode) => {
+  const handleResetChat = async () => {
     soundFx.click();
-    setMode(nextMode);
+    saveStoredHistory(mode, []);
+    await apiClient.clearAssistantHistory(mode, currentNick);
     setStep('ask_idea');
     setIdeaText('');
     setPaceAnswer('');
     setDetailsAnswer('');
     setDynamicChips(null);
+    setSessionMessages([]);
     setPickedGames([]);
     setCreatedGame(null);
-    setOrbPulse('speaking');
-    const msg =
-      nextMode === 'create'
-        ? 'Режим создания игры. Опиши идею в двух словах, а дальше я задам пару уточняющих вопросов!'
-        : 'Подберу игру из каталога Сбер Игр. Напиши или надиктуй, что тебе нравится!';
-    setAssistantSpeech(msg);
-    setChatHistory([{ role: 'assistant', content: msg }]);
-    speakBrowserVoice(msg);
+    setBuildPercent(0);
+    setBuildStageIndex(0);
+    const freshMsg =
+      mode === 'create'
+        ? 'Начинаем новый чат! Назови идею игры, и я быстро соберу проект.'
+        : 'История очищена! Напиши, какую игру подобрать из каталога.';
+    const entry: ChatEntry = {
+      id: `fresh-${Date.now()}`,
+      role: 'assistant',
+      content: freshMsg,
+      timestamp: nowTimeStr(),
+    };
+    setChatHistory([entry]);
+    saveStoredHistory(mode, [entry]);
+    setAssistantSpeech(freshMsg);
+    speakBrowserVoice(freshMsg);
+  };
+
+  const switchMode = (nextMode: GigaChatCallMode) => {
+    soundFx.click();
+    void initSession(nextMode);
   };
 
   const toggleMic = () => {
@@ -270,12 +416,21 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   ) => {
     setStep('building');
     setOrbPulse('thinking');
-    const startingMsg = `Всё понял! Идея: «${fullIdea}». Стартую разработку проекта…`;
+    setBuildStageIndex(0);
+    setBuildPercent(18);
+    setBuildSourceLabel('Анализ требований…');
+    const cleanIdea = fullIdea.trim() || 'Космический шутер про БПЛА';
+    const startingMsg = `Стартую разработку «${cleanIdea}»! Собираю уровни и ассеты…`;
     setAssistantSpeech(startingMsg);
     speakBrowserVoice(startingMsg);
 
-    const detectedTemplate = templateHint ?? detectTemplateFromAnswers(fullIdea, pace);
-    const combinedPrompt = `${fullIdea}${pace ? `. Темп: ${pace}` : ''}${details ? `. Детали: ${details}` : ''}`;
+    await new Promise((r) => window.setTimeout(r, 260));
+    setBuildStageIndex(1);
+    setBuildPercent(45);
+    setBuildSourceLabel('Запрос JSON-плейса в ГигаЧат API…');
+
+    const detectedTemplate = templateHint ?? detectTemplateFromAnswers(cleanIdea, pace);
+    const combinedPrompt = `${cleanIdea}${pace ? `. Темп: ${pace}` : ''}${details ? `. Детали: ${details}` : ''}`;
     const lower = combinedPrompt.toLowerCase();
     const detectedTheme: CatalogGame['theme'] =
       /косм|звёзд|нло/.test(lower)
@@ -294,17 +449,146 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       finalManifest = null;
     }
 
-    const titleBase = fullIdea.trim().slice(0, 34) + (fullIdea.trim().length > 34 ? '…' : '');
+    setBuildStageIndex(2);
+    setBuildPercent(76);
+    setBuildSourceLabel(
+      finalManifest ? 'ГигаЧат вернул JSON · проверка уровней…' : 'Локальный движок · сборка сцены…'
+    );
+    await new Promise((r) => window.setTimeout(r, 280));
+
+    const titleBase = cleanIdea.slice(0, 34) + (cleanIdea.length > 34 ? '…' : '');
+    const manifestToSave: CatalogGame['manifest'] = finalManifest ?? {
+      schema: 1,
+      template: detectedTemplate,
+      title: titleBase || 'Игра от ГигаЧата',
+      theme: detectedTheme,
+      hero: { skin: activeSkin.id, name: activeSkin.name },
+      clicker:
+        detectedTemplate === 'clicker'
+          ? {
+              resourceName: 'Очки',
+              resourceCode: 'PTS',
+              targetScore: 150,
+              basePerClick: 3,
+              upgrades: [
+                { id: 'g1', name: 'Бустер ГигаЧата', cost: 15, perClick: 3, perSec: 0 },
+                { id: 'g2', name: 'Авто-ферма', cost: 35, perClick: 0, perSec: 5 },
+              ],
+            }
+          : undefined,
+      builder:
+        detectedTemplate === 'builder'
+          ? {
+              startResources: 40,
+              resourceLabel: 'Урожай',
+              buildings: [
+                { id: 'bed', name: 'Грядка', code: 'GRD', cost: 15, income: 6 },
+                { id: 'gh', name: 'Теплица', code: 'TEP', cost: 28, income: 12 },
+                { id: 'barn', name: 'Большой амбар', code: 'BRN', cost: 90, income: 0, isGoal: true },
+              ],
+            }
+          : undefined,
+      dressup:
+        detectedTemplate === 'dressup'
+          ? {
+              characterName: 'Болид ГигаЧат GT',
+              goalHint: 'Собери машину и выиграй заезд',
+              slots: [
+                {
+                  slot: 'body',
+                  label: 'Кузов',
+                  options: [
+                    { id: 'b1', name: 'Аэро-1', tone: '#21A038' },
+                    { id: 'b2', name: 'Спринт', tone: '#2563EB' },
+                    { id: 'b3', name: 'Ракета', tone: '#D97706' },
+                  ],
+                },
+                {
+                  slot: 'wheels',
+                  label: 'Шины',
+                  options: [
+                    { id: 'w1', name: 'Трек', tone: '#262623' },
+                    { id: 'w2', name: 'Зима', tone: '#38BDF8' },
+                  ],
+                },
+                {
+                  slot: 'battery',
+                  label: 'Двигатель',
+                  options: [
+                    { id: 'bt1', name: 'Эко-100', tone: '#16A34A' },
+                    { id: 'bt2', name: 'Турбо', tone: '#F59E0B' },
+                  ],
+                },
+              ],
+            }
+          : undefined,
+      runner:
+        detectedTemplate === 'runner'
+          ? { lanes: 3, targetDistance: 120, collectibleName: 'Энергия', obstacleName: 'Препятствие', speed: 1 }
+          : undefined,
+      quest:
+        detectedTemplate === 'quest'
+          ? {
+              start: 'start',
+              nodes: {
+                start: {
+                  scene: 'Стартовый узел',
+                  speaker: 'ГигаЧат ИИ',
+                  dialog: `${cleanIdea}. Выбери правильный путь к победе!`,
+                  choices: [
+                    { text: 'Проверить главный шлюз (+бонус)', to: 'win', givesItem: 'Ключ' },
+                    { text: 'Обойти через центр управления', to: 'mid' },
+                  ],
+                },
+                mid: {
+                  scene: 'Центр управления',
+                  speaker: 'Навигатор',
+                  dialog: 'Путь открыт — финишная кнопка прямо перед тобой!',
+                  choices: [{ text: 'Активировать запуск!', to: 'win' }],
+                },
+                win: {
+                  scene: 'Финал миссии',
+                  speaker: 'ГигаЧат',
+                  dialog: 'Отличная работа! Сценарий пройден.',
+                  ending: 'win',
+                },
+              },
+            }
+          : undefined,
+      obby:
+        detectedTemplate === 'obby'
+          ? {
+              platforms: [
+                [0, 3, 4],
+                [5, 2, 3],
+                [9, 1, 3],
+                [13, 2, 4],
+              ],
+              checkpoints: [[9, 1]],
+              stars: [
+                [5, 1],
+                [10, 0],
+                [14, 1],
+              ],
+              hazards: [[7, 3]],
+              goal: [16, 1],
+            }
+          : undefined,
+      rules: [{ when: 'reach:goal', then: 'win' }],
+      limits: { maxNodes: 16, maxPlaySeconds: 120 },
+    };
+
+    const publishedOnServer = await apiClient.publishGame(manifestToSave, '1234', currentNick);
     const newGame: CatalogGame = {
-      id: `giga-${Date.now()}`,
-      title: finalManifest?.title || titleBase || 'Игра от ГигаЧата',
+      id: publishedOnServer?.id || `giga-${Date.now()}`,
+      title: manifestToSave.title,
       authorNick: currentNick,
-      version: 'v1.0',
+      version: publishedOnServer?.version || 'v1.0',
       updatedAt: 'сейчас',
       status: 'Опубликовано',
-      template: finalManifest?.template ?? detectedTemplate,
-      categories: ['all', 'new', finalManifest?.template ?? detectedTemplate],
-      theme: finalManifest?.theme ?? detectedTheme,
+      template: manifestToSave.template,
+      categories: ['all', 'new', manifestToSave.template],
+      theme: manifestToSave.theme,
       rating: 94,
       badge: 'Новое',
       plays: 1,
@@ -313,157 +597,65 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       coverTone: '#1D3326',
       coverInk: '#D8F3DC',
       coverMotif: 'ridge',
-      shortHook: `Создано в голосовом звонке ГигаЧата: ${fullIdea}`,
-      manifest: finalManifest ?? {
-        schema: 1,
-        template: detectedTemplate,
-        title: titleBase || 'Игра от ГигаЧата',
-        theme: detectedTheme,
-        hero: { skin: activeSkin.id, name: activeSkin.name },
-        clicker:
-          detectedTemplate === 'clicker'
-            ? {
-                resourceName: 'Очки',
-                resourceCode: 'PTS',
-                targetScore: 150,
-                basePerClick: 3,
-                upgrades: [
-                  { id: 'g1', name: 'Бустер ГигаЧата', cost: 15, perClick: 3, perSec: 0 },
-                  { id: 'g2', name: 'Авто-ферма', cost: 35, perClick: 0, perSec: 5 },
-                ],
-              }
-            : undefined,
-        builder:
-          detectedTemplate === 'builder'
-            ? {
-                startResources: 40,
-                resourceLabel: 'Урожай',
-                buildings: [
-                  { id: 'bed', name: 'Грядка', code: 'GRD', cost: 15, income: 6 },
-                  { id: 'gh', name: 'Теплица', code: 'TEP', cost: 28, income: 12 },
-                  { id: 'barn', name: 'Большой амбар', code: 'BRN', cost: 90, income: 0, isGoal: true },
-                ],
-              }
-            : undefined,
-        dressup:
-          detectedTemplate === 'dressup'
-            ? {
-                characterName: 'Болид ГигаЧат GT',
-                goalHint: 'Собери машину и выиграй заезд',
-                slots: [
-                  {
-                    slot: 'body',
-                    label: 'Кузов',
-                    options: [
-                      { id: 'b1', name: 'Аэро-1', tone: '#21A038' },
-                      { id: 'b2', name: 'Спринт', tone: '#2563EB' },
-                      { id: 'b3', name: 'Ракета', tone: '#D97706' },
-                    ],
-                  },
-                  {
-                    slot: 'wheels',
-                    label: 'Шины',
-                    options: [
-                      { id: 'w1', name: 'Трек', tone: '#262623' },
-                      { id: 'w2', name: 'Зима', tone: '#38BDF8' },
-                    ],
-                  },
-                  {
-                    slot: 'battery',
-                    label: 'Двигатель',
-                    options: [
-                      { id: 'bt1', name: 'Эко-100', tone: '#16A34A' },
-                      { id: 'bt2', name: 'Турбо', tone: '#F59E0B' },
-                    ],
-                  },
-                ],
-              }
-            : undefined,
-        runner:
-          detectedTemplate === 'runner'
-            ? { lanes: 3, targetDistance: 120, collectibleName: 'Энергия', obstacleName: 'Препятствие', speed: 1 }
-            : undefined,
-        quest:
-          detectedTemplate === 'quest'
-            ? {
-                start: 'start',
-                nodes: {
-                  start: {
-                    scene: 'Стартовый узел',
-                    speaker: 'ГигаЧат ИИ',
-                    dialog: `${fullIdea}. Выбери правильный путь к победе!`,
-                    choices: [
-                      { text: 'Проверить главный шлюз (+бонус)', to: 'win', givesItem: 'Ключ' },
-                      { text: 'Обойти через центр управления', to: 'mid' },
-                    ],
-                  },
-                  mid: {
-                    scene: 'Центр управления',
-                    speaker: 'Навигатор',
-                    dialog: 'Путь открыт — финишная кнопка прямо перед тобой!',
-                    choices: [{ text: 'Активировать запуск!', to: 'win' }],
-                  },
-                  win: {
-                    scene: 'Финал миссии',
-                    speaker: 'ГигаЧат',
-                    dialog: 'Отличная работа! Сценарий пройден.',
-                    ending: 'win',
-                  },
-                },
-              }
-            : undefined,
-        obby:
-          detectedTemplate === 'obby'
-            ? {
-                platforms: [
-                  [0, 3, 4],
-                  [5, 2, 3],
-                  [9, 1, 3],
-                  [13, 2, 4],
-                ],
-                checkpoints: [[9, 1]],
-                stars: [
-                  [5, 1],
-                  [10, 0],
-                  [14, 1],
-                ],
-                hazards: [[7, 3]],
-                goal: [16, 1],
-              }
-            : undefined,
-        rules: [{ when: 'reach:goal', then: 'win' }],
-        limits: { maxNodes: 16, maxPlaySeconds: 120 },
-      },
+      shortHook: `Создано ГигаЧатом: ${cleanIdea}`,
+      manifest: manifestToSave,
     };
 
-    window.setTimeout(() => {
-      soundFx.win();
-      setCreatedGame(newGame);
-      setStep('done');
-      setOrbPulse('speaking');
-      const doneMsg = `Готово! Игра «${newGame.title}» собрана и добавлена в каталог.`;
-      setAssistantSpeech(doneMsg);
-      speakBrowserVoice(doneMsg);
-      onPublishCreatedGame(newGame, false);
-    }, 600);
+    setBuildStageIndex(3);
+    setBuildPercent(100);
+    setBuildSourceLabel(finalManifest ? 'GigaChat JSON AI' : 'Локальный движок');
+    await new Promise((r) => window.setTimeout(r, 260));
+
+    soundFx.win();
+    setCreatedGame(newGame);
+    setStep('done');
+    setSessionMessages([]);
+    setOrbPulse('speaking');
+    const doneMsg = `Готово (100%)! Игра «${newGame.title}» собрана и опубликована в каталоге.`;
+    setAssistantSpeech(doneMsg);
+    appendHistory([{ role: 'assistant', content: doneMsg }]);
+    speakBrowserVoice(doneMsg);
+    onPublishCreatedGame(newGame, false);
   };
 
   const handleSubmitPrompt = async (rawText?: string) => {
     const text = (rawText ?? inputVal).trim();
-    if (!text) return;
+    if (!text || assistantBusy || step === 'building') return;
     soundFx.click();
     setInputVal('');
     setPlusMenuOpen(false);
     setListening(false);
     setOrbPulse('thinking');
+    setAssistantBusy(true);
 
-    const nextHistory = [...chatHistory, { role: 'user' as const, content: text }];
-    setChatHistory(nextHistory);
+    const apiMessages = [
+      ...sessionMessages.slice(-6),
+      { role: 'user' as const, content: text },
+    ];
+    setSessionMessages(apiMessages);
+    appendHistory([{ role: 'user', content: text }]);
 
-    const nextIdea = step === 'ask_idea' ? text : ideaText || text;
+    const currentIdea = step === 'ask_idea' ? text : ideaText || text;
     if (step === 'ask_idea') setIdeaText(text);
     else if (step === 'clarify_1') setPaceAnswer(text);
     else if (step === 'clarify_2') setDetailsAnswer(text);
+
+    // Если пользователь прямо просит сразу запускать или отвечает на 2-й уточняющий вопрос — стартуем сборку!
+    const forceBuildNow =
+      mode === 'create' &&
+      (step === 'clarify_2' ||
+        (step !== 'ask_idea' &&
+          /(старту|запуска|создавай|поехали|генерир|достаточно|хватит|давай делай|собирай)/i.test(text)));
+
+    if (forceBuildNow) {
+      setAssistantBusy(false);
+      await launchDevelopment(
+        currentIdea,
+        paceAnswer || text,
+        step === 'clarify_2' ? text : detailsAnswer
+      );
+      return;
+    }
 
     const catalogSummary = games.slice(0, 20).map((g) => ({
       id: g.id,
@@ -474,16 +666,18 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
 
     const remoteReply = await apiClient.callAssistant(
       mode,
-      nextHistory,
+      apiMessages,
       catalogSummary,
       currentNick
     );
+    setAssistantBusy(false);
 
     if (remoteReply) {
-      setChatHistory((prev) => [
+      setSessionMessages((prev) => [
         ...prev,
         { role: 'assistant', content: remoteReply.reply },
       ]);
+      appendHistory([{ role: 'assistant', content: remoteReply.reply }]);
       setDynamicChips(
         remoteReply.quick_replies && remoteReply.quick_replies.length > 0
           ? remoteReply.quick_replies
@@ -507,8 +701,8 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       if (remoteReply.ready_to_build || step === 'clarify_2') {
         setAssistantSpeech(remoteReply.reply);
         speakBrowserVoice(remoteReply.reply);
-        void launchDevelopment(
-          nextIdea,
+        await launchDevelopment(
+          currentIdea,
           paceAnswer,
           step === 'clarify_2' ? text : detailsAnswer,
           remoteReply.template_hint
@@ -536,16 +730,18 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
           ? `По запросу «${text}» подобрал ${matches.length} игры из каталога! Жми «Играть» или уточни настроение.`
           : 'Уточнил подборку под тебя — вот лучшие варианты из Сбер Игр:';
       setAssistantSpeech(replyText);
+      appendHistory([{ role: 'assistant', content: replyText }]);
       speakBrowserVoice(replyText);
       return;
     }
 
-    if (step === 'ask_idea') {
+    if (step === 'ask_idea' || step === 'done') {
       setIdeaText(text);
       setStep('clarify_1');
       setOrbPulse('speaking');
       const q1 = `Классная идея: «${text}»! Уточню перед стартом: какой темп делаем — динамичный экшен с боссами, гонку на время или уютную ферму?`;
       setAssistantSpeech(q1);
+      appendHistory([{ role: 'assistant', content: q1 }]);
       speakBrowserVoice(q1);
       return;
     }
@@ -557,14 +753,12 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       const q2 =
         'Принял! И последний вопрос: добавить внутрь популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?';
       setAssistantSpeech(q2);
+      appendHistory([{ role: 'assistant', content: q2 }]);
       speakBrowserVoice(q2);
       return;
     }
 
-    if (step === 'clarify_2') {
-      setDetailsAnswer(text);
-      void launchDevelopment(ideaText, paceAnswer, text);
-    }
+    await launchDevelopment(currentIdea, paceAnswer, text);
   };
 
   const quickChips = useMemo(() => {
@@ -619,6 +813,16 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => void handleResetChat()}
+            title="Начать новый чат и очистить историю"
+            className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Новый чат</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               const next = !voiceReplyOn;
               setVoiceReplyOn(next);
@@ -643,12 +847,16 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
 
           <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11.5px] font-mono-num text-[#94A3B8]">
             {step === 'building'
-              ? 'ГигаЧат · Стартую разработку...'
-              : listening
-                ? 'Слушаю микрофон...'
-                : mode === 'create'
-                  ? `Создание · Шаг ${step === 'ask_idea' ? 1 : step === 'clarify_1' ? 2 : step === 'clarify_2' ? 3 : 4}/4`
-                  : 'Подбор по каталогу Сбер Игр'}
+              ? `Сборка · ${buildPercent}%`
+              : step === 'done'
+                ? 'Готово · 100%'
+                : listening
+                  ? 'Слушаю микрофон...'
+                  : assistantBusy
+                    ? 'ГигаЧат думает...'
+                    : mode === 'create'
+                      ? `Создание · Шаг ${step === 'ask_idea' ? 1 : step === 'clarify_1' ? 2 : 3}/3`
+                      : `Подбор · ${chatHistory.length} сообщ.`}
           </span>
         </div>
       </div>
@@ -708,19 +916,119 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
           )}
         </div>
 
-        {/* Быстрые варианты ответа */}
-        {quickChips.length > 0 && step !== 'building' && step !== 'done' && (
-          <div className="flex flex-wrap items-center justify-center gap-2 max-w-[680px]">
+        {/* История чата с ГигаЧатом (сохраняется между сессиями) */}
+        {chatHistory.length > 0 && (
+          <div className="w-full max-w-[680px] rounded-[14px] bg-[#101116]/90 border border-white/10 p-3 max-h-40 overflow-y-auto space-y-2 text-left">
+            <div className="flex items-center justify-between text-[10.5px] font-mono-num uppercase tracking-wider text-[#64748B]">
+              <span>История диалога ({chatHistory.length})</span>
+              <span>{mode === 'create' ? 'Создание плейса' : 'Подбор игр'}</span>
+            </div>
+            {chatHistory.map((item) => (
+              <div
+                key={item.id}
+                className={`flex flex-col ${
+                  item.role === 'user' ? 'items-end' : 'items-start'
+                }`}
+              >
+                <div
+                  className={`max-w-[85%] px-3 py-1.5 rounded-[11px] text-[12.5px] leading-snug ${
+                    item.role === 'user'
+                      ? 'bg-[#21A038]/25 border border-[#21A038]/40 text-[#ECFDF5]'
+                      : 'bg-white/6 border border-white/10 text-[#E2E8F0]'
+                  }`}
+                >
+                  <span className="font-mono-num text-[10px] opacity-60 mr-1.5">
+                    {item.role === 'user' ? 'Вы' : 'ГигаЧат'}
+                    {item.timestamp ? ` ${item.timestamp}` : ''}:
+                  </span>
+                  <span>{item.content}</span>
+                </div>
+              </div>
+            ))}
+            <div ref={historyEndRef} />
+          </div>
+        )}
+
+        {/* Живой прогресс реальной разработки игры */}
+        {step === 'building' && (
+          <div className="w-full max-w-[540px] rounded-[16px] bg-[#101814] border border-[#21A038]/60 p-4 space-y-3">
+            <div className="flex items-center justify-between text-[12.5px]">
+              <span className="font-semibold text-white flex items-center gap-2">
+                <Loader2 className="w-4 h-4 text-[#4ADE80] animate-spin" />
+                {buildSourceLabel || 'Разработка проекта…'}
+              </span>
+              <span className="font-mono-num font-bold text-[#4ADE80]">
+                {buildPercent}%
+              </span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${buildPercent}%`,
+                  background: 'linear-gradient(90deg, #21A038 0%, #34D399 100%)',
+                }}
+              />
+            </div>
+            <div className="space-y-1.5 pt-1">
+              {BUILD_STAGES.map((label, idx) => {
+                const done = idx < buildStageIndex;
+                const active = idx === buildStageIndex;
+                return (
+                  <div
+                    key={label}
+                    className={`flex items-center gap-2 text-[12px] ${
+                      done
+                        ? 'text-[#4ADE80]'
+                        : active
+                          ? 'text-white font-semibold'
+                          : 'text-[#64748B]'
+                    }`}
+                  >
+                    {done ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    ) : active ? (
+                      <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[#4ADE80]" />
+                    ) : (
+                      <span className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0 inline-block" />
+                    )}
+                    <span>{label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Быстрые варианты ответа + кнопка мгновенного старта сборки */}
+        {step !== 'building' && step !== 'done' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 max-w-[700px]">
             {quickChips.map((chip) => (
               <button
                 key={chip}
                 type="button"
-                onClick={() => handleSubmitPrompt(chip)}
+                onClick={() => void handleSubmitPrompt(chip)}
                 className="px-3.5 py-1.5 rounded-full bg-[#18181B] hover:bg-[#27272A] border border-white/15 hover:border-[#3B82F6] text-[12.5px] text-[#E2E8F0] transition-colors cursor-pointer"
               >
                 {chip}
               </button>
             ))}
+            {mode === 'create' && (ideaText || inputVal.trim()) && (
+              <button
+                type="button"
+                onClick={() =>
+                  void launchDevelopment(
+                    ideaText || inputVal.trim(),
+                    paceAnswer,
+                    detailsAnswer
+                  )
+                }
+                className="px-4 py-1.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                <span>Стартовать разработку сейчас</span>
+              </button>
+            )}
           </div>
         )}
 

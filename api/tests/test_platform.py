@@ -694,6 +694,43 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
     assert len(body["reply"]) > 5
     assert body["ready_to_build"] is False
 
+    # На 3-м сообщении пользователя ассистент завершает уточнения и стартует сборку
+    res3 = client.post(
+        "/api/studio/assistant",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "mode": "create",
+            "messages": [
+                {"role": "user", "content": "Сделай шутер про БПЛА"},
+                {"role": "assistant", "content": "Какой темп?"},
+                {"role": "user", "content": "Быстрый экшен"},
+                {"role": "assistant", "content": "Добавить мемы?"},
+                {"role": "user", "content": "Да, с мемами!"},
+            ],
+            "catalog_summary": [],
+        },
+    )
+    assert res3.status_code == 200
+    assert res3.json()["ready_to_build"] is True
+
+    # История чата сохраняется в БД и очищается
+    hist = client.get(
+        "/api/studio/assistant/history?mode=create",
+        headers={"X-User-Nick": "kirill_s"},
+    )
+    assert hist.status_code == 200
+    assert len(hist.json()["messages"]) >= 2
+
+    cleared = client.delete(
+        "/api/studio/assistant/history?mode=create",
+        headers={"X-User-Nick": "kirill_s"},
+    )
+    assert cleared.status_code == 200
+    assert client.get(
+        "/api/studio/assistant/history?mode=create",
+        headers={"X-User-Nick": "kirill_s"},
+    ).json()["messages"] == []
+
     # Стоп-слово в звонке также блокируется фильтром
     blocked = client.post(
         "/api/studio/assistant",
