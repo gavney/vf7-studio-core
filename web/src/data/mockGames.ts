@@ -444,7 +444,7 @@ export const INITIAL_GAMES: CatalogGame[] = [
     coverTone: '#3B4834',
     coverInk: '#E0E9D8',
     coverMotif: 'farm',
-    shortHook: 'Разбивай грядки и теплицы, копи урожай и построй Большой амбар.',
+    shortHook: 'Сажай пшеницу, кукурузу, морковь и клубнику, корми животных и выполняй заказы на грузовике с сохранением.',
     manifest: {
       schema: 1,
       template: 'builder',
@@ -482,7 +482,7 @@ export const INITIAL_GAMES: CatalogGame[] = [
     coverTone: '#343A40',
     coverInk: '#DDE2E6',
     coverMotif: 'garage',
-    shortHook: 'Выбери кузов, резину и аккумулятор для школьного электро-болида.',
+    shortHook: 'Собери болид, прокачай двигатель и нитро в гараже и обгоняй соперников на гоночной трассе.',
     manifest: {
       schema: 1,
       template: 'dressup',

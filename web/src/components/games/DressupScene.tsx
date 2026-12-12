@@ -1,8 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Shuffle, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Coins, Shuffle, Trophy, Wrench } from 'lucide-react';
 import type { DressupConfig, HeroSkin } from '../../types/game';
 import { MEME_POOL } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
+import { CarRaceCanvas, type CarBuildSpecs } from './CarRaceCanvas';
+
+interface GarageSaveState {
+  coins: number;
+  stage: number;
+  wins: number;
+  bestPlace: number | null;
+  engineLvl: number;
+  nitroLvl: number;
+  handlingLvl: number;
+  decalIdx: number;
+  outfit?: Record<string, string>;
+}
+
+const GARAGE_SAVE_KEY = 'sber_garage_race_save_v1';
 
 const CAR_MEME_DECALS = [
   { id: 'none', label: 'Без наклейки', tag: '', meme: null },
@@ -54,6 +69,37 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
       `${dressupData.characterName} ${dressupData.goalHint} ${slot0?.label ?? ''} ${slot1?.label ?? ''}`,
     );
 
+  const [garageSave, setGarageSave] = useState<GarageSaveState>(() => {
+    try {
+      const raw = localStorage.getItem(GARAGE_SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as GarageSaveState;
+        if (typeof parsed.coins === 'number') return parsed;
+      }
+    } catch {
+      // ignore invalid storage
+    }
+    return {
+      coins: 60,
+      stage: 1,
+      wins: 0,
+      bestPlace: null,
+      engineLvl: 1,
+      nitroLvl: 1,
+      handlingLvl: 1,
+      decalIdx: 1,
+    };
+  });
+
+  useEffect(() => {
+    if (!isCarMode) return;
+    try {
+      localStorage.setItem(GARAGE_SAVE_KEY, JSON.stringify({ ...garageSave, outfit: selectedOutfit }));
+    } catch {
+      // ignore quota
+    }
+  }, [garageSave, selectedOutfit, isCarMode]);
+
   const handleRandomize = () => {
     soundFx.click();
     const next: Record<string, string> = {};
@@ -73,290 +119,90 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
   const isWinterTire = /зим|снег/i.test(opt1?.name ?? '');
   const isTurbo = /турбо|форсаж|нитро/i.test(opt2?.name ?? '');
 
-  // Интерактивный тест-драйв на треке (многоразовая гонка на собранном болиде)
   const [raceMode, setRaceMode] = useState(false);
-  const [raceLap, setRaceLap] = useState(1);
-  const [carLane, setCarLane] = useState(1); // 0, 1, 2
-  const [raceDist, setRaceDist] = useState(0);
-  const [nitroEnergy, setNitroEnergy] = useState(100);
-  const [nitroActive, setNitroActive] = useState(false);
-  const [raceShield, setRaceShield] = useState(() => (isWinterTire ? 4 : 3));
-  const [raceObjs, setRaceObjs] = useState<Array<{ id: number; lane: number; y: number; kind: 'cone' | 'bolt' }>>([]);
-  const [raceFinished, setRaceFinished] = useState(false);
-  const [carDecalIdx, setCarDecalIdx] = useState(1);
+  const carDecalIdx = garageSave.decalIdx;
+  const setCarDecalIdx = (idx: number) => setGarageSave((g) => ({ ...g, decalIdx: idx }));
   const activeDecal = CAR_MEME_DECALS[carDecalIdx % CAR_MEME_DECALS.length];
-  const carLaneRef = useRef(1);
-  const nitroRef = useRef(false);
-  const nextObjId = useRef(1);
 
-  const lapTarget = 300 + (raceLap - 1) * 150;
-  const topSpeedKmh = Math.round(
-    (isRocketBody ? 295 : isSprintBody ? 265 : 240) * (nitroActive ? 1.35 : 1)
-  );
+  const baseSpeed = isRocketBody ? 280 : isSprintBody ? 260 : 235;
+  const maxSpeedKmh = baseSpeed + (isTurbo ? 18 : 0) + (garageSave.engineLvl - 1) * 18;
+  const accelPower = (isTurbo ? 3 : 2) + (isRocketBody ? 1 : 0) + (garageSave.nitroLvl - 1);
+  const handlingPower = (isWinterTire ? 3 : 2) + (isSprintBody ? 1 : 0) + (garageSave.handlingLvl - 1);
+  const armorMax = (isWinterTire ? 4 : 3) + (garageSave.handlingLvl >= 3 ? 1 : 0);
 
-  const startRace = (nextLap = 1) => {
-    soundFx.pickup();
-    setRaceLap(nextLap);
-    setCarLane(1);
-    carLaneRef.current = 1;
-    setRaceDist(0);
-    setNitroEnergy(100);
-    setNitroActive(false);
-    nitroRef.current = false;
-    setRaceShield(isWinterTire ? 4 : 3);
-    setRaceObjs([]);
-    setRaceFinished(false);
-    setRaceMode(true);
+  const carSpecs: CarBuildSpecs = {
+    bodyColor,
+    boostTone,
+    bodyVariant: isRocketBody ? 'rocket' : isSprintBody ? 'sprint' : 'aero',
+    winterTires: isWinterTire,
+    turboBattery: isTurbo,
+    decalTag: activeDecal.tag,
+    decalLabel: activeDecal.label,
+    decalMeme: activeDecal.meme,
+    maxSpeedKmh,
+    accelPower,
+    handlingPower,
+    armorMax,
   };
 
-  useEffect(() => {
-    if (!raceMode || raceFinished) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        setCarLane((l) => {
-          const n = Math.max(0, l - 1);
-          carLaneRef.current = n;
-          return n;
-        });
-      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        setCarLane((l) => {
-          const n = Math.min(2, l + 1);
-          carLaneRef.current = n;
-          return n;
-        });
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        if (nitroEnergy > 15) {
-          setNitroActive(true);
-          nitroRef.current = true;
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [raceMode, raceFinished, nitroEnergy]);
-
-  useEffect(() => {
-    if (!raceMode || raceFinished) return;
-    const id = window.setInterval(() => {
-      const spdMul = (isRocketBody ? 1.18 : 1) * (nitroRef.current ? 1.55 : 1);
-      setNitroEnergy((en) => {
-        if (nitroRef.current) {
-          const nextEn = Math.max(0, en - 3.2);
-          if (nextEn <= 0) {
-            nitroRef.current = false;
-            setNitroActive(false);
-          }
-          return nextEn;
-        }
-        return Math.min(100, en + (isTurbo ? 1.1 : 0.65));
-      });
-
-      setRaceDist((d) => {
-        const nextD = d + 3.4 * spdMul;
-        if (nextD >= lapTarget) {
-          setRaceFinished(true);
-          setDressupWon(true);
-          soundFx.win();
-          onWin?.();
-          return lapTarget;
-        }
-        return nextD;
-      });
-
-      setRaceObjs((prev) => {
-        const moved = prev
-          .map((o) => ({ ...o, y: o.y + 7 * spdMul }))
-          .filter((o) => {
-            if (o.y >= 74 && o.y <= 92 && o.lane === carLaneRef.current) {
-              if (o.kind === 'bolt') {
-                soundFx.pickup();
-                setNitroEnergy((en) => Math.min(100, en + 28));
-              } else {
-                soundFx.hit();
-                setRaceShield((s) => {
-                  const ns = Math.max(0, s - 1);
-                  if (ns <= 0) {
-                    setRaceDist((d) => Math.max(0, d - 45));
-                    return 2;
-                  }
-                  return ns;
-                });
-              }
-              return false;
-            }
-            return o.y <= 104;
-          });
-
-        if (Math.random() < 0.14 + raceLap * 0.02) {
-          moved.push({
-            id: nextObjId.current++,
-            lane: Math.floor(Math.random() * 3),
-            y: -6,
-            kind: Math.random() < 0.36 ? 'bolt' : 'cone',
-          });
-        }
-        return moved;
-      });
-    }, 60);
-    return () => window.clearInterval(id);
-  }, [raceMode, raceFinished, isRocketBody, isTurbo, lapTarget, raceLap, onWin, setDressupWon]);
+  const buyTuning = (key: 'engineLvl' | 'nitroLvl' | 'handlingLvl') => {
+    const cur = garageSave[key];
+    if (cur >= 5) return;
+    const cost = 40 + (cur - 1) * 35;
+    if (garageSave.coins < cost) {
+      soundFx.hit();
+      return;
+    }
+    soundFx.win();
+    setGarageSave((g) => ({
+      ...g,
+      coins: g.coins - cost,
+      [key]: cur + 1,
+    }));
+  };
 
   if (raceMode && isCarMode) {
     return (
-      <div className="relative w-full h-full min-h-[480px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-[#0F141C] border border-[#2C3645] text-[#F4F4F2] select-none">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#252E3B] pb-3 text-[12px] font-mono-num">
-          <div className="flex items-center gap-2.5">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#21A038] text-white font-semibold">
-              Круг {raceLap}
-            </span>
-            <span>Дистанция: {Math.floor(raceDist)} / {lapTarget} м</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-[#38BDF8]">{topSpeedKmh} км/ч</span>
-            <span className="text-[#FACC15]">Нитро: {Math.round(nitroEnergy)}%</span>
-            <span className="text-[#4ADE80]">Броня: {'●'.repeat(raceShield)}</span>
-          </div>
-        </div>
-
-        <div className="relative flex-1 my-3 rounded-[14px] overflow-hidden bg-[#171E28] border border-[#2D3848] min-h-[290px] flex items-stretch">
-          {[0, 1, 2].map((lane) => (
-            <div key={lane} className="flex-1 border-r last:border-r-0 border-dashed border-[#334155] relative">
-              {raceObjs
-                .filter((o) => o.lane === lane)
-                .map((o) => (
-                  <div
-                    key={o.id}
-                    className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center"
-                    style={{ top: `${o.y}%` }}
-                  >
-                    {o.kind === 'bolt' ? (
-                      <span className="w-7 h-7 rounded-full bg-[#FACC15]/20 border border-[#FACC15] flex items-center justify-center text-[#FACC15] text-[13px]">
-                        ⚡
-                      </span>
-                    ) : (
-                      <span className="w-8 h-8 rounded-[8px] bg-[#EF4444]/25 border border-[#EF4444] flex items-center justify-center text-[#FCA5A5] font-bold text-[12px]">
-                        ▲
-                      </span>
-                    )}
-                  </div>
-                ))}
-
-              {carLane === lane && (
-                <div
-                  className="absolute left-1/2 -translate-x-1/2 bottom-4 w-16 h-24 rounded-[14px] border-2 flex flex-col items-center justify-between p-1.5 shadow-xl transition-all"
-                  style={{
-                    backgroundColor: bodyColor,
-                    borderColor: nitroActive ? '#FACC15' : '#E2E8F0',
-                  }}
-                >
-                  <div className="w-10 h-2.5 rounded bg-[#FEF08A]" />
-                  <div className="w-11 h-7 rounded bg-[#0EA5E9]/85 border border-white/40" />
-                  <span className="text-[9px] font-mono-num font-bold text-white">{activeSkin.code}</span>
-                  <div className="w-10 h-1.5 rounded bg-[#EF4444]" />
-                </div>
-              )}
-            </div>
-          ))}
-
-          {raceObjs.length >= 0 && activeDecal.meme && (
-            <div className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-2 rounded-[10px] bg-[#0F141C]/90 border border-[#21A038] px-2.5 py-1.5 shadow-lg">
-              <img src={activeDecal.meme.imageUrl} alt={activeDecal.meme.name} className="w-8 h-8 rounded-[6px] object-cover shrink-0" />
-              <div className="leading-tight">
-                <div className="text-[10px] font-bold text-[#4ADE80]">РАДИО · {activeDecal.label}</div>
-                <div className="text-[10px] text-[#E2E8F0]">{activeDecal.meme.phrase.slice(0, 28)}</div>
-              </div>
-            </div>
-          )}
-
-          {raceFinished && (
-            <div className="absolute inset-0 bg-[#0B0F17]/90 flex flex-col items-center justify-center gap-3 p-4 text-center z-20">
-              <div className="text-[12px] font-mono-num uppercase text-[#4ADE80]">Круг {raceLap} пройден!</div>
-              <div className="text-[20px] font-bold text-white">Финиш с результатом {topSpeedKmh} км/ч</div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => startRace(raceLap + 1)}
-                  className="px-4 py-2 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  Следующий круг ({raceLap + 1}) →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRaceMode(false)}
-                  className="px-4 py-2 rounded-full bg-[#1F2937] text-[#E2E8F0] text-[13px] cursor-pointer"
-                >
-                  Вернуться в гараж
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setRaceMode(false)}
-            className="px-3.5 h-10 rounded-full bg-[#1F2937] text-[#CBD5E1] text-[12px] font-medium cursor-pointer"
-          >
-            В гараж
-          </button>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setCarLane((l) => {
-                  const n = Math.max(0, l - 1);
-                  carLaneRef.current = n;
-                  return n;
-                })
-              }
-              className="h-10 px-4 rounded-full bg-[#1F252E] border border-[#384454] text-white flex items-center gap-1 cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" /> Влево
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (nitroEnergy > 15) {
-                  setNitroActive(true);
-                  nitroRef.current = true;
-                }
-              }}
-              className="h-10 px-4 rounded-full bg-[#F59E0B] text-[#141413] font-bold text-[12.5px] flex items-center gap-1 cursor-pointer"
-            >
-              <Zap className="w-4 h-4" /> Нитро
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setCarLane((l) => {
-                  const n = Math.min(2, l + 1);
-                  carLaneRef.current = n;
-                  return n;
-                })
-              }
-              className="h-10 px-4 rounded-full bg-[#1F252E] border border-[#384454] text-white flex items-center gap-1 cursor-pointer"
-            >
-              Вправо <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
+      <CarRaceCanvas
+        specs={carSpecs}
+        stage={garageSave.stage}
+        onFinishRace={(res) => {
+          setDressupWon(true);
+          onWin?.();
+          setGarageSave((g) => ({
+            ...g,
+            coins: g.coins + res.coinsEarned,
+            wins: res.place <= 3 ? g.wins + 1 : g.wins,
+            bestPlace: g.bestPlace === null ? res.place : Math.min(g.bestPlace, res.place),
+          }));
+        }}
+        onNextStage={() => setGarageSave((g) => ({ ...g, stage: g.stage + 1 }))}
+        onBackToGarage={() => setRaceMode(false)}
+      />
     );
   }
 
   return (
     <div className="relative w-full h-full min-h-[440px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-[#14171C] border border-[#2C333D] text-[#F4F4F2]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A303A] pb-3 text-[12px]">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-[14px] text-[#F4F4F2]">
-            {dressupData.characterName}
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-[#1E823A]/20 text-[#4ADE80] border border-[#1E823A]/40 font-mono-num text-[10.5px]">
-            {isCarMode ? 'АВТОГАРАЖ' : 'СТУДИЯ СТИЛЯ'}
-          </span>
-        </div>
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-[14px] text-[#F4F4F2]">
+              {dressupData.characterName}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-[#1E823A]/20 text-[#4ADE80] border border-[#1E823A]/40 font-mono-num text-[10.5px]">
+              {isCarMode ? `ГАРАЖ · ЭТАП ${garageSave.stage}` : 'СТУДИЯ СТИЛЯ'}
+            </span>
+            {isCarMode && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[#FACC15] font-mono-num text-[11px] flex items-center gap-1">
+                <Coins className="w-3 h-3" /> {garageSave.coins}
+              </span>
+            )}
+            {isCarMode && garageSave.bestPlace !== null && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[#CBD5E1] font-mono-num text-[11px]">
+                <Trophy className="w-3 h-3 text-[#4ADE80]" /> Лучшее: {garageSave.bestPlace} место
+              </span>
+            )}
+          </div>
         <div className="flex items-center gap-3">
           <span className="text-[#86EFAC] hidden sm:inline">{dressupData.goalHint}</span>
           <button
@@ -611,9 +457,46 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
               {[opt0?.name, opt1?.name, opt2?.name].filter(Boolean).join(' · ')}
             </span>
             <span className="text-[#4ADE80]">
-              {dressupWon ? 'ГОТОВ К СТАРТУ' : 'СБОРКА'}
+              {isCarMode ? `${maxSpeedKmh} км/ч · Нитро x${accelPower}` : dressupWon ? 'ГОТОВ К СТАРТУ' : 'СБОРКА'}
             </span>
           </div>
+
+          {isCarMode && (
+            <div className="w-full grid grid-cols-3 gap-2 pt-2 text-[10.5px]">
+              {[
+                { key: 'engineLvl' as const, label: 'Двигатель', val: `${maxSpeedKmh} км/ч`, lvl: garageSave.engineLvl },
+                { key: 'nitroLvl' as const, label: 'Нитро', val: `Ур.${accelPower}`, lvl: garageSave.nitroLvl },
+                { key: 'handlingLvl' as const, label: 'Подвеска', val: `Ур.${handlingPower}`, lvl: garageSave.handlingLvl },
+              ].map((t) => {
+                const cost = 40 + (t.lvl - 1) * 35;
+                const maxed = t.lvl >= 5;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    disabled={maxed || garageSave.coins < cost}
+                    onClick={() => buyTuning(t.key)}
+                    className={`p-2 rounded-[8px] border text-left transition-colors ${
+                      maxed
+                        ? 'bg-[#192E1F] border-[#21A038]/50 text-[#86EFAC]'
+                        : garageSave.coins >= cost
+                          ? 'bg-[#1B2330] border-[#38475C] hover:border-[#4ADE80] cursor-pointer'
+                          : 'bg-[#13171E] border-[#232A36] opacity-60 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[#94A3B8]">
+                      <span>{t.label}</span>
+                      <Wrench className="w-3 h-3 text-[#4ADE80]" />
+                    </div>
+                    <div className="font-mono-num font-bold text-white mt-0.5">{t.val}</div>
+                    <div className="font-mono-num text-[10px] text-[#FACC15] mt-0.5">
+                      {maxed ? 'МАКС' : `+Ур · ${cost} 🪙`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Слоты конфигурации */}
@@ -689,25 +572,17 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
         </div>
       </div>
 
-      {dressupWon ? (
+      {dressupWon && !isCarMode ? (
         <div className="rounded-[10px] bg-[#1E3B2B] border border-[#2E6A47] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
           <span className="text-[#DCFCE7] font-medium">
-            {isCarMode
-              ? 'Болид собран и выехал на трек! Начислено +25 монет.'
-              : 'Образ собран и утверждён! Начислено +25 монет.'}
+            Образ собран и утверждён! Начислено +25 монет.
           </span>
           <button
             type="button"
-            onClick={() => {
-              if (isCarMode) {
-                startRace(raceLap + 1);
-              } else {
-                setDressupWon(false);
-              }
-            }}
+            onClick={() => setDressupWon(false)}
             className="px-3.5 py-1.5 rounded-full bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
           >
-            {isCarMode ? 'Проехать ещё круг →' : 'Доработать сборку'}
+            Доработать сборку
           </button>
         </div>
       ) : (
@@ -715,7 +590,8 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
           type="button"
           onClick={() => {
             if (isCarMode) {
-              startRace(1);
+              soundFx.pickup();
+              setRaceMode(true);
             } else {
               soundFx.win();
               setDressupWon(true);
@@ -724,7 +600,9 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
           }}
           className="w-full h-11 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
         >
-          {isCarMode ? 'Выехать на трек и начать заезд' : 'Подтвердить комплект'}
+          {isCarMode
+            ? `Выехать на трассу (Этап ${garageSave.stage} · ${maxSpeedKmh} км/ч)`
+            : 'Подтвердить комплект'}
         </button>
       )}
     </div>

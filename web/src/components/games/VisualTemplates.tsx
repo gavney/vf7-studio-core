@@ -12,6 +12,7 @@ import type {
 import { MEME_POOL } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
 import { ClinicRealisticScene } from './ClinicRealisticScene';
+import { HayDayFarmScene } from './HayDayFarmScene';
 
 type QuestConfig = NonNullable<GameManifest['quest']>;
 
@@ -578,6 +579,13 @@ export const BuilderScene: React.FC<{
   setBuilderWon,
   onWin,
 }) => {
+  const isFarmMode = /ферм|урожа|гряд|амбар|hay/i.test(
+    `${builderData.resourceLabel} ${builderData.buildings.map((b) => b.name).join(' ')}`
+  );
+  if (isFarmMode) {
+    return <HayDayFarmScene builderData={builderData} onWin={onWin} />;
+  }
+
   const selectedB =
     builderData.buildings.find((b) => b.id === selectedBuildingId) ?? builderData.buildings[0];
   const totalIncome = plots.reduce((acc, bId) => {
