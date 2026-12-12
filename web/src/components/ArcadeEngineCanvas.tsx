@@ -14,6 +14,7 @@ import {
   getLoadedSpriteImage,
   renderSpriteToCanvas,
 } from '../data/arcadeSprites';
+import { MEME_POOL } from '../data/memes';
 import { playSound } from '../utils/soundFx';
 
 interface Props {
@@ -263,6 +264,12 @@ export default function ArcadeEngineCanvas({
     let endlessRewarded = false;
     let bannerText = '';
     let bannerTimer = 0;
+    let memeToast: { meme: (typeof MEME_POOL)[number]; label: string; timer: number } | null = null;
+    const triggerMemeToast = (label: string, idx?: number) => {
+      const m = MEME_POOL[idx !== undefined ? idx % MEME_POOL.length : Math.floor(Math.random() * MEME_POOL.length)];
+      getLoadedSpriteImage(m.imageUrl);
+      memeToast = { meme: m, label, timer: 2.6 };
+    };
     let hadEnemiesOnLevel = false;
     let allKilledFiredForLevel = false;
     let prevTriggerKeys = new Set<string>();
@@ -727,6 +734,11 @@ export default function ArcadeEngineCanvas({
       if (t?.drop && Math.random() < 0.75) {
         spawnEntity(t.drop, enemy.x + enemy.w / 4, enemy.y + enemy.h / 4);
       }
+      if (t?.ai === 'boss') {
+        triggerMemeToast(`БОСС ПОВЕРЖЕН!`, 0); // Лёня Воронин — Египетская сила!
+      } else if ((vars.kills ?? 0) === 1 || (vars.kills ?? 0) % 4 === 0) {
+        triggerMemeToast(`${t?.name ?? 'Враг'} повержен · ${pts > 0 ? `+${pts}` : 'Комбо!'}`);
+      }
       runTrigger('killed', enemy.typeId, undefined, enemy);
     };
 
@@ -883,6 +895,11 @@ export default function ArcadeEngineCanvas({
       if (playerDashCd > 0) playerDashCd = Math.max(0, playerDashCd - dt);
       if (playerDashTimer > 0) playerDashTimer = Math.max(0, playerDashTimer - dt);
       if (speedBoostTimer > 0) speedBoostTimer = Math.max(0, speedBoostTimer - dt);
+      if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
+      if (memeToast) {
+        memeToast.timer -= dt;
+        if (memeToast.timer <= 0) memeToast = null;
+      }
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
       if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
 
@@ -1759,39 +1776,155 @@ export default function ArcadeEngineCanvas({
       ctx.save();
       ctx.translate(-Math.round(camX - shakeX), -Math.round(camY - shakeY));
 
-      // Background styles
+      // Background styles (многослойные задники уровня Яндекс Игр + мем-пасхалки)
       if (lvl.bgStyle === 'grid') {
-        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, lvl.height);
+        bgGrad.addColorStop(0, '#0F161D');
+        bgGrad.addColorStop(0.55, '#17212B');
+        bgGrad.addColorStop(1, '#10171E');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, lvl.width, lvl.height);
+
+        // Металлические опоры, серверные стойки и радары бункера
+        for (let bx = 60; bx < lvl.width; bx += 220) {
+          ctx.fillStyle = '#1E2A36';
+          ctx.fillRect(bx, 0, 44, lvl.height);
+          ctx.fillStyle = '#283848';
+          ctx.fillRect(bx + 6, 0, 6, lvl.height);
+          ctx.fillRect(bx + 32, 0, 6, lvl.height);
+          // Световой конус сверху
+          const spot = ctx.createRadialGradient(bx + 22, 48, 4, bx + 22, 90, 140);
+          spot.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+          spot.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = spot;
+          ctx.fillRect(bx - 110, 0, 264, 240);
+
+          // Монитор / серверный шкаф на фоне
+          ctx.fillStyle = '#121922';
+          ctx.fillRect(bx + 68, 128, 96, 62);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx + 68, 128, 96, 62);
+          ctx.fillStyle = Math.floor(totalTime * 2 + bx) % 2 === 0 ? '#22C55E' : '#38BDF8';
+          ctx.fillRect(bx + 76, 138, 12, 5);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+          ctx.fillRect(bx + 76, 150, 78, 30);
+        }
+
+        // Индустриальная сетка-обшивка
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
         ctx.lineWidth = 1;
-        for (let x = 0; x <= lvl.width; x += 36) {
+        for (let x = 0; x <= lvl.width; x += 48) {
           ctx.beginPath();
           ctx.moveTo(x, 0);
           ctx.lineTo(x, lvl.height);
           ctx.stroke();
         }
-        for (let y = 0; y <= lvl.height; y += 36) {
+        for (let y = 0; y <= lvl.height; y += 48) {
           ctx.beginPath();
           ctx.moveTo(0, y);
           ctx.lineTo(lvl.width, y);
           ctx.stroke();
         }
-      } else if (lvl.bgStyle === 'stars' || lvl.bgStyle === 'night' || lvl.bgStyle === 'snow') {
-        ctx.fillStyle = lvl.bgStyle === 'snow' ? 'rgba(241,245,249,0.75)' : 'rgba(226,232,240,0.65)';
+      } else if (lvl.bgStyle === 'stars') {
+        const sg = ctx.createLinearGradient(0, 0, 0, lvl.height);
+        sg.addColorStop(0, '#060B16');
+        sg.addColorStop(0.5, '#0D1729');
+        sg.addColorStop(1, '#09121F');
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, 0, lvl.width, lvl.height);
+        // Космическая туманность (мягкое бирюзово-золотое свечение без дешёвого фиолета)
+        const neb1 = ctx.createRadialGradient(lvl.width * 0.28, 120, 12, lvl.width * 0.28, 120, 190);
+        neb1.addColorStop(0, 'rgba(33, 160, 56, 0.16)');
+        neb1.addColorStop(1, 'rgba(33, 160, 56, 0)');
+        ctx.fillStyle = neb1;
+        ctx.fillRect(0, 0, lvl.width, lvl.height);
+        // Далёкая планета с кольцом
+        const px = Math.min(lvl.width - 130, 520);
+        ctx.fillStyle = '#1E3A5F';
+        ctx.beginPath();
+        ctx.arc(px, 110, 42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(px, 112, 68, 14, -0.22, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(226,232,240,0.78)';
         for (const st of stars) {
           ctx.fillRect(Math.round(st.x), Math.round(st.y), st.s, st.s);
         }
-      } else if (lvl.bgStyle === 'sky') {
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
-        for (let cx = 60; cx < lvl.width; cx += 240) {
-          ctx.fillRect(cx, 54, 72, 18);
-          ctx.fillRect(cx + 16, 42, 40, 14);
+      } else if (lvl.bgStyle === 'sky' || lvl.bgStyle === 'night' || lvl.bgStyle === 'snow') {
+        const isNight = lvl.bgStyle === 'night';
+        const isSnow = lvl.bgStyle === 'snow';
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, lvl.height);
+        if (isNight) {
+          skyGrad.addColorStop(0, '#0D1526');
+          skyGrad.addColorStop(1, '#1E2D45');
+        } else if (isSnow) {
+          skyGrad.addColorStop(0, '#1B324B');
+          skyGrad.addColorStop(1, '#2D4D6B');
+        } else {
+          skyGrad.addColorStop(0, '#1B4965');
+          skyGrad.addColorStop(0.55, '#2C6E7F');
+          skyGrad.addColorStop(1, '#1E3E33');
+        }
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, lvl.width, lvl.height);
+
+        if (isNight || isSnow) {
+          ctx.fillStyle = 'rgba(241,245,249,0.7)';
+          for (const st of stars) {
+            ctx.fillRect(Math.round(st.x), Math.round(st.y), st.s, st.s);
+          }
+          // Луна
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+          ctx.beginPath();
+          ctx.arc(Math.min(lvl.width - 140, 560), 78, 28, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Мягкое солнце и пушистые облака
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+          ctx.beginPath();
+          ctx.arc(160, 82, 46, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+          for (let cx = 80; cx < lvl.width; cx += 230) {
+            const cy = 62 + ((cx / 230) % 2) * 24;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+            ctx.arc(cx + 22, cy - 8, 26, 0, Math.PI * 2);
+            ctx.arc(cx + 46, cy, 20, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Далёкие холмы и силуэт замка на горизонте
+        ctx.fillStyle = isNight ? '#162436' : '#18362B';
+        ctx.beginPath();
+        ctx.moveTo(0, lvl.height);
+        for (let hx = 0; hx <= lvl.width + 120; hx += 120) {
+          ctx.quadraticCurveTo(hx + 60, lvl.height - 155 - ((hx / 120) % 2) * 35, hx + 120, lvl.height - 105);
+        }
+        ctx.lineTo(lvl.width, lvl.height);
+        ctx.closePath();
+        ctx.fill();
+
+        for (let tx = 280; tx < lvl.width; tx += 460) {
+          ctx.fillStyle = isNight ? '#111A29' : '#122921';
+          ctx.fillRect(tx, lvl.height - 210, 48, 120);
+          ctx.fillRect(tx + 48, lvl.height - 180, 62, 90);
+          ctx.fillRect(tx + 110, lvl.height - 224, 42, 134);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.5)';
+          ctx.fillRect(tx + 18, lvl.height - 184, 10, 14);
+          ctx.fillRect(tx + 125, lvl.height - 196, 10, 14);
         }
       } else if (lvl.bgStyle === 'city') {
         const floorTop = lvl.floorTop ?? Math.floor(lvl.height * 0.44);
-        // Городское ночное небо и силуэты многоэтажек на заднем фоне
         const skyG = ctx.createLinearGradient(0, 0, 0, floorTop);
-        skyG.addColorStop(0, '#0F172A');
-        skyG.addColorStop(1, '#1E293B');
+        skyG.addColorStop(0, '#0B1220');
+        skyG.addColorStop(1, '#1A273E');
         ctx.fillStyle = skyG;
         ctx.fillRect(0, 0, lvl.width, floorTop);
 
@@ -1808,6 +1941,22 @@ export default function ArcadeEngineCanvas({
                 ctx.fillRect(wx, wy, 7, 8);
               }
             }
+          }
+          // Мемные билборды на фасадах кибер-квартала!
+          if (bi % 4 === 1 && bh > 86) {
+            const meme = MEME_POOL[(bi * 3) % MEME_POOL.length];
+            const mImg = getLoadedSpriteImage(meme.imageUrl);
+            const mbY = by + 10;
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(bx + 2, mbY, 74, 34);
+            ctx.strokeStyle = '#21A038';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bx + 2, mbY, 74, 34);
+            if (mImg) ctx.drawImage(mImg, bx + 5, mbY + 3, 28, 28);
+            ctx.fillStyle = '#4ADE80';
+            ctx.font = 'bold 9px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(meme.shortTag.slice(0, 8), bx + 36, mbY + 20);
           }
         }
 
@@ -1851,22 +2000,31 @@ export default function ArcadeEngineCanvas({
           }
         }
       } else if (lvl.bgStyle === 'mansion') {
-        // Тёплый паркет старого особняка + бордюр стен + ковровая дорожка + свет канделябров
+        // Тёплый паркет старого особняка + бордюр стен + ковровая дорожка + мемные портреты
         ctx.fillStyle = '#2B1F18';
         ctx.fillRect(0, 0, lvl.width, lvl.height);
-        for (let ty = 32, r = 0; ty < lvl.height - 24; ty += 24, r += 1) {
+        for (let ty = 48, r = 0; ty < lvl.height - 24; ty += 24, r += 1) {
           const off = (r % 2) * 28;
           for (let tx = -off; tx < lvl.width; tx += 56) {
             ctx.fillStyle = (Math.floor(tx / 56) + r) % 2 === 0 ? '#3E2C20' : '#35251A';
             ctx.fillRect(tx + 1, ty + 1, 54, 22);
           }
         }
-        // Тёмный каменный периметр стен усадьбы сверху/снизу
-        ctx.fillStyle = '#1B1410';
-        ctx.fillRect(0, 0, lvl.width, 32);
+        // Стена холла сверху с позолоченными мем-портретами (с запасом под прокрутку камеры)
+        ctx.fillStyle = '#1E1510';
+        ctx.fillRect(0, 0, lvl.width, 64);
         ctx.fillRect(0, lvl.height - 24, lvl.width, 24);
-        ctx.fillStyle = '#78573E';
-        ctx.fillRect(0, 30, lvl.width, 4);
+        ctx.fillStyle = '#8B6244';
+        ctx.fillRect(0, 62, lvl.width, 4);
+        for (let px = 88, pi = 0; px < lvl.width - 80; px += 190, pi += 1) {
+          const meme = MEME_POOL[(pi * 2) % MEME_POOL.length];
+          const pImg = getLoadedSpriteImage(meme.imageUrl);
+          ctx.fillStyle = '#D9A74A';
+          ctx.fillRect(px - 3, 23, 42, 36);
+          ctx.fillStyle = '#141413';
+          ctx.fillRect(px, 26, 36, 30);
+          if (pImg) ctx.drawImage(pImg, px, 26, 36, 30);
+        }
         // Ковровая дорожка через холл
         const midY = Math.floor(lvl.height / 2) - 46;
         ctx.fillStyle = '#5B1E28';
@@ -1883,10 +2041,40 @@ export default function ArcadeEngineCanvas({
           ctx.fillRect(gx - 140, midY - 95, 280, 280);
         }
       } else if (lvl.bgStyle === 'cave') {
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        for (let cx = 20; cx < lvl.width; cx += 90) {
-          ctx.fillRect(cx, 0, 16, 26 + (cx % 3) * 14);
+        const isWarm = /2|3|1/.test(lvl.bg?.slice(1, 2) ?? '2');
+        const cg = ctx.createLinearGradient(0, 0, 0, lvl.height);
+        cg.addColorStop(0, '#140F16');
+        cg.addColorStop(0.55, lvl.bg || '#26181A');
+        cg.addColorStop(1, isWarm ? '#3B1912' : '#162834');
+        ctx.fillStyle = cg;
+        ctx.fillRect(0, 0, lvl.width, lvl.height);
+        // Подземные каменные арки и колонны
+        for (let ax = 40; ax < lvl.width; ax += 200) {
+          ctx.fillStyle = 'rgba(15, 15, 18, 0.45)';
+          ctx.fillRect(ax, 0, 32, lvl.height);
+          ctx.beginPath();
+          ctx.arc(ax + 100, 90, 68, Math.PI, 0);
+          ctx.lineWidth = 18;
+          ctx.strokeStyle = 'rgba(15, 15, 18, 0.36)';
+          ctx.stroke();
         }
+        // Сталактиты сверху
+        ctx.fillStyle = '#120D10';
+        for (let cx = 20; cx < lvl.width; cx += 64) {
+          const sh = 24 + ((cx * 7) % 36);
+          ctx.beginPath();
+          ctx.moveTo(cx, 0);
+          ctx.lineTo(cx + 26, 0);
+          ctx.lineTo(cx + 13, sh);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Отблески магмы / кристаллов снизу
+        const glow = ctx.createLinearGradient(0, lvl.height - 90, 0, lvl.height);
+        glow.addColorStop(0, 'rgba(249, 115, 22, 0)');
+        glow.addColorStop(1, isWarm ? 'rgba(249, 115, 22, 0.22)' : 'rgba(56, 189, 248, 0.18)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, lvl.height - 90, lvl.width, 90);
       }
 
       if (world.mode === 'brawler') {
@@ -2140,23 +2328,28 @@ export default function ArcadeEngineCanvas({
         } else if (w.kind === 'panel' || w.kind === 'dialog') {
           const pw = Math.round(w.w ?? 260);
           const ph = Math.round(w.h ?? 64);
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(x, y, pw, ph, 10);
           ctx.fillStyle = bg;
-          ctx.fillRect(x, y, pw, ph);
+          ctx.fill();
           ctx.strokeStyle = w.kind === 'dialog' ? accent : '#40403C';
           ctx.lineWidth = w.kind === 'dialog' ? 2 : 1;
-          ctx.strokeRect(x, y, pw, ph);
+          ctx.stroke();
+          ctx.restore();
           ctx.fillStyle = '#F4F4F2';
           ctx.font = '500 12px "Inter", sans-serif';
           ctx.textAlign = 'left';
           const lines = txt.split('\n');
           let ly = y + 20;
+          const wrapW = w.id === 'ui_dialog' ? pw - 62 : pw - 20;
           for (const rawLine of lines) {
             const words = rawLine.split(' ');
             let curLine = '';
             for (const word of words) {
               const test = curLine ? `${curLine} ${word}` : word;
-              if (ctx.measureText(test).width > pw - 20 && curLine) {
-                if (ly <= y + ph - 8) ctx.fillText(curLine, x + 10, ly);
+              if (ctx.measureText(test).width > wrapW && curLine) {
+                if (ly <= y + ph - 8) ctx.fillText(curLine, x + 12, ly);
                 curLine = word;
                 ly += 16;
               } else {
@@ -2164,18 +2357,22 @@ export default function ArcadeEngineCanvas({
               }
             }
             if (curLine && ly <= y + ph - 8) {
-              ctx.fillText(curLine, x + 10, ly);
+              ctx.fillText(curLine, x + 12, ly);
               ly += 16;
             }
           }
         } else if (w.kind === 'button') {
           const bw = Math.round(w.w ?? 128);
           const bh = Math.round(w.h ?? 30);
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(x, y, bw, bh, 8);
           ctx.fillStyle = w.bg || accent;
-          ctx.fillRect(x, y, bw, bh);
-          ctx.strokeStyle = '#9BE2B0';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
           ctx.lineWidth = 1;
-          ctx.strokeRect(x, y, bw, bh);
+          ctx.stroke();
+          ctx.restore();
           ctx.fillStyle = '#FFFFFF';
           ctx.font = '600 12px "Inter", sans-serif';
           ctx.textAlign = 'center';
@@ -2189,6 +2386,37 @@ export default function ArcadeEngineCanvas({
           ctx.fillStyle = w.color || '#F4F4F2';
           ctx.fillText(txt, x, y);
         }
+      }
+
+      // Мем-реакция (всплывающая карточка на убийствах и боссах)
+      if (memeToast) {
+        const mImg = getLoadedSpriteImage(memeToast.meme.imageUrl);
+        const tw = 216;
+        const th = 50;
+        const tx = VIEW_W - tw - 12;
+        const ty = activeBoss ? 42 : 12;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(tx, ty, tw, th, 10);
+        ctx.fillStyle = 'rgba(20, 22, 26, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = '#21A038';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (mImg) {
+          ctx.beginPath();
+          ctx.roundRect(tx + 6, ty + 6, 38, 38, 6);
+          ctx.clip();
+          ctx.drawImage(mImg, tx + 6, ty + 6, 38, 38);
+        }
+        ctx.restore();
+        ctx.fillStyle = '#4ADE80';
+        ctx.font = 'bold 10px "Inter", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(memeToast.meme.name.toUpperCase(), tx + 52, ty + 18);
+        ctx.fillStyle = '#F4F4F2';
+        ctx.font = '600 11px "Inter", sans-serif';
+        ctx.fillText(memeToast.meme.phrase.slice(0, 26), tx + 52, ty + 36);
       }
     };
 

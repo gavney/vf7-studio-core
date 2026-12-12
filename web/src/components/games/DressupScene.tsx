@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Shuffle, Zap } from 'lucide-react';
 import type { DressupConfig, HeroSkin } from '../../types/game';
+import { MEME_POOL } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
+
+const CAR_MEME_DECALS = [
+  { id: 'none', label: 'Без наклейки', tag: '', meme: null },
+  { id: 'mognu', label: 'МОГНУ GT', tag: 'МОГНУ', meme: MEME_POOL[2] },
+  { id: 'm67', label: '67 TURBO', tag: '67!', meme: MEME_POOL[1] },
+  { id: 'chinazes', label: 'ЧИНАЗЕС', tag: 'ЧИНАЗЕС', meme: MEME_POOL[7] },
+  { id: 'voronin', label: 'ЕГИПЕТСКАЯ СИЛА', tag: 'ВОРОНИН', meme: MEME_POOL[0] },
+  { id: 'stonks', label: 'STONKS PRO', tag: 'STONKS', meme: MEME_POOL[11] },
+];
 
 interface DressupSceneProps {
   dressupData: DressupConfig;
@@ -73,6 +83,8 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
   const [raceShield, setRaceShield] = useState(() => (isWinterTire ? 4 : 3));
   const [raceObjs, setRaceObjs] = useState<Array<{ id: number; lane: number; y: number; kind: 'cone' | 'bolt' }>>([]);
   const [raceFinished, setRaceFinished] = useState(false);
+  const [carDecalIdx, setCarDecalIdx] = useState(1);
+  const activeDecal = CAR_MEME_DECALS[carDecalIdx % CAR_MEME_DECALS.length];
   const carLaneRef = useRef(1);
   const nitroRef = useRef(false);
   const nextObjId = useRef(1);
@@ -246,6 +258,16 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
               )}
             </div>
           ))}
+
+          {raceObjs.length >= 0 && activeDecal.meme && (
+            <div className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-2 rounded-[10px] bg-[#0F141C]/90 border border-[#21A038] px-2.5 py-1.5 shadow-lg">
+              <img src={activeDecal.meme.imageUrl} alt={activeDecal.meme.name} className="w-8 h-8 rounded-[6px] object-cover shrink-0" />
+              <div className="leading-tight">
+                <div className="text-[10px] font-bold text-[#4ADE80]">РАДИО · {activeDecal.label}</div>
+                <div className="text-[10px] text-[#E2E8F0]">{activeDecal.meme.phrase.slice(0, 28)}</div>
+              </div>
+            </div>
+          )}
 
           {raceFinished && (
             <div className="absolute inset-0 bg-[#0B0F17]/90 flex flex-col items-center justify-center gap-3 p-4 text-center z-20">
@@ -482,11 +504,19 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
               <path d="M362 118 L418 102 L418 138 L360 124 Z" fill="url(#headBeam)" />
               <path d="M51 107 L64 109 L62 116 L50 114 Z" fill="#EF4444" />
 
-              {/* Код болида на двери */}
-              <rect x="150" y="102" width="32" height="12" rx="3" fill="#090D14" fillOpacity="0.7" />
-              <text x="166" y="111" textAnchor="middle" fill="#F8FAFC" fontSize="8" fontFamily="monospace" fontWeight="bold">
+              {/* Код болида и мем-наклейка на двери */}
+              <rect x="150" y="102" width="32" height="12" rx="3" fill="#090D14" fillOpacity="0.78" />
+              <text x="166" y="111" textAnchor="middle" fill="#F8FAFC" fontSize="7.5" fontFamily="monospace" fontWeight="bold">
                 {activeSkin.code}
               </text>
+              {activeDecal.tag && (
+                <rect x="188" y="102" width="54" height="12" rx="3" fill="#21A038" fillOpacity="0.95" />
+              )}
+              {activeDecal.tag && (
+                <text x="215" y="110.5" textAnchor="middle" fill="#FFFFFF" fontSize="6.8" fontFamily="sans-serif" fontWeight="bold">
+                  {activeDecal.tag}
+                </text>
+              )}
 
               {/* Колёсные арки, резина, тормозные диски с суппортом и 5-спицевые литые диски */}
               {[110, 304].map((wx) => (
@@ -625,6 +655,37 @@ export const DressupScene: React.FC<DressupSceneProps> = ({
               </div>
             </div>
           ))}
+
+          {isCarMode && (
+            <div className="space-y-1.5">
+              <div className="text-[12px] text-[#94A3B8] font-medium">Мем-наклейка и радио</div>
+              <div className="flex flex-wrap gap-1.5">
+                {CAR_MEME_DECALS.map((dc, idx) => {
+                  const active = idx === carDecalIdx;
+                  return (
+                    <button
+                      key={dc.id}
+                      type="button"
+                      onClick={() => {
+                        soundFx.click();
+                        setCarDecalIdx(idx);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-[10px] text-[11.5px] font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#1E823A] text-white border-[#4ADE80]'
+                          : 'bg-[#1F252E] text-[#E2E8F0] border-[#333C4A] hover:border-[#64748B]'
+                      }`}
+                    >
+                      {dc.meme && (
+                        <img src={dc.meme.imageUrl} alt="" className="w-4 h-4 rounded-[4px] object-cover" />
+                      )}
+                      {dc.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

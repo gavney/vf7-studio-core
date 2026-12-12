@@ -149,9 +149,9 @@ export const FirestoneRpgScene: React.FC<FirestoneRpgSceneProps> = ({
           setPhase(config.introCutscene.length > 0 ? 'intro' : 'battle');
           return 100;
         }
-        return Math.min(100, prev + 16);
+        return Math.min(100, prev + 28);
       });
-    }, 150);
+    }, 90);
     return () => window.clearInterval(t);
   }, [phase, config.introCutscene.length]);
 

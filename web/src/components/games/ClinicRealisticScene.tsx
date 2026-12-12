@@ -1,7 +1,53 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ClipboardList, RotateCcw, Sparkles } from 'lucide-react';
 import type { ClinicConfig, HeroSkin } from '../../types/game';
+import { MEME_POOL } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
+
+const CLINIC_MEME_PATIENTS = [
+  {
+    meme: MEME_POOL[0], // Лёня Воронин
+    dentistName: 'Лёня Воронин',
+    dentistQuote: '«Египетская сила! Котлета из холодильника была слишком твёрдой — спасайте зубы!»',
+    doctorName: 'Лёня Воронин',
+    doctorQuote: '«Съел холодную окрошку из холодильника ночью — температура 38.6°C!»',
+  },
+  {
+    meme: MEME_POOL[3], // Альтушка
+    dentistName: 'Альтушка',
+    dentistQuote: '«После трёх банок бабл-ти и конфет нужен срочный дантист!»',
+    doctorName: 'Альтушка с Госуслуг',
+    doctorQuote: '«Перегуляла под дождём в косухе, замеряй пульс и дай витаминку!»',
+  },
+  {
+    meme: MEME_POOL[5], // Скуф
+    dentistName: 'Скуф-танковый',
+    dentistQuote: '«От крепкого чая и сухариков к танкам зубы потемнели, док!»',
+    doctorName: 'Скуф',
+    doctorQuote: '«Засиделся за компьютером, спина ноет и усталость — проверь сердце!»',
+  },
+  {
+    meme: MEME_POOL[14], // Гарольд
+    dentistName: 'Гарольд (Терплю)',
+    dentistQuote: '«Улыбаюсь на камеру, но кариес ноет уже неделю!»',
+    doctorName: 'Гарольд',
+    doctorQuote: '«Всё в порядке, я просто терплю 39.1°C и царапину на руке!»',
+  },
+  {
+    meme: MEME_POOL[4], // Грязнулька
+    dentistName: 'Грязнулька',
+    dentistQuote: '«Энергетик и сладкие батончики во дворе сделали своё дело!»',
+    doctorName: 'Грязнулька',
+    doctorQuote: '«Подскользнулась во дворе в пуховике — нужен пластырь и осмотр!»',
+  },
+  {
+    meme: MEME_POOL[9], // Чилловый парень
+    dentistName: 'Чилловый парень',
+    dentistQuote: '«Я просто чиллю в кресле стоматолога, сделай улыбку сияющей.»',
+    doctorName: 'Чилловый парень',
+    doctorQuote: '«Не парюсь, но плановый чек-ап и витаминка не помешают.»',
+  },
+];
 
 interface ToothIssue {
   id: string;
@@ -284,8 +330,15 @@ export const ClinicRealisticScene: React.FC<{
   setClinicWon,
   onWin,
 }) => {
+  const [endlessShift, setEndlessShift] = useState(0);
   const patient = clinicData.patients[patientIdx] ?? clinicData.patients[0];
   const isDentist = /стомат|зуб|дантист/i.test(`${clinicData.clinicName} ${patient.symptom}`);
+  const memePersona = CLINIC_MEME_PATIENTS[(patientIdx + endlessShift) % CLINIC_MEME_PATIENTS.length];
+  const displayPatientName =
+    endlessShift > 0 || /ёжик|робот|кот/i.test(patient.name)
+      ? (isDentist ? memePersona.dentistName : memePersona.doctorName)
+      : `${patient.name} · ${memePersona.meme.name}`;
+  const displayQuote = isDentist ? memePersona.dentistQuote : memePersona.doctorQuote;
 
   const normalizedTools = useMemo(
     () =>
@@ -306,8 +359,6 @@ export const ClinicRealisticScene: React.FC<{
     buildDoctorSymptoms(patientIdx, clinicData.tools)
   );
   const [sparkFx, setSparkFx] = useState<{ x: number; y: number; text: string } | null>(null);
-
-  const [endlessShift, setEndlessShift] = useState(0);
 
   useEffect(() => {
     setToothIssues(buildDentistIssues(patientIdx + endlessShift, clinicData.tools));
@@ -360,7 +411,8 @@ export const ClinicRealisticScene: React.FC<{
     setClinicStreak(nextStreak);
     setClinicScore((s) => s + 80 * nextStreak);
     setClinicFeedback(null);
-    setSparkFx({ x: fxX, y: fxY, text: 'Вылечено!' });
+    const fxLabel = nextStreak >= 3 ? `${memePersona.meme.shortTag}! +${80 * nextStreak}` : 'Вылечено!';
+    setSparkFx({ x: fxX, y: fxY, text: fxLabel });
     window.setTimeout(() => setSparkFx(null), 650);
 
     if (isDentist) {
@@ -386,15 +438,22 @@ export const ClinicRealisticScene: React.FC<{
 
   const breathDirty = isDentist && toothIssues.some((t) => t.kind === 'breath' && !t.healed);
 
+  const bgSceneUrl = isDentist ? '/assets/scenes/dentist-room.jpg' : '/assets/scenes/doctor-room.jpg';
+
   return (
-    <div className="relative w-full h-full min-h-[540px] flex flex-col justify-between rounded-[14px] overflow-hidden bg-gradient-to-b from-[#7C6BA8] via-[#A494C9] to-[#D8E7DC] border border-[#3B4252] text-white select-none">
+    <div
+      className="relative w-full h-full min-h-[540px] flex flex-col justify-between rounded-[14px] overflow-hidden border border-[#3B4252] text-white select-none bg-cover bg-center"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(16, 20, 28, 0.25) 0%, rgba(16, 20, 28, 0.08) 60%, rgba(16, 20, 28, 0.28) 100%), url('${bgSceneUrl}')`,
+      }}
+    >
       {/* Верхний HUD приёма */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#1B1E2B]/85 backdrop-blur-xs border-b border-white/10 text-[12px] z-20">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#1B1E2B]/88 backdrop-blur-xs border-b border-white/15 text-[12px] z-20">
         <div className="flex items-center gap-2.5">
           <span className="px-2.5 py-0.5 rounded-full bg-[#21A038] text-white font-semibold text-[11px]">
             {clinicData.clinicName}
           </span>
-          <span className="font-semibold text-[13.5px] text-white">{patient.name}</span>
+          <span className="font-semibold text-[13.5px] text-white">{displayPatientName}</span>
           <span className="hidden sm:inline text-[#CBD5E1] text-[11.5px]">
             — {patient.symptom}
           </span>
@@ -413,10 +472,30 @@ export const ClinicRealisticScene: React.FC<{
         </div>
       </div>
 
-      {/* Центральный кабинет с пациентом + медкартой справа */}
+      {/* Центральный кабинет с пациентом + карточкой мема слева + медкартой справа */}
       <div className="relative flex-1 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
-        {/* Медкарта-чек-лист в правом верхнем углу (как на скриншоте дантиста) */}
-        <div className="hidden sm:block absolute top-3 right-3 z-20 w-[196px] rounded-[14px] bg-[#E8FBF1] border-[3px] border-[#21A038] text-[#1E293B] p-2.5 shadow-xl">
+        {/* Карточка пациента с мемом слева */}
+        <div className="hidden md:flex flex-col gap-2 absolute top-3 left-3 z-20 w-[205px] rounded-[14px] bg-white/95 border-2 border-[#21A038] text-[#141413] p-2.5 shadow-xl">
+          <div className="flex items-center gap-2">
+            <img
+              src={memePersona.meme.imageUrl}
+              alt={memePersona.meme.name}
+              className="w-11 h-11 rounded-[10px] object-cover border border-[#CBD5E1] shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#14532D] truncate">{displayPatientName}</div>
+              <div className="text-[10px] text-[#64748B] font-mono-num">
+                {endlessShift > 0 ? `Смена #${endlessShift + 1}` : 'Живая очередь'}
+              </div>
+            </div>
+          </div>
+          <p className="text-[10.5px] leading-snug text-[#334155] bg-[#F1F5F9] rounded-[8px] px-2 py-1.5">
+            {displayQuote}
+          </p>
+        </div>
+
+        {/* Медкарта-чек-лист в правом верхнем углу */}
+        <div className="hidden sm:block absolute top-3 right-3 z-20 w-[196px] rounded-[14px] bg-[#E8FBF1]/95 border-[3px] border-[#21A038] text-[#1E293B] p-2.5 shadow-xl">
           <div className="flex items-center gap-1.5 pb-1.5 mb-1.5 border-b border-[#BCE3CC] font-bold text-[11.5px] text-[#14532D]">
             <ClipboardList className="w-4 h-4 text-[#21A038]" />
             <span>План лечения</span>
@@ -610,94 +689,76 @@ export const ClinicRealisticScene: React.FC<{
             )}
           </svg>
         ) : (
-          /* Реалистичный терапевтический приём: пациент в кресле с интерактивными зонами симптомов */
-          <svg
-            viewBox="0 0 340 310"
-            className="w-full max-w-[400px] h-auto drop-shadow-[0_14px_28px_rgba(0,0,0,0.3)]"
-          >
-            <rect x="35" y="18" width="270" height="275" rx="20" fill="#F8FAFC" fillOpacity="0.14" stroke="#FFFFFF" strokeOpacity="0.2" />
-            {/* Монитор ЭКГ в кабинете */}
-            <rect x="24" y="26" width="84" height="44" rx="8" fill="#0F172A" stroke="#334155" strokeWidth="2" />
-            <polyline
-              fill="none"
-              stroke={patientHealth >= 90 ? '#4ADE80' : '#F59E0B'}
-              strokeWidth="2.2"
-              points="30,48 44,48 50,35 56,60 62,40 68,48 100,48"
-            />
+          /* Интерактивный реалистичный терапевтический осмотр на базе фото пациента + мед-монитора */
+          <div className="relative w-full max-w-[420px] rounded-[20px] bg-white/95 border-[3px] border-[#21A038] shadow-[0_20px_50px_rgba(15,23,42,0.38)] p-4 text-[#141413]">
+            <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#E2E8F0]">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-pulse" />
+                <span className="text-[12px] font-bold text-[#0F172A]">ЭКГ и диагностика пациента</span>
+              </div>
+              <svg viewBox="0 0 92 26" className="w-20 h-6 bg-[#0F172A] rounded-[6px] p-1">
+                <polyline
+                  fill="none"
+                  stroke={patientHealth >= 90 ? '#4ADE80' : '#F59E0B'}
+                  strokeWidth="2"
+                  points="2,14 16,14 22,5 28,22 34,8 40,14 88,14"
+                />
+              </svg>
+            </div>
 
-            {/* Тело и одежда пациента */}
-            <path d="M88 300 C95 204, 225 204, 232 300 Z" fill={patientColors.shirt} />
-            <path d="M214 218 L266 254 L250 274 L208 242 Z" fill={patientColors.skin} stroke={patientColors.shade} strokeWidth="1.5" />
-            <rect x="142" y="168" width="36" height="38" rx="14" fill={patientColors.shade} />
+            <div className="relative w-full h-[250px] rounded-[16px] overflow-hidden bg-[#0F172A] border border-[#CBD5E1]">
+              <img
+                src={memePersona.meme.imageUrl}
+                alt={displayPatientName}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
 
-            {/* Голова */}
-            <circle cx="160" cy="116" r="56" fill={patientColors.skin} stroke={patientColors.shade} strokeWidth="2" />
-            <path
-              d="M104 104 C104 52, 216 52, 216 104 C196 76, 124 76, 104 104 Z"
-              fill={patientColors.hair}
-            />
-            {[140, 180].map((ex) => (
-              <g key={ex}>
-                <ellipse cx={ex} cy="112" rx="11" ry="12" fill="#FFFFFF" />
-                <circle cx={ex} cy="113" r="6.5" fill={patientColors.eye} />
-                <circle cx={ex} cy="113" r="3" fill="#0F172A" />
-              </g>
-            ))}
-            <path
-              d={patientHealth >= 95 ? 'M144 144 Q160 158 176 144' : 'M146 148 Q160 144 174 148'}
-              stroke="#9F1239"
-              strokeWidth="3"
-              fill="none"
-              strokeLinecap="round"
-            />
+              {/* Кликабельные зоны осмотра прямо по пациенту */}
+              {docSymptoms.map((sym) => {
+                const posClass =
+                  sym.zone === 'forehead'
+                    ? 'top-4 left-1/2 -translate-x-1/2'
+                    : sym.zone === 'mouth'
+                      ? 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'
+                      : sym.zone === 'chest'
+                        ? 'bottom-12 left-1/3 -translate-x-1/2'
+                        : 'bottom-10 right-6';
+                return (
+                  <button
+                    key={sym.id}
+                    type="button"
+                    disabled={sym.healed}
+                    onClick={() => !sym.healed && handleTreatTarget(sym.id, sym.toolKey, sym.x, sym.y)}
+                    className={`absolute ${posClass} px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 shadow-lg transition-transform ${
+                      sym.healed
+                        ? 'bg-[#21A038] text-white border border-[#86EFAC]'
+                        : 'bg-white text-[#0F172A] border-2 border-[#F59E0B] hover:scale-105 cursor-pointer'
+                    }`}
+                  >
+                    <span>
+                      {sym.healed
+                        ? `✓ ${sym.zone === 'forehead' ? '36.6°C' : 'Норма'}`
+                        : sym.zone === 'forehead'
+                          ? '🌡️ 38.6°C'
+                          : sym.zone === 'chest'
+                            ? '🩺 Пульс'
+                            : sym.zone === 'arm'
+                              ? '🩹 Царапина'
+                              : '💊 Витамин'}
+                    </span>
+                  </button>
+                );
+              })}
 
-            {/* Интерактивные зоны симптомов прямо на пациенте */}
-            {docSymptoms.map((sym) => (
-              <g
-                key={sym.id}
-                transform={`translate(${sym.x}, ${sym.y})`}
-                onClick={() => !sym.healed && handleTreatTarget(sym.id, sym.toolKey, sym.x, sym.y)}
-                className={!sym.healed ? 'cursor-pointer' : undefined}
-              >
-                {sym.zone === 'arm' && !sym.healed && (
-                  <>
-                    <path d="M-10 -6 L8 8 M-6 6 L10 -4" stroke="#DC2626" strokeWidth="3.5" strokeLinecap="round" />
-                    <circle r="19" fill="#EF4444" fillOpacity="0.18" stroke="#FCA5A5" strokeDasharray="4 3" />
-                  </>
-                )}
-                {sym.zone === 'arm' && sym.healed && (
-                  <rect x="-14" y="-7" width="28" height="14" rx="5" fill="#FDE68A" stroke="#D97706" strokeWidth="1.5" />
-                )}
-                {sym.zone === 'forehead' && !sym.healed && (
-                  <>
-                    <ellipse rx="24" ry="11" fill="#EF4444" fillOpacity="0.28" stroke="#FCA5A5" strokeDasharray="4 3" />
-                    <text y="3" textAnchor="middle" fill="#FEF2F2" fontSize="9.5" fontWeight="bold">38.6°C</text>
-                  </>
-                )}
-                {sym.zone === 'forehead' && sym.healed && (
-                  <text y="3" textAnchor="middle" fill="#16A34A" fontSize="9.5" fontWeight="bold">36.6°C</text>
-                )}
-                {sym.zone === 'chest' && !sym.healed && (
-                  <>
-                    <circle r="18" fill="#38BDF8" fillOpacity="0.2" stroke="#7DD3FC" strokeDasharray="4 3" />
-                    <text y="4" textAnchor="middle" fill="#E0F2FE" fontSize="11" fontWeight="bold">♥</text>
-                  </>
-                )}
-                {sym.zone === 'mouth' && !sym.healed && (
-                  <circle r="15" fill="#F59E0B" fillOpacity="0.24" stroke="#FDE047" strokeDasharray="4 3" />
-                )}
-              </g>
-            ))}
-
-            {sparkFx && (
-              <g transform={`translate(${sparkFx.x}, ${sparkFx.y})`}>
-                <circle r="20" fill="#4ADE80" opacity="0.35" />
-                <text y="-20" textAnchor="middle" fill="#DCFCE7" fontSize="11" fontWeight="bold">
-                  {sparkFx.text}
-                </text>
-              </g>
-            )}
-          </svg>
+              <div className="absolute bottom-2 inset-x-3 flex items-center justify-between text-white text-[11.5px]">
+                <span className="font-semibold truncate">{displayPatientName}</span>
+                <span className="font-mono-num px-2 py-0.5 rounded-full bg-black/55">
+                  Здоровье {patientHealth}%
+                </span>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Баннер ошибки / подсказки */}

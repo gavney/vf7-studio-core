@@ -416,10 +416,10 @@ export const ChatSimScene: React.FC<ChatSimSceneProps> = ({ config, onWin }) => 
         </div>
 
         {/* Подсказка о прогрессе внизу сайдбара */}
-        <div className="px-3.5 py-2.5 border-t border-[#222335] text-[11px] text-[#64748B] flex items-center justify-between">
+        <div className="px-3.5 py-2.5 border-t border-[#222335] text-[11px] text-[#94A3B8] flex items-center justify-between">
           <span>Открыто концовок:</span>
-          <span className="font-mono-num text-[#22C55E] font-semibold">
-            {totalUnlockedCount} / 6
+          <span className="font-mono-num text-[#4ADE80] font-semibold">
+            {totalUnlockedCount} / {config.threads.length * 2}
           </span>
         </div>
       </aside>

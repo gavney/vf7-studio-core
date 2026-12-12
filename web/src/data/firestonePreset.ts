@@ -46,8 +46,8 @@ export function createStarterIdleRpgConfig(): IdleRpgConfig {
         biome: 'forest',
         waves: [
           { id: 's1-w1', kind: 'mob', enemyName: 'Орк-воин', enemyType: 'orc_axe', hp: 208, goldReward: 11 },
-          { id: 's1-w2', kind: 'mob', enemyName: 'Орк-налётчик', enemyType: 'orc_axe', hp: 245, goldReward: 13 },
-          { id: 's1-w3', kind: 'boss', enemyName: 'Воевода Громм', enemyType: 'orc_boss', hp: 527, goldReward: 38, timerSec: 25 },
+          { id: 's1-w2', kind: 'mob', enemyName: 'Скуф-налётчик', enemyType: 'orc_axe', hp: 245, goldReward: 13 },
+          { id: 's1-w3', kind: 'boss', enemyName: 'Лёня: Египетская Сила', enemyType: 'orc_boss', hp: 527, goldReward: 38, timerSec: 25 },
         ],
       },
       {
@@ -55,9 +55,9 @@ export function createStarterIdleRpgConfig(): IdleRpgConfig {
         name: 'Сумрачная чаща',
         biome: 'ruins',
         waves: [
-          { id: 's2-w1', kind: 'mob', enemyName: 'Орк-убийца', enemyType: 'orc_assassin', hp: 460, goldReward: 22 },
-          { id: 's2-w2', kind: 'miniboss', enemyName: 'Костяной страж', enemyType: 'skeleton', hp: 620, goldReward: 28 },
-          { id: 's2-w3', kind: 'boss', enemyName: 'Владыка теней', enemyType: 'orc_boss', hp: 1150, goldReward: 65, timerSec: 30 },
+          { id: 's2-w1', kind: 'mob', enemyName: 'Кибер-Орк 67', enemyType: 'orc_assassin', hp: 460, goldReward: 22 },
+          { id: 's2-w2', kind: 'miniboss', enemyName: 'Костяной Гарольд', enemyType: 'skeleton', hp: 620, goldReward: 28 },
+          { id: 's2-w3', kind: 'boss', enemyName: 'Лорд Могну', enemyType: 'orc_boss', hp: 1150, goldReward: 65, timerSec: 30 },
         ],
       },
       {

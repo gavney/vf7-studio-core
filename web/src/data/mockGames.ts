@@ -2,7 +2,6 @@ import type { CatalogGame, HeroSkin } from '../types/game';
 import { ARCADE_CATALOG_GAMES } from './arcadeGames';
 import { CHATSIM_CATALOG_GAME } from './chatSimPreset';
 import { FIRESTONE_CATALOG_GAME } from './firestonePreset';
-import { MEME_ARENA_CATALOG_GAME } from './memeArenaPreset';
 
 export const HERO_SKINS: HeroSkin[] = [
   {
@@ -49,7 +48,6 @@ export const HERO_SKINS: HeroSkin[] = [
 
 export const INITIAL_GAMES: CatalogGame[] = [
   FIRESTONE_CATALOG_GAME,
-  MEME_ARENA_CATALOG_GAME,
   CHATSIM_CATALOG_GAME,
   ...ARCADE_CATALOG_GAMES,
   {

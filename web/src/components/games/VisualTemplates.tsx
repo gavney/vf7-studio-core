@@ -9,6 +9,7 @@ import type {
   MatchConfig,
   MergeConfig,
 } from '../../types/game';
+import { MEME_POOL } from '../../data/memes';
 import { soundFx } from '../../utils/soundFx';
 import { ClinicRealisticScene } from './ClinicRealisticScene';
 
@@ -159,24 +160,41 @@ export const ClickerScene: React.FC<{
     '/assets/hd/hd-item-crown.png',
   ];
 
+  const bakeryCustomer = MEME_POOL[(stage + Math.floor(clickScore / 35)) % 9];
+  const customerQuote =
+    bakeryCustomer.id === 'voronin'
+      ? '«Египетская сила, дайте свежую сдобу!»'
+      : bakeryCustomer.id === 'meme67'
+        ? '«Заказываю ровно 67 тёплых булочек!»'
+        : bakeryCustomer.id === 'chinazes'
+          ? '«Аромат на весь район — чиназес!»'
+          : `«${bakeryCustomer.phrase}»`;
+
   return (
-    <div className="relative w-full h-full min-h-[460px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-gradient-to-b from-[#1B1722] to-[#141418] border border-[#302B3B] text-[#F4F4F2] select-none">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2C2736] pb-3 text-[12px]">
+    <div
+      className="relative w-full h-full min-h-[490px] flex flex-col justify-between p-4 sm:p-5 rounded-[14px] overflow-hidden border border-[#5B402D] text-[#F4F4F2] select-none bg-cover bg-center"
+      style={{
+        backgroundImage: isBakery
+          ? `linear-gradient(180deg, rgba(24, 16, 12, 0.72) 0%, rgba(28, 18, 13, 0.56) 55%, rgba(20, 14, 11, 0.88) 100%), url('/assets/scenes/bakery-bg.jpg')`
+          : 'linear-gradient(180deg, #1B1722 0%, #141418 100%)',
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3 text-[12px]">
         <div className="flex items-center gap-2 font-mono-num">
           <img src={mainAsset} alt="" className="w-5 h-5 object-contain" />
-          <span className="text-[#CBD5E1]">
+          <span className="text-[#FDE68A]">
             {clickerData.resourceName}:{' '}
             <b className="text-white text-[15px]">{clickScore}</b> / {currentTarget}
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-[#21A038]/20 text-[#4ADE80] border border-[#21A038]/40 text-[10.5px]">
+          <span className="px-2 py-0.5 rounded-full bg-[#21A038]/80 text-white border border-[#4ADE80]/50 text-[10.5px]">
             Этап {stage}{prestigeMult > 1 ? ` · Престиж x${prestigeMult}` : ''}
           </span>
         </div>
         <div className="flex items-center gap-3 font-mono-num">
-          <span className="px-2.5 py-0.5 rounded-full bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[#FACC15]">
+          <span className="px-2.5 py-0.5 rounded-full bg-[#F59E0B]/25 border border-[#F59E0B]/55 text-[#FDE047] font-semibold">
             Комбо x{comboMult}
           </span>
-          <span className="text-[#4ADE80]">
+          <span className="text-[#86EFAC] font-semibold">
             +{perClick * comboMult * prestigeMult}/клик · +{perSec * prestigeMult}/сек
           </span>
         </div>
@@ -184,13 +202,13 @@ export const ClickerScene: React.FC<{
 
       {/* Прогресс-бар цели + комбо */}
       <div className="grid grid-cols-12 gap-2 mt-3 items-center">
-        <div className="col-span-9 h-3 rounded-full bg-[#24202C] overflow-hidden border border-[#383145]">
+        <div className="col-span-9 h-3 rounded-full bg-black/50 overflow-hidden border border-white/15">
           <div
             className="h-full bg-gradient-to-r from-[#21A038] to-[#4ADE80] transition-all"
             style={{ width: `${progress}%` }}
           />
         </div>
-        <div className="col-span-3 h-3 rounded-full bg-[#24202C] overflow-hidden border border-[#383145]">
+        <div className="col-span-3 h-3 rounded-full bg-black/50 overflow-hidden border border-white/15">
           <div
             className="h-full bg-[#F59E0B] transition-all"
             style={{ width: `${comboMeter}%` }}
@@ -198,44 +216,83 @@ export const ClickerScene: React.FC<{
         </div>
       </div>
 
-      {/* Центральный стенд клика */}
-      <div className="my-auto flex flex-col items-center justify-center gap-3 py-4 relative">
-        {bonusVisible && (
-          <button
-            type="button"
-            onClick={handleBonusSpark}
-            className="px-3.5 py-1.5 rounded-full bg-[#FACC15] text-[#141413] font-mono-num text-[12px] font-bold flex items-center gap-1.5 cursor-pointer shadow-lg animate-bounce"
-          >
-            <Zap className="w-3.5 h-3.5" />
-            Золотой бонус +{Math.max(10, perClick * 10 * prestigeMult)}
-          </button>
-        )}
-
-        <div className="relative flex items-center justify-center">
-          {clickPopups.map((pop) => (
-            <span
-              key={pop.id}
-              className="pointer-events-none absolute left-1/2 top-0 font-mono-num text-[16px] font-bold text-[#4ADE80] z-10"
-              style={{ transform: `translate(${pop.x}px, ${pop.y}px)` }}
-            >
-              {pop.text}
-            </span>
-          ))}
-          <button
-            type="button"
-            onClick={handleTap}
-            className="w-40 h-40 rounded-full bg-gradient-to-br from-[#2B2238] via-[#221D2D] to-[#1A1624] hover:brightness-110 active:scale-95 border-2 border-[#4ADE80]/50 shadow-[0_0_40px_rgba(33,160,56,0.18)] flex flex-col items-center justify-center gap-1 cursor-pointer transition-transform"
-          >
-            <img src={mainAsset} alt={clickerData.resourceName} className="w-20 h-20 object-contain drop-shadow-md" />
-            <span className="font-mono-num text-[13px] font-bold text-[#4ADE80]">
-              +{perClick * comboMult * prestigeMult}
-            </span>
-          </button>
+      {/* Центральный прилавок + мемный покупатель в очереди */}
+      <div className="my-auto grid grid-cols-1 md:grid-cols-12 gap-4 items-center py-4">
+        <div className="hidden md:flex md:col-span-4 flex-col gap-2 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/15 p-3">
+          <div className="flex items-center gap-2.5">
+            <img
+              src={bakeryCustomer.imageUrl}
+              alt={bakeryCustomer.name}
+              className="w-12 h-12 rounded-[10px] object-cover border border-[#FACC15]/60 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase tracking-wider text-[#FACC15] font-mono-num">
+                Гость пекарни
+              </div>
+              <div className="text-[13px] font-bold text-white truncate">{bakeryCustomer.name}</div>
+            </div>
+          </div>
+          <p className="text-[11.5px] text-[#E2E8F0] leading-snug bg-white/5 rounded-[8px] px-2.5 py-2">
+            {customerQuote}
+          </p>
         </div>
 
-        <span className="text-[12px] text-[#94A3B8]">
-          Нажимайте на {clickerData.resourceName.toLowerCase()} для комбо x3 и открывайте новые этапы!
-        </span>
+        <div className="md:col-span-4 flex flex-col items-center justify-center gap-2.5 relative">
+          {bonusVisible && (
+            <button
+              type="button"
+              onClick={handleBonusSpark}
+              className="px-3.5 py-1.5 rounded-full bg-[#FACC15] text-[#141413] font-mono-num text-[12px] font-bold flex items-center gap-1.5 cursor-pointer shadow-lg animate-bounce"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Золотой бонус +{Math.max(10, perClick * 10 * prestigeMult)}
+            </button>
+          )}
+
+          <div className="relative flex items-center justify-center">
+            {clickPopups.map((pop) => (
+              <span
+                key={pop.id}
+                className="pointer-events-none absolute left-1/2 top-0 font-mono-num text-[17px] font-bold text-[#FDE047] drop-shadow z-10"
+                style={{ transform: `translate(${pop.x}px, ${pop.y}px)` }}
+              >
+                {pop.text}
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={handleTap}
+              className="w-40 h-40 rounded-full bg-gradient-to-br from-[#F59E0B]/30 via-[#2B1F16]/85 to-[#1A130F]/95 hover:brightness-110 active:scale-95 border-2 border-[#FDE047]/65 shadow-[0_14px_40px_rgba(0,0,0,0.55)] flex flex-col items-center justify-center gap-1 cursor-pointer transition-transform"
+            >
+              <img src={mainAsset} alt={clickerData.resourceName} className="w-20 h-20 object-contain drop-shadow-md" />
+              <span className="font-mono-num text-[13px] font-bold text-[#4ADE80]">
+                +{perClick * comboMult * prestigeMult}
+              </span>
+            </button>
+          </div>
+
+          <span className="text-[11.5px] text-[#FDE68A] text-center bg-black/45 px-3 py-1 rounded-full">
+            Кликай для комбо x3 и открывай новые этапы!
+          </span>
+        </div>
+
+        <div className="hidden md:flex md:col-span-4 flex-col gap-2 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/15 p-3 text-[11.5px]">
+          <div className="text-[10.5px] font-mono-num uppercase tracking-wider text-[#4ADE80]">
+            Статус смены
+          </div>
+          <div className="flex justify-between text-[#E2E8F0]">
+            <span>Прогресс цели:</span>
+            <strong className="font-mono-num text-white">{progress}%</strong>
+          </div>
+          <div className="flex justify-between text-[#E2E8F0]">
+            <span>Множитель комбо:</span>
+            <strong className="font-mono-num text-[#FACC15]">x{comboMult}</strong>
+          </div>
+          <div className="flex justify-between text-[#E2E8F0]">
+            <span>Авто-выпечка:</span>
+            <strong className="font-mono-num text-[#4ADE80]">{perSec * prestigeMult}/с</strong>
+          </div>
+        </div>
       </div>
 
       {clickWon && (
@@ -553,15 +610,22 @@ export const BuilderScene: React.FC<{
     }
   };
 
+  const farmBuyer = MEME_POOL[(plots.filter(Boolean).length + (resources >= 60 ? 11 : 0)) % MEME_POOL.length];
+
   return (
-    <div className="relative w-full h-full min-h-[440px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-gradient-to-b from-[#17281D] to-[#111C15] border border-[#2C4434] text-[#F4F4F2] select-none">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#283F30] pb-3 text-[12px]">
-        <div className="flex items-center gap-3 font-mono-num">
+    <div
+      className="relative w-full h-full min-h-[490px] flex flex-col justify-between p-4 sm:p-5 rounded-[14px] overflow-hidden border border-[#2C4434] text-[#F4F4F2] select-none bg-cover bg-center"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(17, 29, 20, 0.45) 0%, rgba(18, 34, 21, 0.35) 50%, rgba(16, 26, 18, 0.85) 100%), url('/assets/scenes/farm-bg.jpg')`,
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/20 text-[12px]">
+        <div className="flex items-center gap-3 font-mono-num bg-black/50 px-3 py-1.5 rounded-full backdrop-blur-xs">
           <span className="flex items-center gap-1.5 text-[#E2E8F0]">
             <img src="/assets/hd/hd-item-apple.png" alt="" className="w-5 h-5 object-contain" />
             {builderData.resourceLabel}: <b className="text-white text-[15px]">{resources}</b>
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-[#1E823A]/25 text-[#4ADE80] border border-[#1E823A]/40">
+          <span className="px-2 py-0.5 rounded-full bg-[#21A038] text-white text-[11px]">
             +{totalIncome} / 1.5с
           </span>
         </div>
@@ -571,48 +635,71 @@ export const BuilderScene: React.FC<{
             soundFx.click();
             setResources((r) => r + 6);
           }}
-          className="px-3.5 py-1.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12px] font-semibold cursor-pointer"
+          className="px-4 py-1.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12px] font-semibold cursor-pointer shadow-md"
         >
           + Собрать урожай (+6)
         </button>
       </div>
 
-      {/* Изометрическая 3x3 поляна */}
-      <div className="my-auto py-3 flex flex-col items-center gap-2">
-        <div className="grid grid-cols-3 gap-2.5 p-3 rounded-[16px] bg-[#213B29] border-2 border-[#365D42] max-w-[360px] w-full shadow-inner">
-          {plots.map((bId, idx) => {
-            const b = builderData.buildings.find((x) => x.id === bId);
-            return (
-              <button
-                key={idx}
-                type="button"
-                title={b ? 'Нажми для сноса (+50%)' : 'Поставить постройку'}
-                onClick={() => handlePlotClick(idx)}
-                className={`h-24 rounded-[12px] border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all relative overflow-hidden ${
-                  b
-                    ? b.isGoal
-                      ? 'bg-[#255234] border-[#4ADE80] text-white'
-                      : 'bg-[#294A34] border-[#4B7F5B] hover:border-[#FCA5A5]'
-                    : 'bg-[#1B3122] border-dashed border-[#3C664A] hover:border-[#4ADE80]'
-                }`}
-              >
-                {b ? (
-                  <>
-                    <img
-                      src={buildingSprite(b.id, Boolean(b.isGoal))}
-                      alt={b.name}
-                      className="w-11 h-11 object-contain drop-shadow"
-                    />
-                    <span className="text-[10.5px] font-medium text-[#DCFCE7] px-1 truncate max-w-full">
-                      {b.name}
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-[11px] text-[#78B98D]/70 font-mono-num">+ Земля</span>
-                )}
-              </button>
-            );
-          })}
+      {/* Солнечная поляна 3x3 + заказчик-мем */}
+      <div className="my-auto py-3 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+        <div className="hidden md:flex md:col-span-4 flex-col gap-2 rounded-[14px] bg-black/60 backdrop-blur-xs border border-white/20 p-3">
+          <div className="flex items-center gap-2.5">
+            <img
+              src={farmBuyer.imageUrl}
+              alt={farmBuyer.name}
+              className="w-11 h-11 rounded-[10px] object-cover border border-[#4ADE80] shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase tracking-wider text-[#4ADE80] font-mono-num">
+                Рынок фермы
+              </div>
+              <div className="text-[12.5px] font-bold text-white truncate">{farmBuyer.name}</div>
+            </div>
+          </div>
+          <p className="text-[11px] text-[#E2E8F0] leading-snug bg-white/5 rounded-[8px] px-2.5 py-1.5">
+            {farmBuyer.id === 'stonks'
+              ? '«Цены на грядки и теплицы летят вверх — STONKS!»'
+              : `«${farmBuyer.phrase} Закупаю свежий урожай!»`}
+          </p>
+        </div>
+
+        <div className="md:col-span-8 flex justify-center">
+          <div className="grid grid-cols-3 gap-2.5 p-3 rounded-[18px] bg-[#2D4F2E]/85 backdrop-blur-xs border-2 border-[#6B9F4E] max-w-[380px] w-full shadow-2xl">
+            {plots.map((bId, idx) => {
+              const b = builderData.buildings.find((x) => x.id === bId);
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  title={b ? 'Нажми для сноса (+50%)' : 'Поставить постройку'}
+                  onClick={() => handlePlotClick(idx)}
+                  className={`h-24 rounded-[12px] border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all relative overflow-hidden ${
+                    b
+                      ? b.isGoal
+                        ? 'bg-gradient-to-b from-[#2F7C40] to-[#1E562B] border-[#FACC15] text-white shadow-lg'
+                        : 'bg-gradient-to-b from-[#496F3C] to-[#34542B] border-[#84CC16]/70 hover:border-[#FCA5A5]'
+                      : 'bg-[#5A422B]/75 border-dashed border-[#A8865E] hover:border-[#86EFAC]'
+                  }`}
+                >
+                  {b ? (
+                    <>
+                      <img
+                        src={buildingSprite(b.id, Boolean(b.isGoal))}
+                        alt={b.name}
+                        className="w-11 h-11 object-contain drop-shadow"
+                      />
+                      <span className="text-[10.5px] font-semibold text-white px-1 truncate max-w-full">
+                        {b.name}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-[#FDE68A]/85 font-mono-num font-semibold">+ Грядка</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -784,6 +871,11 @@ export const QuestScene: React.FC<{
   const isSpace = /косм|орбит|звёзд|кораб|планет|кратер|гейл|стыков|отсек|шлюз|станц|марс|луна|энергоузел|астероид/.test(sceneLower);
   const bgHero = isSpace ? '/assets/hd/hd-hero-ship-blue.png' : '/assets/hd/hd-hero-adventurer.png';
   const bgProp = isSpace ? '/assets/hd/hd-item-star.png' : '/assets/hd/hd-decor-tree-green.png';
+  const crewMeme = puzzleError
+    ? MEME_POOL[14] // Гарольд
+    : node.ending === 'win'
+      ? MEME_POOL[7] // Чиназес
+      : MEME_POOL[(questSteps + 9) % MEME_POOL.length];
 
   return (
     <div className="relative w-full h-full min-h-[460px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] bg-[#121620] border border-[#2C3544] text-[#F4F4F2]">
@@ -812,25 +904,37 @@ export const QuestScene: React.FC<{
         </div>
       </div>
 
-      {/* Иллюстрированная сцена + текст */}
+      {/* Иллюстрированная сцена + мем-напарник */}
       <div className={`my-auto ${compact ? 'py-2' : 'py-3'} max-w-2xl mx-auto w-full space-y-3`}>
         <div
-          className={`relative h-28 rounded-[14px] border border-[#2E3A4D] overflow-hidden flex items-center justify-between px-8 ${
+          className={`relative h-32 rounded-[14px] border border-[#2E3A4D] overflow-hidden flex items-center justify-between px-6 sm:px-8 ${
             isSpace
-              ? 'bg-gradient-to-b from-[#0D162B] via-[#131F3D] to-[#1A2644]'
-              : 'bg-gradient-to-b from-[#1A2F28] via-[#213B31] to-[#17261E]'
+              ? 'bg-gradient-to-r from-[#091224] via-[#132140] to-[#0E1E2E]'
+              : 'bg-gradient-to-r from-[#1A2F28] via-[#213B31] to-[#17261E]'
           }`}
         >
           {isSpace ? (
             <>
-              <span className="w-1.5 h-1.5 rounded-full bg-white/70 absolute top-4 left-12" />
-              <span className="w-1 h-1 rounded-full bg-white/50 absolute top-7 left-1/2" />
-              <span className="w-2 h-2 rounded-full bg-[#38BDF8]/60 absolute top-5 right-24" />
+              <span className="w-1.5 h-1.5 rounded-full bg-white/80 absolute top-4 left-12" />
+              <span className="w-1 h-1 rounded-full bg-white/60 absolute top-7 left-1/2" />
+              <span className="w-2 h-2 rounded-full bg-[#38BDF8]/70 absolute top-5 right-28" />
+              <div className="w-16 h-16 rounded-full bg-[#1E3A5F]/60 border border-[#38BDF8]/30 absolute -bottom-5 left-1/2 -translate-x-1/2" />
             </>
           ) : (
             <div className="absolute bottom-0 inset-x-0 h-5 bg-[#26422F] border-t border-[#3B6B4A]" />
           )}
-          <img src={bgHero} alt={activeSkin.name} className="w-14 h-14 object-contain z-10 drop-shadow-lg" />
+          <img src={bgHero} alt={activeSkin.name} className="w-16 h-16 object-contain z-10 drop-shadow-lg" />
+          <div className="z-10 flex items-center gap-2.5 bg-black/55 backdrop-blur-xs border border-white/15 rounded-[12px] px-3 py-2 max-w-[230px]">
+            <img
+              src={crewMeme.imageUrl}
+              alt={crewMeme.name}
+              className="w-10 h-10 rounded-[8px] object-cover shrink-0 border border-[#21A038]"
+            />
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold text-[#4ADE80] truncate">{crewMeme.name}</div>
+              <div className="text-[10.5px] text-[#E2E8F0] truncate">{crewMeme.phrase}</div>
+            </div>
+          </div>
           <img src={bgProp} alt="" className="w-12 h-12 object-contain z-10 drop-shadow-lg" />
         </div>
 
@@ -1308,15 +1412,15 @@ export const MergeScene: React.FC<{
     }
   };
 
-  return (
-    <div className="relative w-full h-full min-h-[500px] flex flex-col justify-between p-4 sm:p-5 rounded-[12px] overflow-hidden bg-gradient-to-b from-[#112A24] via-[#142521] to-[#0D1916] border border-[#2C4B42] text-[#F4F4F2] select-none">
-      {/* Стеклянные своды оранжереи на фоне */}
-      <div className="absolute inset-x-0 top-0 h-28 pointer-events-none opacity-25 flex justify-around">
-        {[1, 2, 3, 4].map((arch) => (
-          <div key={arch} className="w-28 h-28 rounded-b-full border-2 border-[#6EE7B7]" />
-        ))}
-      </div>
+  const reactionMeme = React.useMemo(() => {
+    if (mergeWon) return MEME_POOL[7]; // Чиназес
+    if (comboText.includes('Каскад')) return MEME_POOL[11]; // Stonks
+    if (mergeScore >= 120) return MEME_POOL[2]; // Могну
+    return MEME_POOL[(lvlIdx + Math.floor(mergeScore / 45)) % MEME_POOL.length];
+  }, [comboText, lvlIdx, mergeScore, mergeWon]);
 
+  return (
+    <div className="relative w-full h-full min-h-[500px] flex flex-col justify-between p-4 sm:p-5 rounded-[14px] overflow-hidden bg-gradient-to-br from-[#0F2620] via-[#132924] to-[#0B1714] border border-[#2C4B42] text-[#F4F4F2] select-none">
       {/* Верхняя строка прогресса уровня */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#27443C] text-[12px]">
         <div className="space-y-0.5">
@@ -1343,9 +1447,34 @@ export const MergeScene: React.FC<{
         </div>
       </div>
 
-      {/* Игровое поле 6x6 3-в-ряд с HD-самоцветами */}
-      <div className="relative z-10 my-auto py-2 flex justify-center">
-        <div className="grid grid-cols-6 gap-1.5 sm:gap-2 p-2.5 rounded-[16px] bg-[#0B1714]/85 border-2 border-[#2A4C42] shadow-2xl">
+      {/* Сбалансированная 2-колоночная оранжерея: слева прогресс + мем-реакция, справа поле 6x6 */}
+      <div className="relative z-10 my-auto py-3 grid grid-cols-1 md:grid-cols-12 gap-4 items-center max-w-4xl mx-auto w-full">
+        <div className="hidden md:flex md:col-span-4 flex-col gap-3 rounded-[16px] bg-[#0B1714]/80 border border-[#27443C] p-3.5">
+          <div className="flex items-center justify-between text-[11px] font-mono-num text-[#A7F3D0]">
+            <span>Цель этапа</span>
+            <span>{Math.min(100, Math.round((mergeScore / lvlDef.target) * 100))}%</span>
+          </div>
+          <div className="h-2.5 rounded-full bg-[#172C26] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#21A038] to-[#4ADE80] transition-all"
+              style={{ width: `${Math.min(100, Math.round((mergeScore / lvlDef.target) * 100))}%` }}
+            />
+          </div>
+          <div className="flex items-center gap-2.5 pt-2 border-t border-[#1D352E]">
+            <img
+              src={reactionMeme.imageUrl}
+              alt={reactionMeme.name}
+              className="w-12 h-12 rounded-[10px] object-cover border border-[#21A038] shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#4ADE80] truncate">{reactionMeme.name}</div>
+              <div className="text-[11px] text-[#E2E8F0] leading-tight">{reactionMeme.phrase}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-8 flex justify-center">
+          <div className="grid grid-cols-6 gap-1.5 sm:gap-2 p-3 rounded-[16px] bg-[#0B1714]/90 border-2 border-[#2A4C42] shadow-2xl">
           {grid.map((cell, idx) => {
             const gem = M3_GEMS[cell.kind % M3_GEMS.length];
             const isSel = selected === idx;
@@ -1377,6 +1506,7 @@ export const MergeScene: React.FC<{
               </button>
             );
           })}
+          </div>
         </div>
       </div>
 

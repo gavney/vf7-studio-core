@@ -448,6 +448,197 @@ export const CHATSIM_CONFIG: ChatSimConfig = {
         },
       },
     },
+    {
+      id: 'meme-voronin',
+      name: 'ЛЁНЯ ВОРОНИН 🍗',
+      subtitle: 'Дело о пропавшей кастрюле',
+      phoneOrTag: '@egipet_sila',
+      avatarUrl: '/assets/memes/voronin.jpg',
+      avatarTone: '#D97706',
+      statusText: 'у холодильника',
+      bio: 'Старший брат и главный эксперт по ночным рейдам на кухню. Подозревается в исчезновении борща и котлет.',
+      introContext:
+        'Глубокая ночь. В холодильнике исчезла целая кастрюля маминых котлет. Лёня вышел в сеть с полным ртом.',
+      startNodeId: 'v_start',
+      initialTrust: 40,
+      nodes: {
+        v_start: {
+          id: 'v_start',
+          incoming: [
+            { text: 'ЕГИПЕТСКАЯ СИЛА!! 😰', time: '02:14', delayMs: 450 },
+            { text: 'Я просто открыл холодильник посмотреть сколько времени... а котлеты сами исчезли!', time: '02:14', delayMs: 750 },
+          ],
+          choices: [
+            {
+              id: 'vc1',
+              text: 'Лёня, у тебя весь подбородок в подливке! Признавайся!',
+              nextNodeId: 'v_guilty',
+              gemReward: 10,
+              trustDelta: -10,
+            },
+            {
+              id: 'vc2',
+              text: 'Ладно, прикрою перед Костей — делись последней котлетой 🤝',
+              nextNodeId: 'v_deal',
+              gemReward: 15,
+              trustDelta: 25,
+            },
+          ],
+        },
+        v_guilty: {
+          id: 'v_guilty',
+          incoming: [
+            { text: 'Это не подливка, это... эээ... боевая раскраска разведчика!', time: '02:15', delayMs: 700 },
+          ],
+          choices: [
+            {
+              id: 'vc3',
+              text: 'Идём варить пельмени пока никто не проснулся 😂',
+              nextNodeId: 'v_end_pelmeni',
+              gemReward: 20,
+              trustDelta: 20,
+            },
+          ],
+        },
+        v_deal: {
+          id: 'v_deal',
+          incoming: [
+            { text: 'Вот это братский респект! Чиназес!! Забирай две штуки с пюрешкой!', time: '02:15', delayMs: 750 },
+          ],
+          choices: [],
+          endingTitle: 'Финал: Братский союз',
+          endingKind: 'win',
+          endingSummary: 'Секретный ночной перекус спасён! Тайна котлет осталась между вами.',
+        },
+        v_end_pelmeni: {
+          id: 'v_end_pelmeni',
+          incoming: [
+            { text: 'Тс-с-с! Не разбуди Николая Петровича! Кастрюля уже на плите 🥟🔥', time: '02:17', delayMs: 750 },
+          ],
+          choices: [],
+          endingTitle: 'Финал: Ночная смена на кухне',
+          endingKind: 'win',
+          endingSummary: 'Вместо котлет вы замутили целую кастрюлю пельменей — Египетская сила одобряет!',
+        },
+      },
+    },
+    {
+      id: 'meme-altushka',
+      name: 'АЛЬТУШКА 🖤',
+      subtitle: 'Заявка на Госуслугах',
+      phoneOrTag: '@alt_gosuslugi',
+      avatarUrl: '/assets/memes/altushka.jpg',
+      avatarTone: '#6D28D9',
+      statusText: 'в сети',
+      bio: 'Стильные наушники, полосатые рукава и бесконечный запас историй про дворы и мемные игры.',
+      introContext:
+        'Пришло уведомление: ваша заявка одобрена. На экране появилась сама Альтушка и спрашивает планы на вечер.',
+      startNodeId: 'al_start',
+      initialTrust: 50,
+      nodes: {
+        al_start: {
+          id: 'al_start',
+          incoming: [
+            { text: 'Йоу! Заявка прошла без очереди 😎', time: '18:30', delayMs: 500 },
+            { text: 'Выбирай: идём на прогулку с Грязнулькой или собираем команду в Сбер Игры?', time: '18:31', delayMs: 750 },
+          ],
+          choices: [
+            {
+              id: 'alc1',
+              text: 'Собираем команду! Зовём Скуфа и тащим все аркады на топ!',
+              nextNodeId: 'al_end_squad',
+              gemReward: 20,
+              trustDelta: 22,
+            },
+            {
+              id: 'alc2',
+              text: 'Погнали за бабл-ти, потом залетим в Кибер-квартал!',
+              nextNodeId: 'al_end_walk',
+              gemReward: 15,
+              trustDelta: 18,
+            },
+          ],
+        },
+        al_end_squad: {
+          id: 'al_end_squad',
+          incoming: [
+            { text: 'Скуф уже прогревает танк! Легендарный рейд начинается 🔥🖤', time: '18:32', delayMs: 750 },
+          ],
+          choices: [],
+          endingTitle: 'Финал: Альт-сквад',
+          endingKind: 'win',
+          endingSummary: 'Команда собрана — все боссы и 67 комбо повержены!',
+        },
+        al_end_walk: {
+          id: 'al_end_walk',
+          incoming: [
+            { text: 'Забирай с собой хорошее настроение, чиназес 🧋✨', time: '18:32', delayMs: 750 },
+          ],
+          choices: [],
+          endingTitle: 'Финал: Вайб вечера',
+          endingKind: 'win',
+          endingSummary: 'Идеальный вечер с бабл-ти и рекордами в кибер-квартале!',
+        },
+      },
+    },
+    {
+      id: 'meme-chill',
+      name: 'ЧИЛЛОВЫЙ ПАРЕНЬ 😎',
+      subtitle: 'Спокойствие перед дедлайном',
+      phoneOrTag: '@just_chill_guy',
+      avatarUrl: '/assets/memes/chill_guy.jpg',
+      avatarTone: '#0D9488',
+      statusText: 'не парится',
+      bio: 'Тот самый парень в сером свитере и джинсах. Даже когда горит проект, держит руки в карманах.',
+      introContext:
+        'До сдачи проекта осталось 12 минут, всё горит синим пламенем. Чилловый парень спокоен как скала.',
+      startNodeId: 'ch_start',
+      initialTrust: 70,
+      nodes: {
+        ch_start: {
+          id: 'ch_start',
+          incoming: [
+            { text: 'Сдаём проект через 10 минут, да? Не переживай, я просто чилловый парень.', time: '23:50', delayMs: 550 },
+          ],
+          choices: [
+            {
+              id: 'chc1',
+              text: 'Как ты умудряешься не нервничать?! Научи меня этому дзену!',
+              nextNodeId: 'ch_end_zen',
+              gemReward: 20,
+              trustDelta: 20,
+            },
+            {
+              id: 'chc2',
+              text: 'Ладно, жмём задеплоить прямо сейчас и пьём чай ☕',
+              nextNodeId: 'ch_end_deploy',
+              gemReward: 25,
+              trustDelta: 25,
+            },
+          ],
+        },
+        ch_end_zen: {
+          id: 'ch_end_zen',
+          incoming: [
+            { text: 'Секрет прост: глубокий вдох, руки в карманы — и всё работает само ✨', time: '23:55', delayMs: 700 },
+          ],
+          choices: [],
+          endingTitle: 'Финал: Абсолютный чилл',
+          endingKind: 'win',
+          endingSummary: 'Никакого стресса — только чистая концентрация и идеальный билд!',
+        },
+        ch_end_deploy: {
+          id: 'ch_end_deploy',
+          incoming: [
+            { text: 'Всё прошло без единого бага. Stonks и респект! 📈😎', time: '23:59', delayMs: 700 },
+          ],
+          choices: [],
+          endingTitle: 'Финал: Чистый релиз',
+          endingKind: 'win',
+          endingSummary: 'Проект сдан вовремя, нервы целы — 100% чилла!',
+        },
+      },
+    },
   ],
 };
 

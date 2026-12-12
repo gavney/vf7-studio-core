@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-react';
 import type { HeroSkin, RunnerConfig } from '../types/game';
+import { MEME_POOL } from '../data/memes';
 import { soundFx } from '../utils/soundFx';
 
 interface PhaserRunnerCanvasProps {
@@ -314,11 +315,15 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
 
     const drawStaticBackdrop = () => {
       skyGfx.clear();
-      // Горизонт и небо над монорельсом
-      skyGfx.fillGradientStyle(0x0b132b, 0x0b132b, 0x1c2541, 0x1c2541, 1);
+      // Горизонт и небо над монорельсом (яркий вечерний мегаполис)
+      skyGfx.fillGradientStyle(0x0f2544, 0x0f2544, 0x1f3a60, 0x1e4d45, 1);
       skyGfx.fillRect(0, 0, WIDTH, HORIZON_Y + 8);
-      skyGfx.fillStyle(0x111827, 1);
+      skyGfx.fillStyle(0x141d29, 1);
       skyGfx.fillRect(0, HORIZON_Y, WIDTH, HEIGHT - HORIZON_Y);
+
+      // Городская трава / обочины вдоль насыпи монорельса
+      skyGfx.fillGradientStyle(0x162922, 0x162922, 0x0f1a16, 0x0f1a16, 1);
+      skyGfx.fillRect(0, HORIZON_Y + 4, WIDTH, HEIGHT - HORIZON_Y);
 
       // Силуэты небоскрёбов на горизонте
       const bldgs = [
@@ -711,11 +716,33 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
       </div>
 
       <div
-        className="relative flex-1 min-h-[300px] p-1.5 flex items-center justify-center bg-[#0B132B] touch-none"
+        className="relative flex-1 min-h-[340px] p-2 flex items-center justify-center bg-[#0D141D] touch-none"
         onPointerDown={handleCanvasPointerDown}
         onPointerUp={handleCanvasPointerUp}
       >
-        <div ref={containerRef} className="w-full h-full max-h-[460px]" />
+        <div ref={containerRef} className="w-full max-w-[840px] aspect-video max-h-[470px] rounded-[10px] overflow-hidden shadow-2xl border border-[#2C3E4A]" />
+
+        {/* Мем-реакция на комбо / щите / дистанции */}
+        {status === 'playing' && (
+          <div className="pointer-events-none absolute top-4 right-4 z-10 flex items-center gap-2 rounded-[10px] bg-[#141413]/92 border border-[#21A038] px-2.5 py-1.5 shadow-lg">
+            {(() => {
+              const m = shieldActive
+                ? MEME_POOL[10] // Gigachad
+                : streak >= 5
+                  ? MEME_POOL[2] // Могну
+                  : MEME_POOL[(Math.floor(dist / 25) + 1) % MEME_POOL.length];
+              return (
+                <>
+                  <img src={m.imageUrl} alt={m.name} className="w-8 h-8 rounded-[6px] object-cover shrink-0" />
+                  <div className="leading-tight">
+                    <div className="text-[10px] font-bold text-[#4ADE80]">{m.name}</div>
+                    <div className="text-[10px] text-[#E2E8F0]">{shieldActive ? 'Щит Гигачада!' : m.shortTag}</div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
 
         {status === 'won' && (
           <div className="absolute inset-0 bg-[#141413]/90 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
