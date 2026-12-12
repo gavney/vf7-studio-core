@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import base64
 import json
+import os
 import re
+import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -55,11 +59,15 @@ def search_assets_for_idea(idea: str, limit: int = 24) -> dict[str, list[dict[st
 
     textures = [a for a in catalog if a.get("kind") == "texture"]
     sprites = [a for a in catalog if a.get("kind") in ("sprite", "meme")]
-    textures.sort(key=score_item, reverse=True)
-    sprites.sort(key=score_item, reverse=True)
+    scored_tex = [(score_item(a), a) for a in textures]
+    scored_spr = [(score_item(a), a) for a in sprites]
+    scored_tex.sort(key=lambda pair: pair[0], reverse=True)
+    scored_spr.sort(key=lambda pair: pair[0], reverse=True)
+    pos_tex = [a for sc, a in scored_tex if sc > 0]
+    pos_spr = [a for sc, a in scored_spr if sc > 0]
     return {
-        "textures": textures[:8],
-        "sprites": sprites[:limit],
+        "textures": (pos_tex if len(pos_tex) >= 2 else [a for _, a in scored_tex])[:8],
+        "sprites": (pos_spr if len(pos_spr) >= 3 else [a for _, a in scored_spr])[:limit],
     }
 
 
@@ -153,10 +161,103 @@ function draw(api, ctx) {{ ... }}
 - Завершение игры: api.win(score, 'поздравление') и api.lose(score, 'подсказка попробовать ещё раз')
 
 ЖЁСТКИЕ ТРЕБОВАНИЯ К КОДУ В "code":
-1. Напиши самодостаточный чистый ES6+ JS без внешних библиотек: объявляй переменные состояния через let вверху скрипта и реализуй init(api), update(api, dt), draw(api, ctx).
-2. Игра должна быть реально интересной и законченной: с движением, препятствиями/соперниками/целями, очками, прогрессом и достижимым api.win(...) / api.lose(...).
-3. Активно используй api.drawModel(...) для подходящих под тему моделей (для гонок: car-green, car-red, car-blue, nitro-boost, cone-road, item-coin; для БПЛА/космоса: hero-ship, enemy-drone, boss-mech, bullet-laser; для мемов: meme-lenya, meme-67, meme-mognu, meme-chinas; и стандартную 2D графику ctx для дорог, травы, неба, лазеров, частиц).
-4. ЗАПРЕЩЕНО использовать fetch, XMLHttpRequest, WebSocket, eval, Function, window.parent, document, localStorage, внешние URL http/https."""
+1. Напиши самодостаточный чистый ES6+ JS без внешних библиотек: объявляй ВСЕ массивы и объекты состояния через let вверху скрипта (например `let coins = []; let rivals = []; let meteors = [];`) и реализуй `init(api)`, `update(api, dt)`, `draw(api, ctx)`.
+2. У объекта `api` НЕТ свойств `api.assets`, `api.entities`, `api.removeAsset`, `api.objects`, `api.sprites`! Нельзя обращаться к `api.assets.length` — храни свои игровые массивы в своих `let`-переменных и инициализируй их в `init(api)`.
+3. Для скоростей всегда умножай на `dt` (секунды, ~0.016), НИКОГДА не пиши `api.time * dt`.
+4. Игра должна быть реально интересной и законченной: с движением, препятствиями/соперниками/целями, очками, прогрессом и достижимым `api.win(...)` / `api.lose(...)`.
+5. Активно используй `api.drawModel(...)` и `api.drawTexture(...)` для подходящих под тему текстур и моделей. Важно: не закрашивай весь экран 800×480 непрозрачной текстурой дороги поверх космоса/фона — для космической трассы сначала рисуй фон `api.drawTexture('tex-space-stars', 0, 0, 800, 480, 128)`, а полосу трассы рисуй по центру (`x = 140, w = 520`), чтобы звёзды оставались видны по бокам!
+6. ЗАПРЕЩЕНО использовать fetch, XMLHttpRequest, WebSocket, eval, Function, window.parent, document, localStorage, внешние URL http/https."""
+
+
+def _verify_custom_js_in_node(code: str) -> tuple[bool, str]:
+    """Быстрая smoke-проверка SberScript JS в Node.js без браузерных хаков."""
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return True, "node not installed"
+    harness = r"""
+const userCode = Buffer.from(process.env.SBERSCRIPT_B64 || '', 'base64').toString('utf8');
+let drawCalls = 0;
+const api = {
+  width: 800,
+  height: 480,
+  time: 0,
+  keys: {
+    ArrowLeft: false, ArrowRight: false, ArrowUp: false, ArrowDown: false,
+    a: false, d: false, w: false, s: false, Space: false, ' ': false, f: false, j: false,
+  },
+  mouse: { x: 400, y: 240, down: false, clicked: false },
+  drawModel() { drawCalls++; },
+  drawTexture() { drawCalls++; },
+  playSound() {},
+  setHud() {},
+  win() {},
+  lose() {},
+};
+const grad = { addColorStop() {} };
+const noop = () => {};
+const ctx = new Proxy({
+  fillStyle: '#000',
+  strokeStyle: '#000',
+  lineWidth: 1,
+  font: '14px sans-serif',
+  textAlign: 'left',
+  globalAlpha: 1,
+  createLinearGradient: () => grad,
+  createRadialGradient: () => grad,
+  measureText: () => ({ width: 40 }),
+}, {
+  get(target, prop) {
+    if (prop in target) return target[prop];
+    return noop;
+  },
+  set(target, prop, value) {
+    target[prop] = value;
+    return true;
+  },
+});
+try {
+  const runner = new Function(
+    'api',
+    'ctx',
+    userCode +
+      '\nif (typeof update !== "function") throw new Error("update(api, dt) is not defined");' +
+      '\nif (typeof draw !== "function") throw new Error("draw(api, ctx) is not defined");' +
+      '\nif (typeof init === "function") init(api);' +
+      '\nfor (let f = 0; f < 10; f++) {' +
+      '\n  api.time += 0.016;' +
+      '\n  if (f === 3) { api.keys.ArrowRight = true; api.keys.ArrowUp = true; api.keys.Space = true; api.keys.d = true; api.keys.w = true; }' +
+      '\n  if (f === 6) { api.keys.ArrowRight = false; api.keys.ArrowLeft = true; api.keys.d = false; api.keys.a = true; api.mouse.down = true; api.mouse.clicked = true; }' +
+      '\n  else { api.mouse.clicked = false; }' +
+      '\n  update(api, 0.016);' +
+      '\n  draw(api, ctx);' +
+      '\n}'
+  );
+  runner(api, ctx);
+  if (drawCalls === 0) {
+    console.error('drawModel/drawTexture never called');
+    process.exit(2);
+  }
+} catch (err) {
+  console.error(err && err.message ? err.message : String(err));
+  process.exit(1);
+}
+"""
+    env = {**os.environ, "SBERSCRIPT_B64": base64.b64encode(code.encode("utf-8")).decode("ascii")}
+    try:
+        proc = subprocess.run(
+            [node_bin, "-e", harness],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except Exception as exc:
+        return False, str(exc)
+    if proc.returncode == 0:
+        return True, "ok"
+    err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+    return False, err[:240]
 
 ASSET_CONTEXT_GUIDE = "\n".join(f"- {sid}: {desc}" for sid, desc in KNOWN_SPRITES)
 
@@ -496,7 +597,42 @@ class SberLlmProvider:
 
             ok_reach, _ = verify_game_reachability(manifest)
             if ok_reach:
-                return manifest
+                if manifest.template == "custom" and manifest.custom:
+                    ok_js, js_err = _verify_custom_js_in_node(manifest.custom.code)
+                    if not ok_js:
+                        fix_prompt = (
+                            f"Предыдущий JS-код для игры «{sanitized.cleaned_text}» упал при запуске с ошибкой:\n"
+                            f"{js_err}\n\n"
+                            "Исправь код строго по SberScript SDK: у api НЕТ api.assets/api.entities/api.removeAsset; "
+                            "объяви все массивы (coins, rivals, obstacles) как let сверху скрипта и вызови api.drawModel / api.drawTexture.\n"
+                            "Верни исправленный JSON и ```js блок целиком."
+                        )
+                        fixed_raw = self._chat_completion(
+                            messages=[
+                                {"role": "system", "content": sys_prompt},
+                                {"role": "user", "content": user_prompt},
+                                {"role": "assistant", "content": raw},
+                                {"role": "user", "content": fix_prompt},
+                            ],
+                            temperature=0.25,
+                            max_tokens=2600,
+                        )
+                        fixed_parsed = _extract_custom_response(fixed_raw, sanitized.cleaned_text)
+                        fixed_repaired = _repair_manifest_payload(
+                            fixed_parsed, "custom", sanitized.cleaned_text
+                        )
+                        fixed_manifest = GameManifest.model_validate(fixed_repaired)
+                        ok_fix_reach, _ = verify_game_reachability(fixed_manifest)
+                        if (
+                            ok_fix_reach
+                            and fixed_manifest.custom
+                            and _verify_custom_js_in_node(fixed_manifest.custom.code)[0]
+                        ):
+                            return fixed_manifest
+                    else:
+                        return manifest
+                else:
+                    return manifest
         except Exception:
             pass
 

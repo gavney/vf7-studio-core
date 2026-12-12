@@ -123,24 +123,38 @@ class MockLlmProvider:
                 k in lower
                 for k in ("гон", "машин", "дрифт", "трек", "болид", "ралли", "авто", "тачк")
             )
+            is_space_race = any(
+                k in lower
+                for k in ("косм", "галакт", "звёзд", "звезд", "орбит", "планет", "нло", "ракет")
+            )
             if is_racing:
-                racing_code = """
-let car = { x: 400, y: 380, speed: 0, angle: 0, nitro: 100, hp: 5, dist: 0, score: 0 };
+                bg_outer = "tex-space-stars" if is_space_race else "tex-grass"
+                bg_track = "tex-cyber-grid" if is_space_race else "tex-asphalt"
+                player_model = "hero-ship" if is_space_race else "car-green"
+                rival_list = (
+                    "['hd-vehicle-ufo', 'hd-vehicle-rocket', 'enemy-asteroid', 'enemy-drone']"
+                    if is_space_race
+                    else "['car-red', 'car-blue', 'car-police', 'cone-road']"
+                )
+                first_rivals = (
+                    "[{ x: 290, y: 120, vy: 155, model: 'hd-vehicle-ufo' }, { x: 510, y: -90, vy: 170, model: 'enemy-asteroid' }]"
+                    if is_space_race
+                    else "[{ x: 290, y: 120, vy: 155, model: 'car-red' }, { x: 510, y: -90, vy: 170, model: 'car-blue' }]"
+                )
+                racing_code = f"""
+let car = {{ x: 400, y: 380, speed: 0, angle: 0, nitro: 100, hp: 5, dist: 0, score: 0 }};
 let rivals = [];
 let coins = [];
 let roadCurve = 0;
 let spawnT = 0;
 
-function init(api) {
-  car = { x: 400, y: 380, speed: 120, angle: 0, nitro: 100, hp: 5, dist: 0, score: 0 };
-  rivals = [
-    { x: 290, y: 120, vy: 155, model: 'car-red' },
-    { x: 510, y: -90, vy: 170, model: 'car-blue' }
-  ];
-  coins = [{ x: 380, y: 180, kind: 'item-coin' }, { x: 450, y: 60, kind: 'nitro-boost' }];
-}
+function init(api) {{
+  car = {{ x: 400, y: 380, speed: 120, angle: 0, nitro: 100, hp: 5, dist: 0, score: 0 }};
+  rivals = {first_rivals};
+  coins = [{{ x: 380, y: 180, kind: 'item-coin' }}, {{ x: 450, y: 60, kind: 'nitro-boost' }}];
+}}
 
-function update(api, dt) {
+function update(api, dt) {{
   const left = api.keys.ArrowLeft || api.keys.a;
   const right = api.keys.ArrowRight || api.keys.d;
   const up = api.keys.ArrowUp || api.keys.w;
@@ -160,82 +174,89 @@ function update(api, dt) {
   roadCurve = Math.sin(api.time * 0.9) * 35;
   car.dist += (car.speed * dt) / 14;
   spawnT += dt;
-  if (spawnT > 0.85) {
+  if (spawnT > 0.85) {{
     spawnT = 0;
     const laneX = 200 + Math.random() * 400;
-    if (Math.random() < 0.55) {
-      const models = ['car-red', 'car-blue', 'car-police', 'cone-road'];
-      rivals.push({ x: laneX, y: -55, vy: 130 + Math.random() * 95, model: models[Math.floor(Math.random() * models.length)] });
-    } else {
-      coins.push({ x: laneX, y: -40, kind: Math.random() < 0.28 ? 'nitro-boost' : 'item-coin' });
-    }
-  }
+    if (Math.random() < 0.55) {{
+      const models = {rival_list};
+      rivals.push({{ x: laneX, y: -55, vy: 130 + Math.random() * 95, model: models[Math.floor(Math.random() * models.length)] }});
+    }} else {{
+      coins.push({{ x: laneX, y: -40, kind: Math.random() < 0.28 ? 'nitro-boost' : 'item-coin' }});
+    }}
+  }}
 
-  for (let i = rivals.length - 1; i >= 0; i--) {
+  for (let i = rivals.length - 1; i >= 0; i--) {{
     const r = rivals[i];
     r.y += (car.speed - r.vy * 0.35) * dt;
-    if (Math.abs(r.x - car.x) < 34 && Math.abs(r.y - car.y) < 54) {
+    if (Math.abs(r.x - car.x) < 34 && Math.abs(r.y - car.y) < 54) {{
       car.hp -= 1;
       car.speed = 110;
       rivals.splice(i, 1);
       api.playSound('hit');
-      if (car.hp <= 0) return api.lose(Math.floor(car.score), 'Машина повреждена на трассе!');
+      if (car.hp <= 0) return api.lose(Math.floor(car.score), 'Столкновение на трассе! Попробуй ещё раз.');
       continue;
-    }
-    if (r.y > 540) { car.score += 15; rivals.splice(i, 1); }
-  }
+    }}
+    if (r.y > 540) {{ car.score += 15; rivals.splice(i, 1); }}
+  }}
 
-  for (let i = coins.length - 1; i >= 0; i--) {
+  for (let i = coins.length - 1; i >= 0; i--) {{
     const c = coins[i];
     c.y += car.speed * 0.9 * dt;
-    if (Math.abs(c.x - car.x) < 34 && Math.abs(c.y - car.y) < 42) {
-      if (c.kind === 'nitro-boost') { car.nitro = Math.min(100, car.nitro + 45); api.playSound('boost'); }
-      else { car.score += 25; api.playSound('pickup'); }
+    if (Math.abs(c.x - car.x) < 34 && Math.abs(c.y - car.y) < 42) {{
+      if (c.kind === 'nitro-boost') {{ car.nitro = Math.min(100, car.nitro + 45); api.playSound('boost'); }}
+      else {{ car.score += 25; api.playSound('pickup'); }}
       coins.splice(i, 1);
       continue;
-    }
+    }}
     if (c.y > 540) coins.splice(i, 1);
-  }
+  }}
 
-  api.setHud({ score: Math.floor(car.score + car.dist), hp: car.hp, progress: Math.min(100, Math.floor((car.dist / 500) * 100)), label: 'Нитро ' + Math.floor(car.nitro) + '%' });
-  if (car.dist >= 500) api.win(Math.floor(car.score + 500), 'Финиш! Вы чемпион ночного заезда!');
-}
+  api.setHud({{ score: Math.floor(car.score + car.dist), hp: car.hp, progress: Math.min(100, Math.floor((car.dist / 500) * 100)), label: 'Нитро ' + Math.floor(car.nitro) + '%' }});
+  if (car.dist >= 500) api.win(Math.floor(car.score + 500), 'Финиш! Вы чемпион заезда!');
+}}
 
-function draw(api, ctx) {
-  ctx.fillStyle = '#0F1C14';
-  ctx.fillRect(0, 0, api.width, api.height);
-  ctx.fillStyle = '#1E293B';
-  ctx.fillRect(140, 0, 520, api.height);
+function draw(api, ctx) {{
+  api.drawTexture('{bg_outer}', 0, 0, 140, api.height, 84);
+  api.drawTexture('{bg_outer}', 660, 0, 140, api.height, 84);
+  api.drawTexture('{bg_track}', 140, 0, 520, api.height, 96);
   ctx.fillStyle = '#21A038';
   ctx.fillRect(132, 0, 10, api.height);
   ctx.fillRect(658, 0, 10, api.height);
 
   const offset = (api.time * Math.max(90, car.speed) * 1.4) % 64;
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  for (let y = -64 + offset; y < api.height; y += 64) {
+  for (let y = -64 + offset; y < api.height; y += 64) {{
     ctx.fillRect(396, y, 8, 34);
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     ctx.fillRect(270, y, 4, 28);
     ctx.fillRect(526, y, 4, 28);
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  }
+  }}
 
   for (const c of coins) api.drawModel(c.kind, c.x - 16, c.y - 16, 32, 32);
   for (const r of rivals) api.drawModel(r.model, r.x - 22, r.y - 34, 44, 68);
-  api.drawModel('car-green', car.x - 23, car.y - 36, 46, 72, car.angle);
-}
+  api.drawModel('{player_model}', car.x - 23, car.y - 36, 46, 72, car.angle);
+}}
 """.strip()
                 return GameManifest(
                     schema=1,
                     template="custom",
                     title=clean_title,
-                    theme="robots",
+                    theme="space" if is_space_race else "robots",
                     hero=HeroSlot(skin="sber-bot", name="Пилот Сбер GT"),
                     custom=CustomWorld(
-                        description="Гоночный заезд на трассе с обгонами соперников, нитро-ускорением и сбором монет.",
+                        description=(
+                            "Космический гипер-заезд: обгоняй НЛО и астероиды, собирай нитро и золото."
+                            if is_space_race
+                            else "Гоночный заезд на трассе с обгонами соперников, нитро-ускорением и сбором монет."
+                        ),
                         controlsHint="A/D или стрелки — руль, W/S — газ и тормоз, Space — нитро",
                         touchPreset="racing",
-                        assetsUsed=["car-green", "car-red", "car-blue", "car-police", "nitro-boost", "item-coin", "cone-road"],
+                        assetsUsed=(
+                            ["hero-ship", "hd-vehicle-ufo", "enemy-asteroid", "nitro-boost", "item-coin", "tex-space-stars", "tex-cyber-grid"]
+                            if is_space_race
+                            else ["car-green", "car-red", "car-blue", "car-police", "nitro-boost", "item-coin", "cone-road"]
+                        ),
                         code=racing_code,
                     ),
                     rules=[RuleBlock(when="reach:finish", then="win")],

@@ -833,3 +833,30 @@ def test_custom_js_game_generation_publish_and_safety(client_ctx):
     assert cat_sport.status_code == 200
     assert cat_sport.json()["total"] >= 1
 
+
+def test_custom_js_node_smoke_and_space_racing_fallback():
+    from app.providers.mock import MockLlmProvider
+    from app.providers.sber import _verify_custom_js_in_node
+
+    hallucinated = """
+function init(api) {}
+function update(api, dt) {
+  for (let i = 0; i < api.assets.length; i++) {}
+}
+function draw(api, ctx) {
+  api.drawModel('hero-ship', 100, 100, 40, 40);
+}
+"""
+    ok_bad, err_bad = _verify_custom_js_in_node(hallucinated)
+    assert ok_bad is False
+    assert "length" in err_bad or "undefined" in err_bad
+
+    space_manifest = MockLlmProvider().generate_game("custom", "Космические гонки")
+    assert space_manifest.template == "custom"
+    assert space_manifest.custom is not None
+    assert "tex-space-stars" in space_manifest.custom.code
+    assert "hero-ship" in space_manifest.custom.code
+    ok_good, err_good = _verify_custom_js_in_node(space_manifest.custom.code)
+    assert ok_good is True, err_good
+
+
