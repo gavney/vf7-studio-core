@@ -121,7 +121,7 @@ class MockLlmProvider:
         if template == "custom":
             is_racing = any(
                 k in lower
-                for k in ("гон", "машин", "дрифт", "трек", "болид", "ралли", "авто", "тачк")
+                for k in ("гон", "машин", "дрифт", "трек", "болид", "ралли", "авто", "тачк", "f1", "racing", "заезд")
             )
             is_space_race = any(
                 k in lower

@@ -317,6 +317,50 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     ctx.restore();
   }
 
+  let particles = [];
+  let shakeMag = 0;
+
+  function emitParticles(x, y, color, count) {
+    const n = Math.min(28, Math.max(1, count || 10));
+    for (let i = 0; i < n; i++) {
+      if (particles.length > 180) particles.shift();
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 190;
+      particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        size: 3 + Math.random() * 4,
+        color: color || '#4ADE80',
+      });
+    }
+  }
+
+  function stepAndDrawParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   const api = {
     width: 800,
     height: 480,
@@ -326,6 +370,46 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     assets: [],
     entities: [],
     removeAsset: function () {},
+    axisX: function () { return (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0); },
+    axisY: function () { return (keys.ArrowDown || keys.s ? 1 : 0) - (keys.ArrowUp || keys.w ? 1 : 0); },
+    clamp: function (v, min, max) { return Math.max(min, Math.min(max, v)); },
+    rand: function (min, max) { return min + Math.random() * (max - min); },
+    dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+    hitBox: function (a, b, pad) {
+      if (!a || !b) return false;
+      const p = pad || 0;
+      const aw = (a.w || a.width || a.size || 36) - p * 2;
+      const ah = (a.h || a.height || a.size || 36) - p * 2;
+      const bw = (b.w || b.width || b.size || 36) - p * 2;
+      const bh = (b.h || b.height || b.size || 36) - p * 2;
+      return (a.x + p) < (b.x + p + bw) && (a.x + p + aw) > (b.x + p) && (a.y + p) < (b.y + p + bh) && (a.y + p + ah) > (b.y + p);
+    },
+    drawText: function (text, x, y, size, color, align) {
+      ctx.save();
+      ctx.font = '700 ' + (size || 16) + 'px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = align || 'left';
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillText(String(text), x + 1.5, y + 1.5);
+      ctx.fillStyle = color || '#FFFFFF';
+      ctx.fillText(String(text), x, y);
+      ctx.restore();
+    },
+    drawBar: function (x, y, w, h, ratio, fillColor, bgColor) {
+      const r = Math.max(0, Math.min(1, ratio || 0));
+      ctx.save();
+      ctx.fillStyle = bgColor || 'rgba(15,23,42,0.75)';
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(6, h / 2)); ctx.fill();
+      if (r > 0) {
+        ctx.fillStyle = fillColor || '#21A038';
+        ctx.beginPath(); ctx.roundRect(x, y, Math.max(4, w * r), h, Math.min(6, h / 2)); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(6, h / 2)); ctx.stroke();
+      ctx.restore();
+    },
+    emitParticles: emitParticles,
+    shake: function (intensity) { shakeMag = Math.max(shakeMag, Math.min(18, intensity || 6)); },
     drawModel: drawModel,
     drawTexture: drawTexture,
     drawSpriteCentered: function (id, cx, cy, w, h, ang) { drawModel(id, cx - (w||36)/2, cy - (h||36)/2, w, h, ang); },
@@ -393,7 +477,16 @@ function buildSandboxHtml(userCode: string, origin: string): string {
       api.time = (now - startTs) / 1000;
       try {
         if (hooks.update) hooks.update(api, dt);
+        ctx.save();
+        if (shakeMag > 0.2) {
+          ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
+          shakeMag *= 0.85;
+        } else {
+          shakeMag = 0;
+        }
         if (hooks.draw) hooks.draw(api, ctx);
+        stepAndDrawParticles(dt);
+        ctx.restore();
       } catch (err) {
         stopped = true;
         window.parent.postMessage({ type: 'error', payload: String(err && err.message ? err.message : err) }, '*');
@@ -508,16 +601,16 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
         <div className="flex items-center gap-3">
           <span className="text-[13px] font-semibold text-[#64C47E]">{title}</span>
           <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-white/10">
-            Очки: {hud.score ?? 0}
+            Очки: {typeof hud.score === 'number' ? Math.round(hud.score) : hud.score ?? 0}
           </span>
           {typeof hud.hp === 'number' && (
             <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-[#EF4444]/20 text-[#FCA5A5]">
-              HP: {hud.hp}
+              HP: {Math.round(hud.hp)}
             </span>
           )}
           {typeof hud.progress === 'number' && (
             <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-[#21A038]/25 text-[#86EFAC]">
-              {hud.progress}%
+              {Math.max(0, Math.min(100, Math.round(hud.progress)))}%
             </span>
           )}
         </div>

@@ -849,7 +849,7 @@ function draw(api, ctx) {
 """
     ok_bad, err_bad = _verify_custom_js_in_node(hallucinated)
     assert ok_bad is False
-    assert "length" in err_bad or "undefined" in err_bad
+    assert "api.assets" in err_bad or "length" in err_bad or "undefined" in err_bad
 
     # Паттерн из бага F1 Racing Pro (индексация api.keys.ArrowRight[i] и невалидный ассет)
     f1_broken = """
@@ -865,6 +865,20 @@ function draw(api, ctx) {
     ok_f1, err_f1 = _verify_custom_js_in_node(f1_broken)
     assert ok_f1 is False
     assert "boolean" in err_f1 or "undefined" in err_f1
+
+    # Примитивная короткая заглушка должна отклоняться проверкой глубины реализации
+    stub_short = """
+let px = 100;
+function init(api) { px = 100; }
+function update(api, dt) {
+  px += api.axisX() * 200 * dt;
+  api.setHud({ score: 1, hp: 5, progress: 10, label: 'ok' });
+}
+function draw(api, ctx) { api.drawModel('car-green', px, 200, 40, 40); }
+"""
+    ok_stub, err_stub = _verify_custom_js_in_node(stub_short)
+    assert ok_stub is False
+    assert "55" in err_stub or "примитив" in err_stub.lower()
 
     space_manifest = MockLlmProvider().generate_game("custom", "Космические гонки")
     assert space_manifest.template == "custom"

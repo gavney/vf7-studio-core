@@ -35,10 +35,22 @@ def load_assets_catalog() -> list[dict[str, Any]]:
     return _ASSETS_CATALOG_CACHE
 
 
+_ASSET_STOP_WORDS = {
+    "для", "под", "над", "при", "без", "про", "или", "как", "что", "это", "все",
+    "два", "три", "раз", "игр", "игра", "игры", "игру", "про", "где", "надо",
+    "нужно", "сделать", "создай", "сделай", "очень", "крутой", "кастомный", "кастом",
+}
+
+
 def search_assets_for_idea(idea: str, limit: int = 24) -> dict[str, list[dict[str, Any]]]:
     """Ищет релевантные текстуры и спрайты по метаданным для контекста GigaChat."""
     catalog = load_assets_catalog()
-    tokens = [w for w in re.split(r"[\s,.;:!?]+", idea.lower()) if len(w) >= 2]
+    raw_tokens = re.split(r"[\s,.;:!?()\"«»]+", idea.lower())
+    tokens = [
+        w
+        for w in raw_tokens
+        if w and w not in _ASSET_STOP_WORDS and (len(w) >= 3 or w in ("f1", "2d", "3d"))
+    ]
 
     def score_item(item: dict[str, Any]) -> int:
         hay = " ".join(
@@ -51,10 +63,11 @@ def search_assets_for_idea(idea: str, limit: int = 24) -> dict[str, list[dict[st
         ).lower()
         sc = 0
         for tok in tokens:
-            if tok in hay:
-                sc += 10
-            elif len(tok) >= 4 and tok[:4] in hay:
-                sc += 5
+            root = tok[:5] if len(tok) >= 6 else (tok[:4] if len(tok) >= 4 else tok)
+            if re.search(rf"(?:^|[^a-zа-яё0-9]){re.escape(tok)}", hay):
+                sc += 12
+            elif re.search(rf"(?:^|[^a-zа-яё0-9]){re.escape(root)}", hay):
+                sc += 6
         return sc
 
     textures = [a for a in catalog if a.get("kind") == "texture"]
@@ -66,8 +79,8 @@ def search_assets_for_idea(idea: str, limit: int = 24) -> dict[str, list[dict[st
     pos_tex = [a for sc, a in scored_tex if sc > 0]
     pos_spr = [a for sc, a in scored_spr if sc > 0]
     return {
-        "textures": (pos_tex if len(pos_tex) >= 2 else [a for _, a in scored_tex])[:8],
-        "sprites": (pos_spr if len(pos_spr) >= 3 else [a for _, a in scored_spr])[:limit],
+        "textures": (pos_tex if pos_tex else [a for _, a in scored_tex])[:8],
+        "sprites": (pos_spr if len(pos_spr) >= 2 else [a for _, a in scored_spr])[:limit],
     }
 
 
@@ -114,9 +127,10 @@ KNOWN_SPRITES = [
     ("doc-hero", "Добрый врач / доктор"),
 ]
 
-CUSTOM_JS_SDK_PROMPT = f"""Ты — главный игровой разработчик платформы Сбер Игры. Ты пишешь ПОЛНОЦЕННЫЕ, увлекательные 2D-игры с нуля на языке SberScript (JavaScript + HTML5 Canvas 2D SDK) под ЛЮБУЮ задумку ребёнка (гонки с физикой и рулением, футбол, арканоид, змейку, защиту башни, лабиринт, тамагочи, скролл-шутер, ритм-игру и т.д.).
+CUSTOM_JS_SDK_PROMPT = f"""Ты — ведущий геймдизайнер и senior JS-разработчик платформы Сбер Игры.
+Твоя задача: написать ПОЛНОЦЕННУЮ, глубокую, увлекательную 2D-игру с нуля на SberScript (ES6+ JS + HTML5 Canvas 2D SDK v2), в которую интересно играть! НЕ пиши пустые заготовки на 30 строк — делай настоящую физику, AI соперников/врагов, волны/круги/уровни, коллизии, эффекты частиц, прогресс и понятный финал.
 
-Верни ответ СТРОГО в двух блоках (без лишнего текста):
+Верни ответ СТРОГО в двух блоках (без лишнего текста до или между ними):
 
 Блок 1 — метаданные в ```json (БЕЗ поля code):
 ```json
@@ -126,76 +140,184 @@ CUSTOM_JS_SDK_PROMPT = f"""Ты — главный игровой разрабо
   "title": "Короткое название игры (до 42 символов)",
   "theme": "robots",
   "custom": {{
-    "description": "Понятное описание целей игры на русском",
-    "controlsHint": "Как управлять (напр. A/D — поворот, W — газ, Space — нитро)",
+    "description": "Понятное описание целей игры и механик на русском",
+    "controlsHint": "Как управлять (напр. A/D или стрелки — руль, W/S — газ/тормоз, Space — нитро)",
     "touchPreset": "racing",
-    "assetsUsed": ["car-green", "car-red", "item-coin"]
+    "assetsUsed": ["car-green", "car-red", "item-coin", "nitro-boost", "cone-road"]
   }}
 }}
 ```
-(touchPreset может быть: "racing" | "dpad" | "arcade" | "pointer" | "click")
+(touchPreset: "racing" | "dpad" | "arcade" | "pointer" | "click")
 
-Блок 2 — чистый JavaScript код игры в ```js:
+Блок 2 — полноценный игровой JS-код (ориентир 95–180 строк) в ```js:
+ВАЖНО: объявляй ВСЕ изменяемые верхнеуровневые переменные и массивы (`score`, `hp`, `rivals`, `items`, `speed`, `distance`, `ball`...) ТОЛЬКО через `let`, НИКОГДА не пиши `const` для того, что переприсваивается в `init`/`update`!
 ```js
-let player = {{}};
+let player = null;
+// объявляй здесь остальные переменные и массивы ТОЛЬКО через let
 function init(api) {{ ... }}
 function update(api, dt) {{ ... }}
 function draw(api, ctx) {{ ... }}
 ```
 
-Документация движка SberScript JS SDK (доступен объект api в init/update/draw):
-- Экран: api.width (800), api.height (480), api.time (секунды), dt (дельта кадра в секундах, ~0.016).
-- Ввод (автоматически дублируется кнопками на телефоне!):
-  - api.keys.ArrowLeft / ArrowRight / ArrowUp / ArrowDown / a / d / w / s / Space / f / j (boolean)
-  - api.mouse.x, api.mouse.y (координаты 0..800, 0..480), api.mouse.down (boolean), api.mouse.clicked (boolean на кадр клика)
-- Отрисовка готовых моделей и картинок (верхний левый угол x, y, ширина w, высота h, поворот angleRad опционально):
-  api.drawModel(modelId, x, y, w, h, angleRad)
-  Поддерживаются и базовые модели, и любые id из каталога ассетов (hd-*, meme-*).
-- Отрисовка бесшовных тайловых текстур (для фона, дороги, травы, стен, полов, воды, лавы):
-  api.drawTexture(textureId, x, y, w, h, tileSizePx)
-  Доступные textureId: tex-asphalt, tex-grass, tex-football-pitch, tex-cyber-grid, tex-space-stars, tex-brick-castle, tex-brick-red, tex-wood-plank, tex-clinic-tile, tex-sand, tex-snow, tex-ice, tex-lava, tex-water, tex-metal-bunker, tex-mud-farm, tex-checker-finish, tex-gold-treasure, tex-carpet-mansion, tex-sber-neon.
-  Все базовые modelId:
-{chr(10).join(f"  * {sid}: {desc}" for sid, desc in KNOWN_SPRITES)}
-- Звуки: api.playSound('pickup' | 'shoot' | 'hit' | 'jump' | 'win' | 'lose' | 'boost')
-- Интерфейс/HUD: api.setHud({{ score: number, hp: number, progress: 0..100, label: 'текст статуса' }})
-- Завершение игры: api.win(score, 'поздравление') и api.lose(score, 'подсказка попробовать ещё раз')
+ПОЛНАЯ ДОКУМЕНТАЦИЯ SBERSCRIPT ENGINE v2 (`api`):
+- Экран и время: `api.width` (800), `api.height` (480), `api.time` (секунды), `dt` (дельта кадра ~0.016).
+- Готовый ввод (дублируется экранными кнопками на телефоне!):
+  * `api.axisX()` -> `-1 | 0 | 1` (A/ArrowLeft vs D/ArrowRight)
+  * `api.axisY()` -> `-1 | 0 | 1` (W/ArrowUp vs S/ArrowDown)
+  * `api.keys.Space`, `api.keys.f`, `api.keys.j`, `api.keys.ArrowUp`... (ТОЛЬКО boolean, НИКОГДА не массив!)
+  * `api.mouse.x`, `api.mouse.y` (0..800, 0..480), `api.mouse.down` (boolean), `api.mouse.clicked` (boolean на кадр клика)
+- Встроенные помощники физики и эффектов:
+  * `api.clamp(v, min, max)`, `api.rand(min, max)`, `api.dist(x1, y1, x2, y2)`
+  * `api.hitBox(a, b, pad)` — точная AABB-проверка столкновения объектов `{{x, y, w, h}}` (можно передать отступ `pad`, напр. `6`)
+  * `api.emitParticles(x, y, color, count)` — взрыв/искры/выхлоп частиц (движок сам анимирует и рисует поверх сцены!)
+  * `api.shake(intensity)` — тряска камеры при ударе/взрыве (напр. `6` или `10`)
+- Графика и Canvas HUD:
+  * `api.drawTexture(textureId, x, y, w, h, tileSizePx)` — бесшовные тайлы. Доступные: `tex-asphalt`, `tex-grass`, `tex-football-pitch`, `tex-cyber-grid`, `tex-space-stars`, `tex-brick-castle`, `tex-brick-red`, `tex-wood-plank`, `tex-clinic-tile`, `tex-sand`, `tex-snow`, `tex-ice`, `tex-lava`, `tex-water`, `tex-metal-bunker`, `tex-mud-farm`, `tex-checker-finish`, `tex-gold-treasure`, `tex-carpet-mansion`, `tex-sber-neon`.
+  * `api.drawModel(modelId, x, y, w, h, angleRad)` — поворот в радианах опционален. Базовые модели:
+{chr(10).join(f"    - {sid}: {desc}" for sid, desc in KNOWN_SPRITES)}
+    + любые ассеты `hd-*` и `meme-*` из подсказки к запросу!
+  * `api.drawBar(x, y, w, h, ratio, fillColor, bgColor)` — красивая полоса HP / Нитро / Прогресса / Босса на экране.
+  * `api.drawText(text, x, y, size, color, align)` — чёткий текст с тенью (`align`: `'left'|'center'|'right'`).
+- Звук, верхний HUD и итог:
+  * `api.playSound('pickup' | 'shoot' | 'hit' | 'jump' | 'win' | 'lose' | 'boost')`
+  * `api.setHud({{ score: number, hp: number, progress: 0..100, label: 'этап / скорость / волна' }})` — вызывай КАЖДЫЙ кадр!
+  * `api.win(score, 'сообщение о победе')` и `api.lose(score, 'подсказка что улучшить')` — оба исхода обязательны!
 
-ЖЁСТКИЕ ТРЕБОВАНИЯ К КОДУ В "code":
-1. Напиши самодостаточный чистый ES6+ JS без внешних библиотек: объявляй ВСЕ массивы и объекты состояния через let вверху скрипта (например `let coins = []; let rivals = []; let meteors = [];`) и реализуй `init(api)`, `update(api, dt)`, `draw(api, ctx)`.
-2. У объекта `api` НЕТ свойств `api.assets`, `api.entities`, `api.removeAsset`, `api.objects`, `api.sprites`! Нельзя обращаться к `api.assets.length` — храни свои игровые массивы в своих `let`-переменных и инициализируй их в `init(api)`.
-3. Свойства `api.keys.ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, `Space`, `w`, `a`, `s`, `d` — это ТОЛЬКО boolean (`true`/`false`), НИКОГДА не массивы! ЗАПРЕЩЕНО писать `api.keys.ArrowRight[index]`! Соперников (`rivals`) двигай их собственным ИИ (скоростями/поворотами), а для игрока проверяй ОБЕ клавиши: `const dx = (api.keys.ArrowRight || api.keys.d ? 1 : 0) - (api.keys.ArrowLeft || api.keys.a ? 1 : 0);` (не пиши `api.keys.ArrowRight ? 1 : -1`).
-4. Все скорости и ускорения задавай в пикселях в секунду (например скорость `220..380`, ускорение `450..900`) и умножай на `dt` (~0.016), НИКОГДА не ставь `speed = 5` или `acc = 0.1` при умножении на `dt` и не пиши `api.time * dt`.
-5. Игра должна быть реально интересной и законченной: с движением, препятствиями/соперниками/целями, очками, прогрессом и достижимым `api.win(...)` / `api.lose(...)`. Вызывай `api.setHud(...)` каждый кадр (score, hp, progress, label).
-6. Активно используй `api.drawModel(...)` и `api.drawTexture(...)` только с существующими ID из каталога (финишная полоса — это `api.drawTexture('tex-checker-finish', x, y, w, h, 32)` или `api.drawModel('flag-finish', ...)`, не `hd-checker-finish`). Не закрашивай весь экран 800×480 непрозрачной текстурой поверх космоса/фона.
-7. ЗАПРЕЩЕНО использовать fetch, XMLHttpRequest, WebSocket, eval, Function, window.parent, document, localStorage, внешние URL http/https."""
+АРХИТЕКТУРНЫЕ ШАБЛОНЫ ПО ЖАНРАМ (используй реальную физику под жанр запроса):
+1) **Гонки / F1 / Космо-трасса / Дрифт:** трасса по центру `x = 140..660` поверх фона (`tex-grass` / `tex-space-stars` / `tex-sand`), бегущая дорожная разметка `roadScroll = (roadScroll + speed * dt) % 64` и красно-белые поребрики. У игрока инерция, руль с наклоном `angle = vx * 0.0012`, газ/тормоз (`axisY()`), нитро-шкала `0..100` по `Space`. 4 соперника с ИИ-перестроением перед препятствиями (`laneTimer`, плавное `targetX`), конусы/астероиды, монеты и канистры нитро. Финиш на `distance >= targetDist` с выезжающей лентой `tex-checker-finish`!
+2) **Шутер / Дроны / Защита / Битва:** скролл неба/поля, движение + прицельный огонь с перезарядкой (`cd`), волны врагов (патруль, зигзаг по `Math.sin`, стрельба по игроку), апгрейд оружия / аптечки, а в конце (напр. волна 3) большой **Босс** с `api.drawBar(...)` над головой!
+3) **Футбол / Аэрохоккей / Спортивная дуэль:** поле `tex-football-pitch`, разметка ворот и центрального круга на `ctx`, мяч с физикой `(vx, vy)` и трением `0.985`, отскок от бортов, удар при контакте `api.dist(...)` с передачей импульса, ИИ-вратарь + ИИ-нападающий, счёт голов до 5 и таймер!
+4) **Ферма / Кликер-менеджер / Платформер:** если платформер — гравитация `vy += 1100 * dt`, платформы с приземлением сверху, двойной прыжок, враги, ключи и портал финиша; если ферма/больница/пекарня — интерактивные слоты/пациенты кликом мыши `api.mouse.clicked`, таймеры созревания/лечения, улучшения инструментов за монеты и цель уровня!
+
+ОБРАЗЕЦ КАЧЕСТВА (ориентируйся на такую глубину проработки и адаптируй под нужную тему!):
+```js
+let p = {{}}, rivals = [], items = [], roadScroll = 0, dist = 0, targetDist = 3400, score = 0, hp = 5, nitro = 100, invuln = 0, speed = 240, place = 1;
+function init(api) {{
+  p = {{ x: 380, y: 375, w: 46, h: 66, vx: 0, angle: 0 }};
+  rivals = []; items = []; roadScroll = 0; dist = 0; score = 0; hp = 5; nitro = 100; invuln = 0; speed = 240;
+  for (let i = 0; i < 4; i++) rivals.push({{ x: 185 + i * 115, y: 120 + i * 55, w: 46, h: 66, spd: 210 + i * 28, tx: 185 + i * 115, timer: 1 + i * 0.4, id: i % 2 ? 'hd-hero-car-blue' : 'hd-hero-car-red', progress: 180 }});
+  for (let i = 0; i < 9; i++) items.push({{ x: api.rand(175, 585), y: -i * 120 - 80, w: 34, h: 34, kind: i % 3 === 0 ? 'cone' : i % 3 === 1 ? 'coin' : 'nitro' }});
+}}
+function update(api, dt) {{
+  const ax = api.axisX(), ay = api.axisY();
+  const boost = api.keys.Space && nitro > 2;
+  const maxSpd = boost ? 460 : ay < 0 ? 340 : ay > 0 ? 170 : 265;
+  speed += (maxSpd - speed) * Math.min(1, 3.2 * dt);
+  if (boost) {{ nitro = Math.max(0, nitro - 38 * dt); if (Math.random() < 0.4) api.emitParticles(p.x + p.w / 2, p.y + p.h, '#38BDF8', 2); }}
+  else nitro = Math.min(100, nitro + 14 * dt);
+  p.vx += (ax * 310 - p.vx) * Math.min(1, 9 * dt);
+  p.x = api.clamp(p.x + p.vx * dt, 152, 602);
+  p.angle = p.vx * 0.0012;
+  dist += speed * dt; roadScroll = (roadScroll + speed * dt) % 64;
+  if (invuln > 0) invuln -= dt;
+  place = 1;
+  rivals.forEach((r, idx) => {{
+    r.progress += (r.spd + Math.sin(api.time * 1.5 + idx) * 28) * dt;
+    if (r.progress > dist + 40) place++;
+    r.timer -= dt; if (r.timer <= 0) {{ r.timer = api.rand(1.1, 2.4); r.tx = api.clamp(r.x + api.rand(-110, 110), 160, 595); }}
+    r.x += (r.tx - r.x) * Math.min(1, 2.5 * dt);
+    r.y = p.y - (r.progress - dist) * 0.7;
+    if (r.y < -120) r.progress = dist + api.rand(-180, 420);
+    if (invuln <= 0 && api.hitBox(p, r, 7)) {{ hp--; invuln = 1.1; speed *= 0.65; api.shake(7); api.playSound('hit'); api.emitParticles(p.x + 23, p.y + 30, '#F87171', 12); }}
+  }});
+  items.forEach((it) => {{
+    it.y += (speed * 0.88) * dt;
+    if (it.y > 520) {{ it.y = api.rand(-260, -50); it.x = api.rand(170, 590); }}
+    if (api.hitBox(p, it, 4)) {{
+      if (it.kind === 'coin') {{ score += 25; api.playSound('pickup'); api.emitParticles(it.x + 16, it.y + 16, '#FACC15', 8); }}
+      else if (it.kind === 'nitro') {{ nitro = Math.min(100, nitro + 40); score += 15; api.playSound('boost'); api.emitParticles(it.x + 16, it.y + 16, '#38BDF8', 10); }}
+      else if (invuln <= 0) {{ hp--; invuln = 1.1; speed *= 0.6; api.shake(8); api.playSound('hit'); api.emitParticles(p.x + 23, p.y + 20, '#FB923C', 14); }}
+      it.y = -api.rand(80, 260); it.x = api.rand(170, 590);
+    }}
+  }});
+  const prog = Math.min(100, Math.round((dist / targetDist) * 100));
+  api.setHud({{ score: score + Math.round(dist * 0.05), hp: hp, progress: prog, label: 'Место ' + place + '/5 · ' + Math.round(speed * 0.6) + ' км/ч' }});
+  if (hp <= 0) api.lose(score, 'Болид разбит! Объезжай конусы и соперников');
+  else if (dist >= targetDist) api.win(score + (6 - place) * 100, 'Финиш! Место: ' + place + ' из 5');
+}}
+function draw(api, ctx) {{
+  api.drawTexture('tex-grass', 0, 0, 800, 480, 96);
+  api.drawTexture('tex-asphalt', 140, 0, 520, 480, 96);
+  for (let y = -64; y < 520; y += 64) {{
+    ctx.fillStyle = ((Math.floor((y - roadScroll) / 32) % 2) === 0) ? '#DC2626' : '#F8FAFC';
+    ctx.fillRect(132, y + roadScroll, 10, 32); ctx.fillRect(658, y + roadScroll, 10, 32);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(310, y + roadScroll, 6, 34); ctx.fillRect(484, y + roadScroll, 6, 34);
+  }}
+  if (dist > targetDist - 550) api.drawTexture('tex-checker-finish', 140, 375 - (targetDist - dist), 520, 32, 32);
+  items.forEach(it => api.drawModel(it.kind === 'cone' ? 'cone-road' : it.kind === 'coin' ? 'item-coin' : 'nitro-boost', it.x, it.y, it.w, it.h));
+  rivals.forEach(r => api.drawModel(r.id, r.x, r.y, r.w, r.h));
+  if (invuln <= 0 || Math.floor(api.time * 14) % 2 === 0) api.drawModel('hd-vehicle-f1', p.x, p.y, p.w, p.h, p.angle);
+  api.drawBar(18, 16, 150, 12, nitro / 100, '#38BDF8');
+  api.drawText('НИТРО', 18, 42, 11, '#E2E8F0');
+}}
+```
+
+ЖЁСТКИЕ ЗАПРЕТЫ:
+1. НИКОГДА не обращайся к несуществующим `api.assets`, `api.entities`, `api.removeAsset` и не индексируй клавиши как массив (`api.keys.ArrowRight[i]`).
+2. Задавай скорости в пикселях/сек (`180..480`), а не `0.1` или `5` при умножении на `dt`!
+3. Используй ТОЛЬКО существующие ID моделей и текстур (финиш — `tex-checker-finish` или `flag-finish`).
+4. ЗАПРЕЩЕНЫ `fetch`, `XMLHttpRequest`, `WebSocket`, `eval`, `Function`, `window.parent`, `document`, `localStorage`, внешние URL http/https."""
 
 
 def _verify_custom_js_in_node(code: str) -> tuple[bool, str]:
-    """Быстрая smoke-проверка SberScript JS в Node.js без браузерных хаков."""
+    """Строгая smoke- и quality-проверка SberScript JS в Node.js перед отправкой пользователю."""
     if re.search(r"\bapi\.keys\.[A-Za-z0-9_]+\s*\[", code):
         return False, "api.keys.* — это boolean, нельзя индексировать [i] как массив"
+    if re.search(r"\bapi\.(?:assets|entities|removeAsset|objects)\b", code):
+        return False, "У объекта api нет свойств api.assets/api.entities/api.removeAsset; храни массивы через let"
     if re.search(r"\b(?:maxSpeed|speed|speedX|speedY)\s*[:=]\s*[1-9](?:\.\d+)?\s*[;,}\n]", code) and "* dt" in code:
         return False, "Скорости задаются в px/sec (например 240), при <=9 * dt объект не двигается"
+
     known_ids = {sid for sid, _ in KNOWN_SPRITES} | {str(a["id"]) for a in load_assets_catalog()}
     for call_id in re.findall(r"api\.(?:drawModel|drawTexture)\(\s*['\"]([a-zA-Z0-9_-]+)['\"]", code):
         if call_id not in known_ids:
             return False, f"Несуществующий ID ассета/текстуры '{call_id}'. Используй ID из каталога (например tex-checker-finish, flag-finish, car-green)"
+
     node_bin = shutil.which("node")
     if not node_bin:
         return True, "node not installed"
     harness = r"""
 const userCode = Buffer.from(process.env.SBERSCRIPT_B64 || '', 'base64').toString('utf8');
 let drawCalls = 0;
+let hudCalls = 0;
+const coordsSeen = [];
+const keysObj = {};
+const mouseObj = { x: 400, y: 240, down: false, clicked: false };
 const api = {
   width: 800,
   height: 480,
   time: 0,
-  keys: {},
-  mouse: { x: 400, y: 240, down: false, clicked: false },
-  drawModel() { drawCalls++; },
+  keys: keysObj,
+  mouse: mouseObj,
+  axisX() { return (keysObj.ArrowRight || keysObj.d ? 1 : 0) - (keysObj.ArrowLeft || keysObj.a ? 1 : 0); },
+  axisY() { return (keysObj.ArrowDown || keysObj.s ? 1 : 0) - (keysObj.ArrowUp || keysObj.w ? 1 : 0); },
+  clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); },
+  rand(mn, mx) { return mn + Math.random() * (mx - mn); },
+  dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+  hitBox(a, b, pad) {
+    if (!a || !b) return false;
+    const p = pad || 0;
+    const aw = (a.w || a.width || a.size || 36) - p * 2;
+    const ah = (a.h || a.height || a.size || 36) - p * 2;
+    const bw = (b.w || b.width || b.size || 36) - p * 2;
+    const bh = (b.h || b.height || b.size || 36) - p * 2;
+    return (a.x + p) < (b.x + p + bw) && (a.x + p + aw) > (b.x + p) && (a.y + p) < (b.y + p + bh) && (a.y + p + ah) > (b.y + p);
+  },
+  drawText() { drawCalls++; },
+  drawBar() { drawCalls++; },
+  emitParticles() {},
+  shake() {},
+  drawModel(id, x, y) {
+    drawCalls++;
+    if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) {
+      coordsSeen.push([Math.round(x * 10), Math.round(y * 10)]);
+    }
+  },
   drawTexture() { drawCalls++; },
+  drawSpriteCentered(id, cx, cy) { this.drawModel(id, cx, cy); },
   playSound() {},
-  setHud() {},
+  setHud() { hudCalls++; },
   win() {},
   lose() {},
 };
@@ -229,19 +351,28 @@ try {
       '\nif (typeof update !== "function") throw new Error("update(api, dt) is not defined");' +
       '\nif (typeof draw !== "function") throw new Error("draw(api, ctx) is not defined");' +
       '\nif (typeof init === "function") init(api);' +
-      '\nfor (let f = 0; f < 10; f++) {' +
+      '\nfor (let f = 0; f < 22; f++) {' +
       '\n  api.time += 0.016;' +
       '\n  if (f === 3) { api.keys.ArrowRight = true; api.keys.ArrowUp = true; api.keys.Space = true; api.keys.d = true; api.keys.w = true; }' +
-      '\n  if (f === 6) { api.keys.ArrowRight = false; api.keys.ArrowLeft = true; api.keys.d = false; api.keys.a = true; api.mouse.down = true; api.mouse.clicked = true; }' +
+      '\n  if (f === 13) { api.keys.ArrowRight = false; api.keys.ArrowLeft = true; api.keys.ArrowUp = false; api.keys.ArrowDown = true; api.keys.d = false; api.keys.a = true; api.keys.w = false; api.keys.s = true; api.mouse.down = true; api.mouse.clicked = true; }' +
       '\n  else { api.mouse.clicked = false; }' +
       '\n  update(api, 0.016);' +
       '\n  draw(api, ctx);' +
       '\n}'
   );
   runner(api, ctx);
-  if (drawCalls === 0) {
-    console.error('drawModel/drawTexture never called');
+  if (drawCalls < 10) {
+    console.error('drawModel/drawTexture/drawText called too rarely');
     process.exit(2);
+  }
+  if (hudCalls === 0) {
+    console.error('api.setHud() never called');
+    process.exit(3);
+  }
+  const uniqueCoords = new Set(coordsSeen.map(c => c[0] + ':' + c[1]));
+  if (coordsSeen.length > 0 && uniqueCoords.size <= 1) {
+    console.error('Game entities never moved across 22 frames (static scene)');
+    process.exit(4);
   }
 } catch (err) {
   console.error(err && err.message ? err.message : String(err));
@@ -260,10 +391,18 @@ try {
         )
     except Exception as exc:
         return False, str(exc)
-    if proc.returncode == 0:
-        return True, "ok"
-    err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
-    return False, err[:240]
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+        return False, err[:240]
+
+    non_empty_lines = [line for line in code.splitlines() if line.strip() and not line.strip().startswith("//")]
+    if len(non_empty_lines) < 55:
+        return False, f"Код слишком примитивный ({len(non_empty_lines)} строк, нужно минимум 55 строк с полноценной физикой, врагами/целями, коллизиями и прогрессом)"
+    if "api.win(" not in code or "api.lose(" not in code:
+        return False, "В игре отсутствуют оба исхода завершения: api.win(...) и api.lose(...)"
+    if not any(tok in code for tok in ("hitBox", "api.dist", "Math.hypot", "Math.abs")):
+        return False, "Отсутствует логика коллизий / взаимодействия (используй api.hitBox(a, b) или api.dist(...))"
+    return True, "ok"
 
 ASSET_CONTEXT_GUIDE = "\n".join(f"- {sid}: {desc}" for sid, desc in KNOWN_SPRITES)
 
@@ -378,7 +517,40 @@ def _extract_custom_response(raw: str, idea: str) -> dict[str, Any]:
     if not isinstance(meta.get("custom"), dict):
         meta["custom"] = {}
     if code:
-        meta["custom"]["code"] = code
+        # Автоматически превращаем ошибочный top-level `const foo = ...` в `let foo = ...`,
+        # если идентификатор переопределяется ниже в init()/update().
+        fixed_lines: list[str] = []
+        for idx_line, line in enumerate(code.splitlines()):
+            m_const = re.match(r"^const\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=", line)
+            if m_const:
+                ident = m_const.group(1)
+                rest = "\n".join(code.splitlines()[idx_line + 1 :])
+                if re.search(rf"\b{re.escape(ident)}\s*(?:=(?!=)|\+=|-=|\*=|/=|\+\+|--)", rest):
+                    line = re.sub(r"^const\b", "let", line, count=1)
+            fixed_lines.append(line)
+        cleaned_code = "\n".join(fixed_lines)
+        # Нормализуем частые префикс-опечатки LLM вроде 'hd-hero-ship' -> 'hero-ship'
+        known_ids = {sid for sid, _ in KNOWN_SPRITES} | {str(a["id"]) for a in load_assets_catalog()}
+        for bad_id, good_id in (
+            ("hd-hero-ship", "hero-ship"),
+            ("hd-hero-shooter", "hero-shooter"),
+            ("hd-hero-brawler", "hero-brawler"),
+            ("hd-hero-knight", "hero-knight"),
+            ("hd-car-green", "car-green"),
+            ("hd-car-red", "car-red"),
+            ("hd-car-blue", "car-blue"),
+            ("hd-car-police", "car-police"),
+            ("hd-enemy-drone", "enemy-drone"),
+            ("hd-boss-mech", "boss-mech"),
+            ("hd-item-coin", "item-coin"),
+            ("hd-nitro-boost", "nitro-boost"),
+            ("hd-checker-finish", "tex-checker-finish"),
+        ):
+            if bad_id not in known_ids and good_id in known_ids:
+                cleaned_code = cleaned_code.replace(f"'{bad_id}'", f"'{good_id}'").replace(
+                    f'"{bad_id}"', f'"{good_id}"'
+                )
+        meta["custom"]["code"] = cleaned_code
     meta.setdefault("template", "custom")
     meta["custom"].setdefault("description", f"Игра от ГигаЧата: {idea[:120]}")
     meta["custom"].setdefault("controlsHint", "Стрелки / W A S D, Space, мышь")
@@ -499,6 +671,7 @@ class SberLlmProvider:
         messages: list[dict[str, str]],
         temperature: float = 0.45,
         max_tokens: int = 1600,
+        model: str = "GigaChat",
     ) -> str:
         token = self._get_access_token()
         res = self.client.post(
@@ -509,7 +682,7 @@ class SberLlmProvider:
                 "Authorization": f"Bearer {token}",
             },
             json={
-                "model": "GigaChat",
+                "model": model,
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
@@ -526,7 +699,7 @@ class SberLlmProvider:
                     "Authorization": f"Bearer {token}",
                 },
                 json={
-                    "model": "GigaChat",
+                    "model": model,
                     "messages": messages,
                     "temperature": temperature,
                     "max_tokens": max_tokens,
@@ -574,22 +747,32 @@ class SberLlmProvider:
             f"{s['id']} ({s['name']})" for s in matched["sprites"][:14]
         )
         user_prompt = (
-            f"Создай полноценный игровой плейс на базе шаблона '{target_tpl}'. "
+            f"Создай полноценный, сложный и увлекательный игровой плейс на базе шаблона '{target_tpl}'. "
             f"Идея пользователя: «{sanitized.cleaned_text}». "
             + (
                 f"\nПодходящие текстуры (api.drawTexture): {tex_hint}.\nПодходящие ассеты (api.drawModel): {spr_hint}."
                 if (tex_hint or spr_hint)
                 else ""
             )
+            + (
+                "\nТребования к сложности и геймплею: реализуй 95-170 строк чистого рабочего SberScript-кода; "
+                "многослойный скролл или арену, физику движения с инерцией и поворотом, ИИ соперников/врагов, "
+                "волны или этапы прогресса (0..100%), коллизии через api.hitBox/api.dist, эффекты api.emitParticles/api.shake, "
+                "индикаторы на экране api.drawBar/api.drawText, обязательный api.setHud(...) каждый кадр и оба исхода api.win(...) / api.lose(...)."
+                if use_custom_prompt
+                else ""
+            )
             + "\nВерни ответ строго по заданному формату."
         )
+        gen_model = "GigaChat-2" if use_custom_prompt else "GigaChat"
         raw = self._chat_completion(
             messages=[
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=0.45 if use_custom_prompt else 0.4,
-            max_tokens=2600 if use_custom_prompt else 1700,
+            temperature=0.35 if use_custom_prompt else 0.4,
+            max_tokens=3600 if use_custom_prompt else 1700,
+            model=gen_model,
         )
         parsed = (
             _extract_custom_response(raw, sanitized.cleaned_text)
@@ -604,39 +787,41 @@ class SberLlmProvider:
             ok_reach, _ = verify_game_reachability(manifest)
             if ok_reach:
                 if manifest.template == "custom" and manifest.custom:
-                    ok_js, js_err = _verify_custom_js_in_node(manifest.custom.code)
-                    if not ok_js:
+                    curr_raw = raw
+                    curr_manifest = manifest
+                    for _attempt in range(2):
+                        ok_js, js_err = _verify_custom_js_in_node(curr_manifest.custom.code)
+                        if ok_js:
+                            return curr_manifest
                         fix_prompt = (
-                            f"Предыдущий JS-код для игры «{sanitized.cleaned_text}» упал при запуске с ошибкой:\n"
+                            f"Предыдущий JS-код для игры «{sanitized.cleaned_text}» не прошёл проверку движка/качества:\n"
                             f"{js_err}\n\n"
-                            "Исправь код строго по SberScript SDK: у api НЕТ api.assets/api.entities/api.removeAsset; "
-                            "объяви все массивы (coins, rivals, obstacles) как let сверху скрипта и вызови api.drawModel / api.drawTexture.\n"
-                            "Верни исправленный JSON и ```js блок целиком."
+                            "Доработай игру: сделай 95-170 строк реальной геймплейной логики по SberScript Engine v2 "
+                            "(api.axisX(), api.axisY(), api.hitBox(), api.emitParticles(), api.shake(), api.drawBar(), api.drawText(), "
+                            "api.setHud(), api.win(), api.lose()); ИИ соперников/врагов без api.keys.*[i], скорости в px/sec (200..420), "
+                            "только существующие ID ассетов/текстур. Верни исправленный ```json и полный ```js блок целиком."
                         )
-                        fixed_raw = self._chat_completion(
+                        curr_raw = self._chat_completion(
                             messages=[
                                 {"role": "system", "content": sys_prompt},
                                 {"role": "user", "content": user_prompt},
-                                {"role": "assistant", "content": raw},
+                                {"role": "assistant", "content": curr_raw},
                                 {"role": "user", "content": fix_prompt},
                             ],
                             temperature=0.25,
-                            max_tokens=2600,
+                            max_tokens=3600,
+                            model=gen_model,
                         )
-                        fixed_parsed = _extract_custom_response(fixed_raw, sanitized.cleaned_text)
+                        fixed_parsed = _extract_custom_response(curr_raw, sanitized.cleaned_text)
                         fixed_repaired = _repair_manifest_payload(
                             fixed_parsed, "custom", sanitized.cleaned_text
                         )
-                        fixed_manifest = GameManifest.model_validate(fixed_repaired)
-                        ok_fix_reach, _ = verify_game_reachability(fixed_manifest)
-                        if (
-                            ok_fix_reach
-                            and fixed_manifest.custom
-                            and _verify_custom_js_in_node(fixed_manifest.custom.code)[0]
-                        ):
-                            return fixed_manifest
-                    else:
-                        return manifest
+                        candidate = GameManifest.model_validate(fixed_repaired)
+                        if verify_game_reachability(candidate)[0] and candidate.custom:
+                            curr_manifest = candidate
+                    ok_final, _ = _verify_custom_js_in_node(curr_manifest.custom.code)
+                    if ok_final:
+                        return curr_manifest
                 else:
                     return manifest
         except Exception:
