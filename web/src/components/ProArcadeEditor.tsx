@@ -31,6 +31,8 @@ import ArcadeEngineCanvas from './ArcadeEngineCanvas';
 import { AssetLibraryPanel } from './AssetLibraryPanel';
 import { UiHudEditorTab } from './UiHudEditorTab';
 import { BlocklyRulesEditor } from './BlocklyRulesEditor';
+import { IdleRpgEditorPanel } from './IdleRpgEditorPanel';
+import { createStarterIdleRpgConfig } from '../data/firestonePreset';
 import { validateManifest } from '../utils/validateManifest';
 import { apiClient } from '../api/client';
 import {
@@ -432,6 +434,9 @@ export default function ProArcadeEditor({
     editSource?.theme ?? 'robots',
   );
   const [world, setWorld] = useState<ArcadeWorld>(initialWorld);
+  const [editorModeKind, setEditorModeKind] = useState<'arcade' | 'idleRpg'>(() =>
+    editSource?.manifest.idleRpg ? 'idleRpg' : 'arcade'
+  );
   const [tab, setTab] = useState<EditorTab>('scene');
   const [testing, setTesting] = useState(false);
 
@@ -493,7 +498,10 @@ export default function ProArcadeEditor({
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string; gameId?: string } | null>(null);
 
   useEffect(() => {
-    if (editSource?.manifest.template === 'arcade' && editSource.manifest.arcade) {
+    if (editSource?.manifest.idleRpg) {
+      setEditorModeKind('idleRpg');
+    } else if (editSource?.manifest.template === 'arcade' && editSource.manifest.arcade) {
+      setEditorModeKind('arcade');
       const cloned = structuredClone(editSource.manifest.arcade);
       setWorld(cloned);
       setTitle(editSource.title);
@@ -1001,6 +1009,19 @@ export default function ProArcadeEditor({
 
   const arcadePresets = presets.filter((g) => g.template === 'arcade' && g.manifest.arcade);
 
+  if (editorModeKind === 'idleRpg') {
+    return (
+      <IdleRpgEditorPanel
+        currentNick={currentNick}
+        initialGame={editSource?.manifest.idleRpg ? editSource : null}
+        initialConfig={editSource?.manifest.idleRpg ?? createStarterIdleRpgConfig()}
+        onSwitchToArcade={() => setEditorModeKind('arcade')}
+        onPublishGame={onPublishGame}
+        onUpdateGame={onUpdateGame}
+      />
+    );
+  }
+
   return (
     <div className="w-full px-4 py-3 flex flex-col gap-3">
       {/* Minimal Single-Row Workbench Bar */}
@@ -1015,15 +1036,20 @@ export default function ProArcadeEditor({
             />
             <select
               value={world.mode}
-              onChange={(e) =>
-                setWorld((prev) => ({ ...prev, mode: e.target.value as ArcadeMode }))
-              }
+              onChange={(e) => {
+                if (e.target.value === '__idleRpg__') {
+                  setEditorModeKind('idleRpg');
+                  return;
+                }
+                setWorld((prev) => ({ ...prev, mode: e.target.value as ArcadeMode }));
+              }}
               className="h-8 px-2 bg-[var(--bg-recessed)] border border-[var(--border-strong)] rounded-[6px] text-[12px] text-[var(--text-primary)]"
             >
               <option value="platformer">Платформер</option>
               <option value="topdown">Вид сверху</option>
               <option value="brawler">Драки 2.5D</option>
               <option value="shmup">Космо-шутер</option>
+              <option value="__idleRpg__">Idle RPG + Кат-сцены (Firestone)</option>
             </select>
             <button
               type="button"

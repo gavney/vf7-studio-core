@@ -56,7 +56,8 @@ export type CoverMotif =
   | 'miner'
   | 'farm'
   | 'garage'
-  | 'lava';
+  | 'lava'
+  | 'firestone';
 
 export type TileTexture = 'grass' | 'stone' | 'metal' | 'ice' | 'clinic' | 'wood';
 
@@ -212,6 +213,7 @@ export interface GameManifest {
   construct?: ConstructWorld;
   clinic?: ClinicConfig;
   arcade?: ArcadeWorld;
+  idleRpg?: IdleRpgConfig;
   rules: RuleBlock[];
   limits: {
     maxNodes: number;
@@ -489,4 +491,84 @@ export interface ArcadeWorld {
   events: ArcadeEvent[];
   variables: ArcadeVariable[];
   ui?: ArcadeUiWidget[];
+}
+
+// ---------------- IDLE RPG + КАТ-СЦЕНЫ (уровень Firestone) ----------------
+
+export type IdleAvatarId = 'mage' | 'goddess' | 'dragon' | 'paladin' | 'ranger' | 'orc';
+export type IdleEnemyType = 'orc_axe' | 'orc_boss' | 'orc_assassin' | 'skeleton' | 'slime_king';
+export type IdleBiome = 'forest' | 'ruins' | 'lava' | 'frost';
+
+export interface IdleCutsceneLine {
+  id: string;
+  speaker: string;
+  side: 'left' | 'right';
+  avatarId: IdleAvatarId;
+  text: string;
+  highlightWord?: string;
+}
+
+export interface IdleMidCutscene {
+  id: string;
+  afterStage: number;
+  afterBoss?: boolean;
+  unlockHeroId?: string;
+  lines: IdleCutsceneLine[];
+}
+
+export interface IdleHeroDef {
+  id: string;
+  name: string;
+  role: string;
+  avatarId: IdleAvatarId;
+  baseDps: number;
+  upgradeCost: number;
+  unlockedAtStart: boolean;
+  skillName: string;
+  skillDamage: number;
+  skillCooldownSec: number;
+}
+
+export interface IdleWaveDef {
+  id: string;
+  kind: 'mob' | 'miniboss' | 'boss';
+  enemyName: string;
+  enemyType: IdleEnemyType;
+  hp: number;
+  goldReward: number;
+  timerSec?: number;
+}
+
+export interface IdleStageDef {
+  stageNumber: number;
+  name: string;
+  biome: IdleBiome;
+  waves: IdleWaveDef[];
+}
+
+export interface IdleQuestDef {
+  id: string;
+  title: string;
+  kind: 'kill_dragon' | 'kill_boss' | 'kill_any' | 'reach_stage' | 'upgrade_hero';
+  target: number;
+  rewardGold: number;
+}
+
+export interface IdleRpgConfig {
+  subtitle: string;
+  version: string;
+  showLoadingSplash: boolean;
+  biome: IdleBiome;
+  companion: {
+    name: string;
+    tapDamage: number;
+    autoIntervalMs: number;
+    upgradeCost: number;
+    upgradeScale: number;
+  };
+  heroes: IdleHeroDef[];
+  stages: IdleStageDef[];
+  quests: IdleQuestDef[];
+  introCutscene: IdleCutsceneLine[];
+  midCutscenes: IdleMidCutscene[];
 }

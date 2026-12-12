@@ -1,5 +1,6 @@
 import type { CatalogGame, HeroSkin } from '../types/game';
 import { ARCADE_CATALOG_GAMES } from './arcadeGames';
+import { FIRESTONE_CATALOG_GAME } from './firestonePreset';
 
 export const HERO_SKINS: HeroSkin[] = [
   {
@@ -45,6 +46,7 @@ export const HERO_SKINS: HeroSkin[] = [
 ];
 
 export const INITIAL_GAMES: CatalogGame[] = [
+  FIRESTONE_CATALOG_GAME,
   ...ARCADE_CATALOG_GAMES,
   {
     id: 'space-obby-1',

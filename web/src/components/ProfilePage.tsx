@@ -66,7 +66,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   }, [paramTab, defaultSubTab]);
 
   useEffect(() => {
-    if (editSource?.template === 'arcade') {
+    if (
+      editSource?.template === 'arcade' ||
+      editSource?.manifest.idleRpg ||
+      remixSource?.manifest.idleRpg
+    ) {
       setSubTab('create');
     } else if (editSource || remixSource) {
       setSubTab('studio');
@@ -140,7 +144,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <ProArcadeEditor
             currentNick={currentNick}
             activeSkin={activeSkin}
-            editSource={editSource?.template === 'arcade' ? editSource : null}
+            editSource={
+              editSource?.template === 'arcade' || editSource?.manifest.idleRpg
+                ? editSource
+                : remixSource?.manifest.idleRpg
+                  ? remixSource
+                  : null
+            }
             presets={games}
             aiQuotaLeft={aiQuotaLeft}
             onConsumeAiQuota={onConsumeAiQuota}

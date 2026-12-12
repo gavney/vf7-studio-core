@@ -1,5 +1,6 @@
 import React from 'react';
 import type { CoverMotif } from '../types/game';
+import { FantasyAvatar } from './games/FirestoneArt';
 
 interface GameCoverArtProps {
   motif: CoverMotif;
@@ -12,6 +13,17 @@ export const GameCoverArt: React.FC<GameCoverArtProps> = ({
   motif,
   tone,
 }) => {
+  if (motif === 'firestone') {
+    return (
+      <div className="w-full h-full relative overflow-hidden select-none bg-gradient-to-br from-[#132A4A] via-[#2A1747] to-[#3B182C] flex items-center justify-between px-2">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(56,189,248,0.45),transparent_55%)]" />
+        <FantasyAvatar id="mage" className="w-24 h-24 relative z-10 drop-shadow-lg" />
+        <FantasyAvatar id="dragon" className="w-16 h-16 relative z-10 -mx-4 drop-shadow-lg" />
+        <FantasyAvatar id="orc" className="w-24 h-24 relative z-10 drop-shadow-lg" />
+      </div>
+    );
+  }
+
   if (motif === 'farm') {
     return (
       <div className="w-full h-full relative overflow-hidden select-none bg-gradient-to-b from-[#6CC4EE] via-[#BCE8C5] to-[#46A454]">

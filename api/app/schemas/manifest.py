@@ -456,6 +456,104 @@ class ArcadeWorld(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class IdleCutsceneLine(BaseModel):
+    id: str = Field(max_length=48)
+    speaker: str = Field(min_length=1, max_length=48)
+    side: Literal["left", "right"] = "left"
+    avatar_id: Literal["mage", "goddess", "dragon", "paladin", "ranger", "orc"] = Field(
+        default="mage", alias="avatarId"
+    )
+    text: str = Field(min_length=1, max_length=240)
+    highlight_word: str | None = Field(default=None, alias="highlightWord", max_length=48)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleMidCutscene(BaseModel):
+    id: str = Field(max_length=48)
+    after_stage: int = Field(default=1, alias="afterStage", ge=1, le=50)
+    after_boss: bool | None = Field(default=True, alias="afterBoss")
+    unlock_hero_id: str | None = Field(default=None, alias="unlockHeroId", max_length=48)
+    lines: list[IdleCutsceneLine] = Field(min_length=1, max_length=16)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleHeroDef(BaseModel):
+    id: str = Field(max_length=48)
+    name: str = Field(min_length=1, max_length=40)
+    role: str = Field(min_length=1, max_length=40)
+    avatar_id: Literal["mage", "goddess", "dragon", "paladin", "ranger", "orc"] = Field(
+        default="mage", alias="avatarId"
+    )
+    base_dps: int = Field(alias="baseDps", ge=0, le=5000)
+    upgrade_cost: int = Field(alias="upgradeCost", ge=1, le=10000)
+    unlocked_at_start: bool = Field(default=True, alias="unlockedAtStart")
+    skill_name: str = Field(default="Атака", alias="skillName", max_length=48)
+    skill_damage: int = Field(default=120, alias="skillDamage", ge=1, le=50000)
+    skill_cooldown_sec: int = Field(default=8, alias="skillCooldownSec", ge=2, le=60)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleWaveDef(BaseModel):
+    id: str = Field(max_length=48)
+    kind: Literal["mob", "miniboss", "boss"] = "mob"
+    enemy_name: str = Field(alias="enemyName", min_length=1, max_length=48)
+    enemy_type: Literal["orc_axe", "orc_boss", "orc_assassin", "skeleton", "slime_king"] = Field(
+        default="orc_axe", alias="enemyType"
+    )
+    hp: int = Field(ge=10, le=500000)
+    gold_reward: int = Field(alias="goldReward", ge=1, le=10000)
+    timer_sec: int | None = Field(default=None, alias="timerSec", ge=5, le=120)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleStageDef(BaseModel):
+    stage_number: int = Field(alias="stageNumber", ge=1, le=50)
+    name: str = Field(min_length=1, max_length=64)
+    biome: Literal["forest", "ruins", "lava", "frost"] = "forest"
+    waves: list[IdleWaveDef] = Field(min_length=1, max_length=12)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleQuestDef(BaseModel):
+    id: str = Field(max_length=48)
+    title: str = Field(min_length=1, max_length=120)
+    kind: Literal["kill_dragon", "kill_boss", "kill_any", "reach_stage", "upgrade_hero"]
+    target: int = Field(ge=1, le=1000)
+    reward_gold: int = Field(alias="rewardGold", ge=1, le=10000)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleCompanionDef(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    tap_damage: int = Field(alias="tapDamage", ge=1, le=10000)
+    auto_interval_ms: int = Field(alias="autoIntervalMs", ge=250, le=10000)
+    upgrade_cost: int = Field(alias="upgradeCost", ge=1, le=5000)
+    upgrade_scale: float = Field(alias="upgradeScale", ge=1.05, le=3.0)
+
+    model_config = {"populate_by_name": True}
+
+
+class IdleRpgWorld(BaseModel):
+    subtitle: str = Field(default="кликер idle онлайн RPG", max_length=64)
+    version: str = Field(default="9.1.3a", max_length=24)
+    show_loading_splash: bool = Field(default=True, alias="showLoadingSplash")
+    biome: Literal["forest", "ruins", "lava", "frost"] = "forest"
+    companion: IdleCompanionDef
+    heroes: list[IdleHeroDef] = Field(min_length=1, max_length=8)
+    stages: list[IdleStageDef] = Field(min_length=1, max_length=20)
+    quests: list[IdleQuestDef] = Field(default_factory=list, max_length=20)
+    intro_cutscene: list[IdleCutsceneLine] = Field(default_factory=list, alias="introCutscene", max_length=16)
+    mid_cutscenes: list[IdleMidCutscene] = Field(default_factory=list, alias="midCutscenes", max_length=8)
+
+    model_config = {"populate_by_name": True}
+
+
 class AssetRef(BaseModel):
     hash: str = Field(max_length=128)
     source: Literal["library", "generated", "uploaded"] = "library"
@@ -489,6 +587,7 @@ class GameManifest(BaseModel):
     construct_world: ConstructWorld | None = Field(default=None, alias="construct")
     clinic: ClinicWorld | None = None
     arcade: ArcadeWorld | None = None
+    idle_rpg: IdleRpgWorld | None = Field(default=None, alias="idleRpg")
     rules: list[RuleBlock] = Field(default_factory=list, max_length=24)
     assets: dict[str, AssetRef] = Field(default_factory=dict)
     limits: ManifestLimits = Field(default_factory=ManifestLimits)

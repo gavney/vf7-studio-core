@@ -6,6 +6,7 @@ import { PhaserRunnerCanvas } from './PhaserRunnerCanvas';
 import { PhaserConstructCanvas } from './PhaserConstructCanvas';
 import ArcadeEngineCanvas from './ArcadeEngineCanvas';
 import { DressupScene } from './games/DressupScene';
+import { FirestoneRpgScene } from './games/FirestoneRpgScene';
 import {
   BuilderScene,
   ClickerScene,
@@ -210,6 +211,18 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
     }, 1500);
     return () => clearInterval(timer);
   }, [manifest.template, builderData, plots, builderWon]);
+
+  // ---------------- IDLE RPG + КАТ-СЦЕНЫ (уровень Firestone) ----------------
+  if (manifest.idleRpg) {
+    return (
+      <FirestoneRpgScene
+        title={game.title}
+        config={manifest.idleRpg}
+        compact={compact}
+        onWin={onWin}
+      />
+    );
+  }
 
   // ---------------- ARCADE PRO (Sprites, Multi-level, Combat, Scripts) ----------------
   if (manifest.template === 'arcade' && manifest.arcade) {
