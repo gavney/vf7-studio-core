@@ -824,3 +824,12 @@ def test_custom_js_game_generation_publish_and_safety(client_ctx):
     )
     assert bad_pub.status_code == 400
 
+    # Проверка поиска ассетов и текстур по метаданным
+    cat_tex = client.get("/api/assets/catalog?q=асфальт&kind=texture")
+    assert cat_tex.status_code == 200
+    assert any(a["id"] == "tex-asphalt" for a in cat_tex.json()["assets"])
+
+    cat_sport = client.get("/api/assets/catalog?q=футбол")
+    assert cat_sport.status_code == 200
+    assert cat_sport.json()["total"] >= 1
+

@@ -4,6 +4,7 @@ import json
 import re
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -13,6 +14,54 @@ from app.providers.base import ModerationVerdict
 from app.providers.mock import MockLlmProvider
 from app.schemas.manifest import GameManifest, GenerationRefusal, TemplateType
 from app.services.safety import sanitize_user_input
+
+_ASSETS_CATALOG_CACHE: list[dict[str, Any]] | None = None
+
+
+def load_assets_catalog() -> list[dict[str, Any]]:
+    global _ASSETS_CATALOG_CACHE
+    if _ASSETS_CATALOG_CACHE is not None:
+        return _ASSETS_CATALOG_CACHE
+    catalog_path = Path(__file__).resolve().parents[1] / "data" / "assets_catalog.json"
+    try:
+        payload = json.loads(catalog_path.read_text(encoding="utf-8"))
+        _ASSETS_CATALOG_CACHE = list(payload.get("assets") or [])
+    except Exception:
+        _ASSETS_CATALOG_CACHE = []
+    return _ASSETS_CATALOG_CACHE
+
+
+def search_assets_for_idea(idea: str, limit: int = 24) -> dict[str, list[dict[str, Any]]]:
+    """Ищет релевантные текстуры и спрайты по метаданным для контекста GigaChat."""
+    catalog = load_assets_catalog()
+    tokens = [w for w in re.split(r"[\s,.;:!?]+", idea.lower()) if len(w) >= 2]
+
+    def score_item(item: dict[str, Any]) -> int:
+        hay = " ".join(
+            [
+                str(item.get("id", "")),
+                str(item.get("name", "")),
+                str(item.get("category", "")),
+                " ".join(item.get("tags") or []),
+            ]
+        ).lower()
+        sc = 0
+        for tok in tokens:
+            if tok in hay:
+                sc += 10
+            elif len(tok) >= 4 and tok[:4] in hay:
+                sc += 5
+        return sc
+
+    textures = [a for a in catalog if a.get("kind") == "texture"]
+    sprites = [a for a in catalog if a.get("kind") in ("sprite", "meme")]
+    textures.sort(key=score_item, reverse=True)
+    sprites.sort(key=score_item, reverse=True)
+    return {
+        "textures": textures[:8],
+        "sprites": sprites[:limit],
+    }
+
 
 GIGACHAT_OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 GIGACHAT_CHAT_URL = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
@@ -91,9 +140,13 @@ function draw(api, ctx) {{ ... }}
 - Ввод (автоматически дублируется кнопками на телефоне!):
   - api.keys.ArrowLeft / ArrowRight / ArrowUp / ArrowDown / a / d / w / s / Space / f / j (boolean)
   - api.mouse.x, api.mouse.y (координаты 0..800, 0..480), api.mouse.down (boolean), api.mouse.clicked (boolean на кадр клика)
-- Отрисовка готовых моделей (верхний левый угол x, y, ширина w, высота h, поворот angleRad опционально):
+- Отрисовка готовых моделей и картинок (верхний левый угол x, y, ширина w, высота h, поворот angleRad опционально):
   api.drawModel(modelId, x, y, w, h, angleRad)
-  Все доступные modelId и их контекст:
+  Поддерживаются и базовые модели, и любые id из каталога ассетов (hd-*, meme-*).
+- Отрисовка бесшовных тайловых текстур (для фона, дороги, травы, стен, полов, воды, лавы):
+  api.drawTexture(textureId, x, y, w, h, tileSizePx)
+  Доступные textureId: tex-asphalt, tex-grass, tex-football-pitch, tex-cyber-grid, tex-space-stars, tex-brick-castle, tex-brick-red, tex-wood-plank, tex-clinic-tile, tex-sand, tex-snow, tex-ice, tex-lava, tex-water, tex-metal-bunker, tex-mud-farm, tex-checker-finish, tex-gold-treasure, tex-carpet-mansion, tex-sber-neon.
+  Все базовые modelId:
 {chr(10).join(f"  * {sid}: {desc}" for sid, desc in KNOWN_SPRITES)}
 - Звуки: api.playSound('pickup' | 'shoot' | 'hit' | 'jump' | 'win' | 'lose' | 'boost')
 - Интерфейс/HUD: api.setHud({{ score: number, hp: number, progress: 0..100, label: 'текст статуса' }})
@@ -406,10 +459,22 @@ class SberLlmProvider:
         sys_prompt = CUSTOM_JS_SDK_PROMPT if use_custom_prompt else PLACE_SYSTEM_PROMPT
         target_tpl: TemplateType = "custom" if use_custom_prompt else template
 
+        matched = search_assets_for_idea(sanitized.cleaned_text, limit=18)
+        tex_hint = ", ".join(
+            f"{t['id']} ({t['name']})" for t in matched["textures"][:6]
+        )
+        spr_hint = ", ".join(
+            f"{s['id']} ({s['name']})" for s in matched["sprites"][:14]
+        )
         user_prompt = (
             f"Создай полноценный игровой плейс на базе шаблона '{target_tpl}'. "
             f"Идея пользователя: «{sanitized.cleaned_text}». "
-            "Верни строго один JSON-объект по схеме GameManifest."
+            + (
+                f"\nПодходящие текстуры (api.drawTexture): {tex_hint}.\nПодходящие ассеты (api.drawModel): {spr_hint}."
+                if (tex_hint or spr_hint)
+                else ""
+            )
+            + "\nВерни ответ строго по заданному формату."
         )
         raw = self._chat_completion(
             messages=[

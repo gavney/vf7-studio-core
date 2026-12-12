@@ -125,6 +125,38 @@ def manifest_schema():
     return GameManifest.model_json_schema()
 
 
+@router.get("/assets/catalog")
+def get_searchable_assets_catalog(
+    q: str = "",
+    kind: str = "",
+    limit: int = 80,
+):
+    from app.providers.sber import load_assets_catalog
+
+    items = load_assets_catalog()
+    if kind:
+        items = [a for a in items if a.get("kind") == kind]
+    query = q.strip().lower()
+    if query:
+        tokens = [t for t in query.split() if t]
+        scored = []
+        for a in items:
+            hay = " ".join(
+                [
+                    str(a.get("id", "")),
+                    str(a.get("name", "")),
+                    str(a.get("category", "")),
+                    " ".join(a.get("tags") or []),
+                ]
+            ).lower()
+            sc = sum(1 for t in tokens if t in hay)
+            if sc > 0:
+                scored.append((sc, a))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        items = [pair[1] for pair in scored]
+    return {"total": len(items), "assets": items[: max(1, min(limit, 250))]}
+
+
 # ---------------- AUTH (без ПДн) ----------------
 @router.post("/auth/login")
 def login_by_nickname(

@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AudioLines,
   Check,
+  Images,
+  Layers,
   Loader2,
   Mic,
   MicOff,
@@ -8,8 +11,10 @@ import {
   Plus,
   Rocket,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
+  SquarePen,
   Volume2,
   VolumeX,
   X,
@@ -21,6 +26,7 @@ import { getGameCoverUrl } from '../utils/coverArt';
 import { GameCoverArt } from './GameCoverArt';
 import { soundFx } from '../utils/soundFx';
 import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG } from '../data/customScripts';
+import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
 export type GigaChatCallMode = 'create' | 'pick';
 
@@ -190,6 +196,9 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   const [buildStageIndex, setBuildStageIndex] = useState(0);
   const [buildSourceLabel, setBuildSourceLabel] = useState<string>('');
   const [assistantBusy, setAssistantBusy] = useState(false);
+  const [viewPane, setViewPane] = useState<'call' | 'assets'>('call');
+  const [assetQuery, setAssetQuery] = useState('');
+  const [assetKindFilter, setAssetKindFilter] = useState<'all' | 'texture' | 'sprite' | 'meme'>('all');
   const recognitionRef = useRef<SpeechRecLike | null>(null);
   const historyEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -786,6 +795,22 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     return [];
   }, [dynamicChips, mode, step]);
 
+  const filteredAssets = useMemo(() => {
+    const q = assetQuery.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    return ASSETS_CATALOG.filter((item) => {
+      if (assetKindFilter !== 'all' && item.kind !== assetKindFilter) return false;
+      if (tokens.length === 0) return true;
+      const hay = `${item.id} ${item.name} ${item.category} ${item.tags.join(' ')}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    }).slice(0, 48);
+  }, [assetQuery, assetKindFilter]);
+
+  const recentUserItems = useMemo(
+    () => chatHistory.filter((c) => c.role === 'user').slice(-8).reverse(),
+    [chatHistory]
+  );
+
   if (!open) return null;
 
   return (
@@ -793,398 +818,678 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Голосовой ассистент ГигаЧат"
-      className="fixed inset-0 z-50 bg-[#050507] text-white flex flex-col justify-between p-4 sm:p-6 select-none overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#080B09] text-white flex overflow-hidden select-none"
     >
-      {/* Верхняя строка переключения режима звонка */}
-      <div className="w-full max-w-[920px] mx-auto flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center p-1 rounded-full bg-[#16161A] border border-white/10">
-          <button
-            type="button"
-            onClick={() => switchMode('create')}
-            className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer ${
-              mode === 'create' ? 'bg-[#21A038] text-white' : 'text-[#94A3B8] hover:text-white'
-            }`}
-          >
-            Создать игру (звонок)
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('pick')}
-            className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer ${
-              mode === 'pick' ? 'bg-[#2563EB] text-white' : 'text-[#94A3B8] hover:text-white'
-            }`}
-          >
-            Подобрать из существующих
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleResetChat()}
-            title="Начать новый чат и очистить историю"
-            className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Новый чат</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !voiceReplyOn;
-              setVoiceReplyOn(next);
-              if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                try {
-                  window.speechSynthesis.cancel();
-                } catch {
-                  // ignore
-                }
-              }
-            }}
-            title={voiceReplyOn ? 'Выключить озвучку ГигаЧата' : 'Включить озвучку ГигаЧата'}
-            className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-[#E2E8F0] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            {voiceReplyOn ? (
-              <Volume2 className="w-3.5 h-3.5 text-[#4ADE80]" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5 text-[#94A3B8]" />
-            )}
-            <span>{voiceReplyOn ? 'Озвучка вкл' : 'Без звука'}</span>
-          </button>
-
-          <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11.5px] font-mono-num text-[#94A3B8]">
-            {step === 'building'
-              ? `Сборка · ${buildPercent}%`
-              : step === 'done'
-                ? 'Готово · 100%'
-                : listening
-                  ? 'Слушаю микрофон...'
-                  : assistantBusy
-                    ? 'ГигаЧат думает...'
-                    : mode === 'create'
-                      ? `Создание · Шаг ${step === 'ask_idea' ? 1 : step === 'clarify_1' ? 2 : 3}/3`
-                      : `Подбор · ${chatHistory.length} сообщ.`}
-          </span>
-        </div>
-      </div>
-
-      {/* Центральная сфера в стиле ChatGPT Voice Call */}
-      <div className="my-auto py-4 flex flex-col items-center justify-center gap-6 max-w-[820px] mx-auto w-full">
-        <div className="relative flex items-center justify-center">
-          {/* Внешнее дыхание при прослушивании / генерации */}
-          <div
-            className={`absolute rounded-full transition-all duration-700 ${
-              orbPulse === 'listening'
-                ? 'w-56 h-56 bg-[#3B82F6]/20 animate-ping'
-                : orbPulse === 'thinking'
-                  ? 'w-56 h-56 bg-[#21A038]/25 animate-pulse'
-                  : 'w-48 h-48 bg-[#3B82F6]/12 animate-pulse'
-            }`}
-          />
-          {/* Сфера в стиле приложенного скрина (синее небо + мягкие облака внутри) */}
-          <div
-            className={`relative w-40 h-40 sm:w-44 sm:h-44 rounded-full overflow-hidden shadow-[0_0_60px_rgba(59,130,246,0.35)] transition-transform duration-500 ${
-              orbPulse === 'listening' ? 'scale-105' : orbPulse === 'thinking' ? 'scale-95 rotate-12' : 'scale-100'
-            }`}
-            style={{
-              background:
-                step === 'building' || step === 'done'
-                  ? 'radial-gradient(circle at 38% 32%, #93C5FD 0%, #2563EB 45%, #21A038 100%)'
-                  : 'radial-gradient(circle at 35% 28%, #60A5FA 0%, #2563EB 52%, #1D4ED8 100%)',
-            }}
-          >
-            {/* Светящееся облако снизу сферы (как на референсе ChatGPT Call) */}
-            <div
-              className="absolute -bottom-6 -left-4 w-44 h-28 rounded-full blur-md opacity-90"
-              style={{
-                background: 'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(191,219,254,0.45) 55%, transparent 80%)',
-              }}
-            />
-            <div
-              className="absolute -bottom-8 right-0 w-36 h-24 rounded-full blur-lg opacity-85"
-              style={{
-                background: 'radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(147,197,253,0.35) 60%, transparent 85%)',
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Реплика ГигаЧата */}
-        <div className="text-center space-y-2 max-w-[660px]">
-          <p className="text-[15px] sm:text-[17px] font-medium text-[#F1F5F9] leading-relaxed">
-            {assistantSpeech}
-          </p>
-          {ideaText && step !== 'ask_idea' && mode === 'create' && (
-            <div className="text-[12px] text-[#94A3B8] font-mono-num">
-              Запрос: «{ideaText}»
-              {paceAnswer ? ` · ${paceAnswer}` : ''}
-              {detailsAnswer ? ` · ${detailsAnswer}` : ''}
-            </div>
-          )}
-        </div>
-
-        {/* История чата с ГигаЧатом (сохраняется между сессиями) */}
-        {chatHistory.length > 0 && (
-          <div className="w-full max-w-[680px] rounded-[14px] bg-[#101116]/90 border border-white/10 p-3 max-h-40 overflow-y-auto space-y-2 text-left">
-            <div className="flex items-center justify-between text-[10.5px] font-mono-num uppercase tracking-wider text-[#64748B]">
-              <span>История диалога ({chatHistory.length})</span>
-              <span>{mode === 'create' ? 'Создание плейса' : 'Подбор игр'}</span>
-            </div>
-            {chatHistory.map((item) => (
-              <div
-                key={item.id}
-                className={`flex flex-col ${
-                  item.role === 'user' ? 'items-end' : 'items-start'
-                }`}
-              >
-                <div
-                  className={`max-w-[85%] px-3 py-1.5 rounded-[11px] text-[12.5px] leading-snug ${
-                    item.role === 'user'
-                      ? 'bg-[#21A038]/25 border border-[#21A038]/40 text-[#ECFDF5]'
-                      : 'bg-white/6 border border-white/10 text-[#E2E8F0]'
-                  }`}
-                >
-                  <span className="font-mono-num text-[10px] opacity-60 mr-1.5">
-                    {item.role === 'user' ? 'Вы' : 'ГигаЧат'}
-                    {item.timestamp ? ` ${item.timestamp}` : ''}:
-                  </span>
-                  <span>{item.content}</span>
-                </div>
-              </div>
-            ))}
-            <div ref={historyEndRef} />
-          </div>
-        )}
-
-        {/* Живой прогресс реальной разработки игры */}
-        {step === 'building' && (
-          <div className="w-full max-w-[540px] rounded-[16px] bg-[#101814] border border-[#21A038]/60 p-4 space-y-3">
-            <div className="flex items-center justify-between text-[12.5px]">
-              <span className="font-semibold text-white flex items-center gap-2">
-                <Loader2 className="w-4 h-4 text-[#4ADE80] animate-spin" />
-                {buildSourceLabel || 'Разработка проекта…'}
-              </span>
-              <span className="font-mono-num font-bold text-[#4ADE80]">
-                {buildPercent}%
-              </span>
-            </div>
-            <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-300"
+      {/* Левая боковая панель в стиле ChatGPT с цветами Сбера */}
+      <aside className="hidden md:flex w-[256px] shrink-0 bg-[#0D110E] border-r border-white/10 flex-col justify-between p-3">
+        <div className="space-y-4 overflow-y-auto pr-1">
+          <div className="flex items-center justify-between px-2 pt-1">
+            <div className="flex items-center gap-2">
+              <span
+                className="w-7 h-7 rounded-full flex items-center justify-center shadow"
                 style={{
-                  width: `${buildPercent}%`,
-                  background: 'linear-gradient(90deg, #21A038 0%, #34D399 100%)',
+                  background: 'radial-gradient(circle at 35% 30%, #86EFAC 0%, #21A038 60%, #0D9488 100%)',
                 }}
-              />
-            </div>
-            <div className="space-y-1.5 pt-1">
-              {BUILD_STAGES.map((label, idx) => {
-                const done = idx < buildStageIndex;
-                const active = idx === buildStageIndex;
-                return (
-                  <div
-                    key={label}
-                    className={`flex items-center gap-2 text-[12px] ${
-                      done
-                        ? 'text-[#4ADE80]'
-                        : active
-                          ? 'text-white font-semibold'
-                          : 'text-[#64748B]'
-                    }`}
-                  >
-                    {done ? (
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                    ) : active ? (
-                      <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[#4ADE80]" />
-                    ) : (
-                      <span className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0 inline-block" />
-                    )}
-                    <span>{label}</span>
-                  </div>
-                );
-              })}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-white" />
+              </span>
+              <span className="text-[13.5px] font-bold tracking-tight">ГигаЧат Студия</span>
             </div>
           </div>
-        )}
 
-        {/* Быстрые варианты ответа + кнопка мгновенного старта сборки */}
-        {step !== 'building' && step !== 'done' && (
-          <div className="flex flex-wrap items-center justify-center gap-2 max-w-[700px]">
-            {quickChips.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => void handleSubmitPrompt(chip)}
-                className="px-3.5 py-1.5 rounded-full bg-[#18181B] hover:bg-[#27272A] border border-white/15 hover:border-[#3B82F6] text-[12.5px] text-[#E2E8F0] transition-colors cursor-pointer"
-              >
-                {chip}
-              </button>
-            ))}
-            {mode === 'create' && (ideaText || inputVal.trim()) && (
-              <button
-                type="button"
-                onClick={() =>
-                  void launchDevelopment(
-                    ideaText || inputVal.trim(),
-                    paceAnswer,
-                    detailsAnswer
-                  )
-                }
-                className="px-4 py-1.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow"
-              >
-                <Rocket className="w-3.5 h-3.5" />
-                <span>Стартовать разработку сейчас</span>
-              </button>
-            )}
-          </div>
-        )}
+          <nav className="space-y-1 text-[13px]">
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('call');
+                void handleResetChat();
+              }}
+              className="w-full h-9 px-2.5 rounded-[10px] hover:bg-white/8 flex items-center gap-2.5 text-[#F1F5F9] cursor-pointer text-left"
+            >
+              <SquarePen className="w-4 h-4 text-[#4ADE80]" />
+              <span>Новый чат</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('assets');
+                setAssetKindFilter('all');
+              }}
+              className={`w-full h-9 px-2.5 rounded-[10px] flex items-center justify-between cursor-pointer text-left ${
+                viewPane === 'assets' && assetKindFilter !== 'texture'
+                  ? 'bg-[#21A038]/20 text-[#86EFAC]'
+                  : 'hover:bg-white/8 text-[#D1D5DB]'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Images className="w-4 h-4 text-[#4ADE80]" />
+                <span>Библиотека ассетов</span>
+              </span>
+              <span className="font-mono-num text-[11px] opacity-75">
+                {ASSETS_CATALOG.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('assets');
+                setAssetKindFilter('texture');
+              }}
+              className={`w-full h-9 px-2.5 rounded-[10px] flex items-center justify-between cursor-pointer text-left ${
+                viewPane === 'assets' && assetKindFilter === 'texture'
+                  ? 'bg-[#21A038]/20 text-[#86EFAC]'
+                  : 'hover:bg-white/8 text-[#D1D5DB]'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Layers className="w-4 h-4 text-[#34D399]" />
+                <span>Текстуры для игр</span>
+              </span>
+              <span className="font-mono-num text-[11px] opacity-75">20</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('call');
+                switchMode('create');
+              }}
+              className={`w-full h-9 px-2.5 rounded-[10px] flex items-center gap-2.5 cursor-pointer text-left ${
+                viewPane === 'call' && mode === 'create'
+                  ? 'bg-white/10 text-white font-semibold'
+                  : 'hover:bg-white/8 text-[#D1D5DB]'
+              }`}
+            >
+              <Mic className="w-4 h-4 text-[#4ADE80]" />
+              <span>Создать игру (звонок)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('call');
+                switchMode('pick');
+              }}
+              className={`w-full h-9 px-2.5 rounded-[10px] flex items-center gap-2.5 cursor-pointer text-left ${
+                viewPane === 'call' && mode === 'pick'
+                  ? 'bg-white/10 text-white font-semibold'
+                  : 'hover:bg-white/8 text-[#D1D5DB]'
+              }`}
+            >
+              <Search className="w-4 h-4 text-[#60A5FA]" />
+              <span>Подобрать игру</span>
+            </button>
+          </nav>
 
-        {/* Подобранные игры из каталога (режим "Подобрать") */}
-        {mode === 'pick' && pickedGames.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-[780px]">
-            {pickedGames.map((g) => {
-              const cover = getGameCoverUrl(g.id);
-              return (
+          <div className="pt-2 border-t border-white/8 space-y-1.5">
+            <div className="px-2.5 text-[11px] font-medium text-[#64748B]">
+              Недавние запросы
+            </div>
+            {recentUserItems.length === 0 ? (
+              <div className="px-2.5 text-[12px] text-[#475569]">
+                История появится после первого запроса
+              </div>
+            ) : (
+              recentUserItems.map((entry) => (
                 <button
-                  key={g.id}
+                  key={`nav-${entry.id}`}
                   type="button"
                   onClick={() => {
-                    onClose();
-                    onPickGame(g);
+                    setViewPane('call');
+                    setInputVal(entry.content);
                   }}
-                  className="rounded-[14px] bg-[#141417] hover:bg-[#1D1D22] border border-white/12 hover:border-[#21A038] p-2.5 text-left flex flex-col gap-2 cursor-pointer transition-all group"
+                  className="w-full px-2.5 py-1.5 rounded-[8px] hover:bg-white/6 text-left text-[12px] text-[#CBD5E1] truncate cursor-pointer"
+                  title={entry.content}
                 >
-                  <div className="relative h-28 rounded-[10px] overflow-hidden bg-[#0E0E11]">
-                    {cover ? (
-                      <img src={cover} alt={g.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                    ) : (
-                      <GameCoverArt motif={g.coverMotif} tone={g.coverTone} ink={g.coverInk} title={g.title} />
-                    )}
-                    <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-full bg-[#21A038] text-white text-[10.5px] font-bold flex items-center gap-1">
-                      <Play className="w-3 h-3 fill-current" /> Играть
-                    </span>
-                  </div>
-                  <div className="text-[13px] font-bold text-white truncate">{g.title}</div>
-                  <div className="text-[11px] text-[#94A3B8] line-clamp-2 leading-snug">{g.shortHook}</div>
+                  {entry.content}
                 </button>
-              );
-            })}
+              ))
+            )}
           </div>
-        )}
+        </div>
 
-        {/* Готовая созданная игра (режим "Создать") */}
-        {step === 'done' && createdGame && (
-          <div className="w-full max-w-[460px] rounded-[16px] bg-[#131A15] border border-[#21A038] p-4 text-center space-y-3">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21A038]/20 text-[#4ADE80] text-[12px] font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Игра создана и добавлена в каталог!</span>
-            </div>
-            <div className="text-[16px] font-bold text-white">{createdGame.title}</div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onPickGame(createdGame);
-                }}
-                className="px-4 py-2 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current" /> Запустить игру
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onPublishCreatedGame(createdGame, true);
-                }}
-                className="px-4 py-2 rounded-full bg-[#1F2421] border border-white/15 text-[#E2E8F0] text-[13px] font-medium cursor-pointer"
-              >
-                Открыть в Студии
-              </button>
+        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-7 h-7 rounded-full bg-[#21A038] text-white font-mono-num text-[11px] font-bold flex items-center justify-center shrink-0">
+              {currentNick.slice(0, 2).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-semibold text-white truncate">
+                @{currentNick}
+              </div>
+              <div className="text-[10.5px] text-[#64748B]">GigaChat SDK</div>
             </div>
           </div>
-        )}
-      </div>
-
-      {/* Нижняя панель звонка как на скриншоте (+ | Введите сообщение | Mic | Blue X) */}
-      <div className="w-full max-w-[820px] mx-auto relative">
-        {plusMenuOpen && (
-          <div className="absolute bottom-16 left-2 w-72 rounded-[16px] bg-[#18181C] border border-white/15 p-2 shadow-2xl space-y-1 z-20">
-            <div className="px-2.5 py-1 text-[10.5px] font-mono-num uppercase text-[#94A3B8]">
-              Быстрые подсказки
-            </div>
-            {(mode === 'create' ? QUICK_IDEAS_CREATE : QUICK_IDEAS_PICK).map((idea) => (
-              <button
-                key={idea}
-                type="button"
-                onClick={() => handleSubmitPrompt(idea)}
-                className="w-full px-3 py-2 rounded-[10px] hover:bg-white/10 text-left text-[12.5px] text-[#E2E8F0] cursor-pointer"
-              >
-                {idea}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSubmitPrompt();
-          }}
-          className="w-full h-[54px] rounded-full bg-[#1C1C1F] border border-white/10 px-2.5 flex items-center gap-2 shadow-2xl"
-        >
-          <button
-            type="button"
-            title="Быстрые идеи"
-            onClick={() => setPlusMenuOpen((v) => !v)}
-            className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
-          >
-            <Plus className="w-5 h-5" />
-          </button>
-
-          <input
-            type="text"
-            value={inputVal}
-            onChange={(e) => setInputVal(e.target.value)}
-            placeholder="Введите сообщение..."
-            className="flex-1 bg-transparent text-[14.5px] text-white placeholder:text-[#9CA3AF] focus:outline-none px-1"
-          />
-
-          {inputVal.trim() && (
-            <button
-              type="submit"
-              aria-label="Отправить"
-              className="w-9 h-9 rounded-full bg-[#21A038] hover:bg-[#198B2E] flex items-center justify-center text-white cursor-pointer shrink-0"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={toggleMic}
-            title={listening ? 'Остановить голос' : 'Надиктовать голосом'}
-            aria-label="Голосовой ввод"
-            className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
-              listening
-                ? 'bg-[#EF4444] text-white animate-pulse'
-                : 'bg-[#2A2A2E] hover:bg-[#3A3A40] text-[#CBD5E1]'
-            }`}
-          >
-            {listening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-          </button>
-
           <button
             type="button"
             onClick={onClose}
-            title="Завершить звонок"
-            aria-label="Закрыть звонок"
-            className="w-9 h-9 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] flex items-center justify-center text-white cursor-pointer shrink-0 transition-colors"
+            className="h-7 px-2.5 rounded-full bg-white/8 hover:bg-white/15 text-[11.5px] text-[#CBD5E1] cursor-pointer"
           >
-            <X className="w-4.5 h-4.5" />
+            Выход
           </button>
-        </form>
+        </div>
+      </aside>
+
+      {/* Основная правая зона */}
+      <div className="flex-1 flex flex-col justify-between p-3 sm:p-5 overflow-y-auto">
+        {/* Верхняя панель статуса и мобильные вкладки */}
+        <div className="w-full max-w-[920px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center p-1 rounded-full bg-[#131915] border border-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('call');
+                switchMode('create');
+              }}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                viewPane === 'call' && mode === 'create'
+                  ? 'bg-[#21A038] text-white'
+                  : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              Создать игру (звонок)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewPane('call');
+                switchMode('pick');
+              }}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                viewPane === 'call' && mode === 'pick'
+                  ? 'bg-[#0D9488] text-white'
+                  : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              Подобрать
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewPane((v) => (v === 'assets' ? 'call' : 'assets'))}
+              className={`md:hidden px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                viewPane === 'assets' ? 'bg-[#21A038] text-white' : 'text-[#94A3B8]'
+              }`}
+            >
+              Ассеты ({ASSETS_CATALOG.length})
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleResetChat()}
+              title="Начать новый чат и очистить историю"
+              className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Новый чат</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !voiceReplyOn;
+                setVoiceReplyOn(next);
+                if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                  try {
+                    window.speechSynthesis.cancel();
+                  } catch {
+                    // ignore
+                  }
+                }
+              }}
+              title={voiceReplyOn ? 'Выключить озвучку ГигаЧата' : 'Включить озвучку ГигаЧата'}
+              className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-[#E2E8F0] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {voiceReplyOn ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#4ADE80]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-[#94A3B8]" />
+              )}
+              <span className="hidden sm:inline">{voiceReplyOn ? 'Озвучка вкл' : 'Без звука'}</span>
+            </button>
+
+            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11.5px] font-mono-num text-[#94A3B8]">
+              {step === 'building'
+                ? `Сборка · ${buildPercent}%`
+                : step === 'done'
+                  ? 'Готово · 100%'
+                  : listening
+                    ? 'Слушаю микрофон...'
+                    : assistantBusy
+                      ? 'ГигаЧат думает...'
+                      : mode === 'create'
+                        ? `Создание · Шаг ${step === 'ask_idea' ? 1 : step === 'clarify_1' ? 2 : 3}/3`
+                        : `Подбор · ${chatHistory.length} сообщ.`}
+            </span>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрыть звонок"
+              className="w-8 h-8 rounded-full bg-white/8 hover:bg-white/15 flex items-center justify-center text-[#CBD5E1] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Центральный контент: или поиск по Библиотеке ассетов, или Звонок со Сбер-кругом */}
+        {viewPane === 'assets' ? (
+          <div className="flex-1 w-full max-w-[920px] mx-auto py-4 space-y-3 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[16px] font-bold text-white">
+                  Библиотека ассетов и текстур с метаданными ({ASSETS_CATALOG.length})
+                </h3>
+                <p className="text-[12px] text-[#94A3B8]">
+                  ГигаЧат автоматически ищет отсюда подходящие спрайты, текстуры и мемы по описанию вашей игры.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewPane('call')}
+                className="h-8 px-3.5 rounded-full bg-[#21A038] text-white text-[12px] font-semibold cursor-pointer"
+              >
+                Вернуться к звонку
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={assetQuery}
+                  onChange={(e) => setAssetQuery(e.target.value)}
+                  placeholder="Поиск по тегам: асфальт, гонки, футбол, лава, бпла, леня..."
+                  className="w-full h-9 pl-9 pr-3 rounded-full bg-[#131915] border border-white/15 text-[13px] text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#21A038]"
+                />
+              </div>
+              {(
+                [
+                  ['all', 'Все'],
+                  ['texture', 'Текстуры (20)'],
+                  ['sprite', 'Спрайты'],
+                  ['meme', 'Мемы'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setAssetKindFilter(k)}
+                  className={`h-9 px-3 rounded-full text-[12px] font-semibold cursor-pointer border ${
+                    assetKindFilter === k
+                      ? 'bg-[#21A038] text-white border-[#21A038]'
+                      : 'bg-[#131915] text-[#CBD5E1] border-white/12'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 max-h-[54vh] overflow-y-auto pr-1">
+              {filteredAssets.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    const prefix = item.kind === 'texture' ? `с текстурой ${item.id}` : `с ассетом ${item.id}`;
+                    setInputVal((prev) => (prev ? `${prev}, ${prefix}` : `Сделай игру ${prefix} (${item.name})`));
+                    setViewPane('call');
+                  }}
+                  className="p-2 rounded-[12px] bg-[#121714] hover:bg-[#19231D] border border-white/10 hover:border-[#21A038] text-left flex flex-col gap-1.5 cursor-pointer transition-colors"
+                >
+                  <div className="h-16 rounded-[8px] bg-[#0B0F0C] overflow-hidden flex items-center justify-center">
+                    <img
+                      src={item.url}
+                      alt={item.name}
+                      className={item.kind === 'texture' ? 'w-full h-full object-cover' : 'w-12 h-12 object-contain'}
+                    />
+                  </div>
+                  <div className="text-[11.5px] font-semibold text-white truncate">{item.name}</div>
+                  <div className="font-mono-num text-[10px] text-[#4ADE80] truncate">{item.id}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="my-auto py-3 flex flex-col items-center justify-center gap-4 max-w-[820px] mx-auto w-full">
+            {/* БОЛЬШОЙ интерактивный кружочек цвета Сбера — нажатие активирует микрофон! */}
+            <div className="relative flex flex-col items-center justify-center gap-2">
+              <div className="relative flex items-center justify-center">
+                <div
+                  className={`absolute rounded-full transition-all duration-700 pointer-events-none ${
+                    listening
+                      ? 'w-56 h-56 bg-[#21A038]/30 animate-ping'
+                      : orbPulse === 'thinking'
+                        ? 'w-56 h-56 bg-[#10B981]/25 animate-pulse'
+                        : 'w-52 h-52 bg-[#21A038]/15 animate-pulse'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  aria-label="Нажмите на сферу, чтобы активировать микрофон"
+                  title={listening ? 'Нажмите, чтобы остановить запись голоса' : 'Нажмите на сферу Сбера, чтобы включить микрофон'}
+                  className={`relative w-40 h-40 sm:w-48 sm:h-48 rounded-full overflow-hidden flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-transform duration-300 border-2 ${
+                    listening
+                      ? 'scale-105 border-[#86EFAC] shadow-[0_0_70px_rgba(33,160,56,0.65)]'
+                      : 'border-[#4ADE80]/40 hover:scale-[1.03] shadow-[0_0_55px_rgba(33,160,56,0.42)]'
+                  }`}
+                  style={{
+                    background: listening
+                      ? 'radial-gradient(circle at 35% 28%, #BBF7D0 0%, #21A038 45%, #0D9488 85%, #064E3B 100%)'
+                      : 'radial-gradient(circle at 35% 30%, #86EFAC 0%, #21A038 48%, #0E9F6E 82%, #065F46 100%)',
+                  }}
+                >
+                  {/* Мягкое внутреннее облако в цветах Сбера */}
+                  <div
+                    className="absolute -bottom-7 -left-5 w-48 h-28 rounded-full blur-md opacity-85 pointer-events-none"
+                    style={{
+                      background: 'radial-gradient(circle, rgba(236,253,245,0.92) 0%, rgba(110,231,183,0.45) 55%, transparent 80%)',
+                    }}
+                  />
+                  <div
+                    className="relative z-10 w-12 h-12 rounded-full bg-black/25 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white"
+                  >
+                    {listening ? (
+                      <AudioLines className="w-6 h-6 animate-pulse text-[#BBF7D0]" />
+                    ) : (
+                      <Mic className="w-6 h-6 text-white" />
+                    )}
+                  </div>
+                  <span className="relative z-10 text-[11.5px] font-semibold text-white drop-shadow px-3 text-center">
+                    {listening ? 'Слушаю голос…' : 'Нажми и говори'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Реплика ГигаЧата */}
+            <div className="text-center space-y-1.5 max-w-[660px]">
+              <p className="text-[15px] sm:text-[17px] font-medium text-[#F1F5F9] leading-relaxed">
+                {assistantSpeech}
+              </p>
+              {ideaText && step !== 'ask_idea' && mode === 'create' && (
+                <div className="text-[12px] text-[#94A3B8] font-mono-num">
+                  Запрос: «{ideaText}»
+                  {paceAnswer ? ` · ${paceAnswer}` : ''}
+                  {detailsAnswer ? ` · ${detailsAnswer}` : ''}
+                </div>
+              )}
+            </div>
+
+            {/* История чата с ГигаЧатом */}
+            {chatHistory.length > 0 && (
+              <div className="w-full max-w-[700px] rounded-[14px] bg-[#101411]/95 border border-white/10 p-3 max-h-40 overflow-y-auto space-y-2 text-left">
+                <div className="flex items-center justify-between text-[10.5px] font-mono-num uppercase tracking-wider text-[#64748B]">
+                  <span>История диалога ({chatHistory.length})</span>
+                  <span>{mode === 'create' ? 'Создание плейса' : 'Подбор игр'}</span>
+                </div>
+                {chatHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col ${
+                      item.role === 'user' ? 'items-end' : 'items-start'
+                    }`}
+                  >
+                    <div
+                      className={`max-w-[85%] px-3 py-1.5 rounded-[12px] text-[12.5px] leading-snug ${
+                        item.role === 'user'
+                          ? 'bg-[#1E3A5F] border border-[#3B82F6]/35 text-[#F8FAFC]'
+                          : 'bg-[#171F1A] border border-white/10 text-[#E2E8F0]'
+                      }`}
+                    >
+                      <span className="font-mono-num text-[10px] opacity-60 mr-1.5">
+                        {item.role === 'user' ? 'Вы' : 'ГигаЧат'}
+                        {item.timestamp ? ` ${item.timestamp}` : ''}:
+                      </span>
+                      <span>{item.content}</span>
+                    </div>
+                  </div>
+                ))}
+                <div ref={historyEndRef} />
+              </div>
+            )}
+
+            {/* Живой прогресс реальной разработки игры */}
+            {step === 'building' && (
+              <div className="w-full max-w-[560px] rounded-[16px] bg-[#101814] border border-[#21A038]/60 p-4 space-y-3">
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="font-semibold text-white flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 text-[#4ADE80] animate-spin" />
+                    {buildSourceLabel || 'Разработка проекта…'}
+                  </span>
+                  <span className="font-mono-num font-bold text-[#4ADE80]">
+                    {buildPercent}%
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${buildPercent}%`,
+                      background: 'linear-gradient(90deg, #21A038 0%, #34D399 100%)',
+                    }}
+                  />
+                </div>
+                <div className="space-y-1.5 pt-1">
+                  {BUILD_STAGES.map((label, idx) => {
+                    const done = idx < buildStageIndex;
+                    const active = idx === buildStageIndex;
+                    return (
+                      <div
+                        key={label}
+                        className={`flex items-center gap-2 text-[12px] ${
+                          done
+                            ? 'text-[#4ADE80]'
+                            : active
+                              ? 'text-white font-semibold'
+                              : 'text-[#64748B]'
+                        }`}
+                      >
+                        {done ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        ) : active ? (
+                          <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[#4ADE80]" />
+                        ) : (
+                          <span className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0 inline-block" />
+                        )}
+                        <span>{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Быстрые варианты ответа + кнопка мгновенного старта сборки */}
+            {step !== 'building' && step !== 'done' && (
+              <div className="flex flex-wrap items-center justify-center gap-2 max-w-[700px]">
+                {quickChips.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void handleSubmitPrompt(chip)}
+                    className="px-3.5 py-1.5 rounded-full bg-[#141A16] hover:bg-[#1E2721] border border-white/15 hover:border-[#21A038] text-[12.5px] text-[#E2E8F0] transition-colors cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+                {mode === 'create' && (ideaText || inputVal.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void launchDevelopment(
+                        ideaText || inputVal.trim(),
+                        paceAnswer,
+                        detailsAnswer
+                      )
+                    }
+                    className="px-4 py-1.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow"
+                  >
+                    <Rocket className="w-3.5 h-3.5" />
+                    <span>Стартовать разработку сейчас</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Подобранные игры из каталога */}
+            {mode === 'pick' && pickedGames.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-[780px]">
+                {pickedGames.map((g) => {
+                  const cover = getGameCoverUrl(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onPickGame(g);
+                      }}
+                      className="rounded-[14px] bg-[#121714] hover:bg-[#19221C] border border-white/12 hover:border-[#21A038] p-2.5 text-left flex flex-col gap-2 cursor-pointer transition-all group"
+                    >
+                      <div className="relative h-28 rounded-[10px] overflow-hidden bg-[#0A0E0C]">
+                        {cover ? (
+                          <img src={cover} alt={g.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                        ) : (
+                          <GameCoverArt motif={g.coverMotif} tone={g.coverTone} ink={g.coverInk} title={g.title} />
+                        )}
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-full bg-[#21A038] text-white text-[10.5px] font-bold flex items-center gap-1">
+                          <Play className="w-3 h-3 fill-current" /> Играть
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-bold text-white truncate">{g.title}</div>
+                      <div className="text-[11px] text-[#94A3B8] line-clamp-2 leading-snug">{g.shortHook}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Готовая созданная игра */}
+            {step === 'done' && createdGame && (
+              <div className="w-full max-w-[460px] rounded-[16px] bg-[#131A15] border border-[#21A038] p-4 text-center space-y-3">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21A038]/20 text-[#4ADE80] text-[12px] font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Игра создана и добавлена в каталог!</span>
+                </div>
+                <div className="text-[16px] font-bold text-white">{createdGame.title}</div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onPickGame(createdGame);
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current" /> Запустить игру
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onPublishCreatedGame(createdGame, true);
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#1F2421] border border-white/15 text-[#E2E8F0] text-[13px] font-medium cursor-pointer"
+                  >
+                    Открыть в Студии
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Нижняя панель ввода в стиле ChatGPT (+ | Спросить ГигаЧат | Ассеты | Mic | Отправить) */}
+        <div className="w-full max-w-[820px] mx-auto relative pt-2">
+          {plusMenuOpen && (
+            <div className="absolute bottom-16 left-2 w-72 rounded-[16px] bg-[#141A16] border border-white/15 p-2 shadow-2xl space-y-1 z-20">
+              <div className="px-2.5 py-1 text-[10.5px] font-mono-num uppercase text-[#94A3B8]">
+                Быстрые подсказки
+              </div>
+              {(mode === 'create' ? QUICK_IDEAS_CREATE : QUICK_IDEAS_PICK).map((idea) => (
+                <button
+                  key={idea}
+                  type="button"
+                  onClick={() => void handleSubmitPrompt(idea)}
+                  className="w-full px-3 py-2 rounded-[10px] hover:bg-white/10 text-left text-[12.5px] text-[#E2E8F0] cursor-pointer"
+                >
+                  {idea}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSubmitPrompt();
+            }}
+            className="w-full h-[54px] rounded-full bg-[#151B17] border border-white/12 focus-within:border-[#21A038] px-2.5 flex items-center gap-2 shadow-2xl"
+          >
+            <button
+              type="button"
+              title="Быстрые идеи"
+              onClick={() => setPlusMenuOpen((v) => !v)}
+              className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+
+            <input
+              type="text"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+              placeholder="Спросить ГигаЧат о новой игре..."
+              className="flex-1 bg-transparent text-[14.5px] text-white placeholder:text-[#9CA3AF] focus:outline-none px-1"
+            />
+
+            <button
+              type="button"
+              onClick={() => setViewPane((v) => (v === 'assets' ? 'call' : 'assets'))}
+              className="hidden sm:inline-flex h-8 px-2.5 rounded-full bg-white/6 hover:bg-white/12 border border-white/10 text-[12px] text-[#CBD5E1] items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Images className="w-3.5 h-3.5 text-[#4ADE80]" />
+              <span>Ассеты</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleMic}
+              title={listening ? 'Остановить голос' : 'Надиктовать голосом'}
+              aria-label="Голосовой ввод"
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                listening
+                  ? 'bg-[#EF4444] text-white animate-pulse'
+                  : 'bg-[#202923] hover:bg-[#2A372E] text-[#CBD5E1]'
+              }`}
+            >
+              {listening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
+
+            {inputVal.trim() ? (
+              <button
+                type="submit"
+                aria-label="Отправить"
+                className="w-9 h-9 rounded-full bg-[#21A038] hover:bg-[#198B2E] flex items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleMic}
+                aria-label="Голосовой старт"
+                className="w-9 h-9 rounded-full bg-[#21A038] hover:bg-[#198B2E] flex items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                <AudioLines className="w-4 h-4" />
+              </button>
+            )}
+          </form>
+        </div>
       </div>
     </div>
   );

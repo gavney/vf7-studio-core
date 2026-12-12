@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Code2, Play, RotateCcw, Trophy } from 'lucide-react';
 import type { CustomGameConfig } from '../types/game';
+import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
 interface CustomCodeGameStageProps {
   title: string;
@@ -24,8 +25,18 @@ const UNSAFE_PATTERNS = [
   'https://',
 ];
 
-function buildSandboxHtml(userCode: string): string {
+function buildSandboxHtml(userCode: string, origin: string): string {
   const safeEncodedCode = JSON.stringify(userCode);
+  const urlMap: Record<string, string> = {};
+  for (const item of ASSETS_CATALOG) {
+    urlMap[item.id] = `${origin}${item.url}`;
+  }
+  urlMap['meme-lenya'] = `${origin}/assets/memes/voronin.jpg`;
+  urlMap['meme-67'] = `${origin}/assets/memes/meme67.jpg`;
+  urlMap['meme-mognu'] = `${origin}/assets/memes/mognu.jpg`;
+  urlMap['meme-chinas'] = `${origin}/assets/memes/chinazes.jpg`;
+  urlMap['meme-altushka'] = `${origin}/assets/memes/altushka.jpg`;
+  const safeAssetMap = JSON.stringify(urlMap);
   return `<!doctype html>
 <html lang="ru">
 <head>
@@ -44,6 +55,61 @@ function buildSandboxHtml(userCode: string): string {
   const ctx = canvas.getContext('2d');
   const keys = Object.create(null);
   const mouse = { x: 400, y: 240, down: false, clicked: false };
+  const ASSET_URLS = ${safeAssetMap};
+  const IMG_CACHE = Object.create(null);
+  function getLoadedImage(id) {
+    if (!id) return null;
+    const url = ASSET_URLS[id];
+    if (!url) return null;
+    let rec = IMG_CACHE[id];
+    if (!rec) {
+      rec = { img: new Image(), ready: false };
+      rec.img.onload = function () { rec.ready = true; };
+      rec.img.onerror = function () { rec.ready = false; };
+      rec.img.src = url;
+      IMG_CACHE[id] = rec;
+    }
+    return rec.ready ? rec.img : null;
+  }
+
+  function drawTexture(texId, x, y, w, h, tileSize) {
+    const rx = x || 0, ry = y || 0, rw = w || canvas.width, rh = h || canvas.height;
+    const size = Math.max(16, tileSize || 64);
+    const img = getLoadedImage(texId) || getLoadedImage('tex-' + String(texId || '').replace(/^tex-/, ''));
+    if (img) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rx, ry, rw, rh);
+      ctx.clip();
+      for (let py = ry; py < ry + rh; py += size) {
+        for (let px = rx; px < rx + rw; px += size) {
+          ctx.drawImage(img, px, py, size, size);
+        }
+      }
+      ctx.restore();
+      return;
+    }
+    const fallbacks = {
+      'tex-asphalt': '#1E293B',
+      'tex-grass': '#1E6B34',
+      'tex-football-pitch': '#1F7A3A',
+      'tex-cyber-grid': '#0E1C16',
+      'tex-space-stars': '#090D1C',
+      'tex-brick-castle': '#475569',
+      'tex-brick-red': '#8C3B2B',
+      'tex-wood-plank': '#7C4D2B',
+      'tex-clinic-tile': '#DCEEE6',
+      'tex-sand': '#C9A968',
+      'tex-snow': '#E2EEF8',
+      'tex-ice': '#7CC4EC',
+      'tex-lava': '#A82610',
+      'tex-water': '#1C78C0',
+      'tex-metal-bunker': '#4B5563',
+      'tex-mud-farm': '#5C3C24',
+    };
+    ctx.fillStyle = fallbacks[texId] || '#17251D';
+    ctx.fillRect(rx, ry, rw, rh);
+  }
   let startTs = performance.now();
   let lastTs = startTs;
   let stopped = false;
@@ -118,6 +184,20 @@ function buildSandboxHtml(userCode: string): string {
     const rh = h || 36;
     const cx = x + rw / 2;
     const cy = y + rh / 2;
+    const loadedImg = getLoadedImage(id);
+    if (loadedImg && !String(id || '').startsWith('car-')) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (angleRad) ctx.rotate(angleRad);
+      if (String(id || '').startsWith('meme-')) {
+        ctx.beginPath();
+        ctx.roundRect(-rw / 2, -rh / 2, rw, rh, 6);
+        ctx.clip();
+      }
+      ctx.drawImage(loadedImg, -rw / 2, -rh / 2, rw, rh);
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.translate(cx, cy);
     if (angleRad) ctx.rotate(angleRad);
@@ -228,6 +308,7 @@ function buildSandboxHtml(userCode: string): string {
     keys: keys,
     mouse: mouse,
     drawModel: drawModel,
+    drawTexture: drawTexture,
     drawSpriteCentered: function (id, cx, cy, w, h, ang) { drawModel(id, cx - (w||36)/2, cy - (h||36)/2, w, h, ang); },
     playSound: playSound,
     setHud: function (hud) {
@@ -349,7 +430,8 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
 
   const srcDoc = useMemo(() => {
     if (safetyViolation) return '';
-    return buildSandboxHtml(codeDraft);
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return buildSandboxHtml(codeDraft, origin);
   }, [codeDraft, safetyViolation]);
 
   useEffect(() => {

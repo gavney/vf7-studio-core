@@ -97,10 +97,9 @@ function update(api, dt) {
 }
 
 function draw(api, ctx) {
-  ctx.fillStyle = '#0F1C14';
-  ctx.fillRect(0, 0, api.width, api.height);
-  ctx.fillStyle = '#1E293B';
-  ctx.fillRect(140, 0, 520, api.height);
+  api.drawTexture('tex-grass', 0, 0, 140, api.height, 80);
+  api.drawTexture('tex-grass', 660, 0, 140, api.height, 80);
+  api.drawTexture('tex-asphalt', 140, 0, 520, api.height, 96);
   ctx.fillStyle = '#21A038';
   ctx.fillRect(132, 0, 10, api.height);
   ctx.fillRect(658, 0, 10, api.height);
