@@ -1,6 +1,7 @@
 import React from 'react';
-import { Heart, Play } from 'lucide-react';
+import { Heart, Play, ThumbsUp, Zap } from 'lucide-react';
 import type { CatalogGame } from '../types/game';
+import { getGameCoverUrl } from '../utils/coverArt';
 import { GameCoverArt } from './GameCoverArt';
 import { ARCADE_SPRITE_PRESETS, renderSpriteDataUrl } from '../data/arcadeSprites';
 
@@ -21,13 +22,11 @@ export const GameCard: React.FC<GameCardProps> = ({
   onRemix,
   wide = false,
 }) => {
+  const coverUrl = getGameCoverUrl(game.id);
+
   return (
-    <article
-      className={`surface-card p-2 flex flex-col group ${
-        wide ? 'sm:col-span-2' : ''
-      }`}
-    >
-      {/* Превью обложки (пропорции Яндекс Игр, строгие скругления 6px) */}
+    <article className={`flex flex-col group ${wide ? 'sm:col-span-2' : ''}`}>
+      {/* Полноразмерная скруглённая обложка (как в Яндекс Играх) */}
       <div
         onClick={() => onPlay(game)}
         role="button"
@@ -38,11 +37,18 @@ export const GameCard: React.FC<GameCardProps> = ({
             onPlay(game);
           }
         }}
-        className={`relative w-full rounded-[12px] overflow-hidden cursor-pointer border border-[var(--border-subtle)] ${
+        className={`relative w-full rounded-[14px] overflow-hidden cursor-pointer border border-[var(--border-subtle)] group-hover:border-[#158A43] transition-all duration-150 group-hover:-translate-y-0.5 shadow-xs group-hover:shadow-md ${
           wide ? 'aspect-[16/7.6]' : 'aspect-[16/10]'
         }`}
       >
-        {game.template === 'arcade' && game.manifest.arcade ? (
+        {coverUrl ? (
+          <img
+            src={coverUrl}
+            alt={game.title}
+            loading="lazy"
+            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+          />
+        ) : game.template === 'arcade' && game.manifest.arcade ? (
           (() => {
             const aw = game.manifest.arcade;
             const lvl = aw.levels[0];
@@ -56,53 +62,31 @@ export const GameCard: React.FC<GameCardProps> = ({
             const pSp = findSp('player') ?? ARCADE_SPRITE_PRESETS[0];
             const eSp = findSp('enemy') ?? ARCADE_SPRITE_PRESETS[4];
             const gSp = findSp('pickup') ?? findSp('goal') ?? ARCADE_SPRITE_PRESETS[15];
-            const bulletSp = findSp('bullet');
             return (
               <div
-                className="w-full h-full flex flex-col justify-between p-3 select-none relative overflow-hidden"
+                className="w-full h-full flex items-center justify-between px-4 select-none relative overflow-hidden"
                 style={{
-                  backgroundColor: lvl?.bg ?? game.coverTone,
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px)',
-                  backgroundSize: '20px 20px',
+                  background: `linear-gradient(135deg, ${lvl?.bg ?? game.coverTone} 0%, #102419 100%)`,
                 }}
               >
-                <div className="flex items-center justify-end">
-                  <span className="font-mono-num text-[9.5px] uppercase px-1.5 py-0.5 rounded-[3px] bg-black/55 text-[#A8B5AD] border border-white/10">
-                    {aw.levels.length} ур.
-                  </span>
-                </div>
-                <div className="flex items-center justify-between my-auto px-3 gap-2">
-                  <img
-                    src={renderSpriteDataUrl(pSp, 0, 4)}
-                    alt={pSp.name}
-                    className="w-14 h-14 object-contain drop-shadow"
-                    style={{ imageRendering: pSp.image ? 'auto' : 'pixelated' }}
-                  />
-                  <div className="flex items-center gap-1.5">
-                    {bulletSp && (
-                      <img
-                        src={renderSpriteDataUrl(bulletSp, 0, 3)}
-                        alt={bulletSp.name}
-                        className="w-6 h-6 object-contain"
-                        style={{ imageRendering: bulletSp.image ? 'auto' : 'pixelated' }}
-                      />
-                    )}
-                    <img
-                      src={renderSpriteDataUrl(gSp, 0, 3)}
-                      alt={gSp.name}
-                      className="w-7 h-7 object-contain"
-                      style={{ imageRendering: gSp.image ? 'auto' : 'pixelated' }}
-                    />
-                  </div>
-                  <img
-                    src={renderSpriteDataUrl(eSp, 0, 4)}
-                    alt={eSp.name}
-                    className="w-14 h-14 object-contain drop-shadow"
-                    style={{ imageRendering: eSp.image ? 'auto' : 'pixelated' }}
-                  />
-                </div>
-                <div className="h-2 w-full rounded-[2px] bg-[#1E823A]/60" />
+                <img
+                  src={renderSpriteDataUrl(pSp, 0, 4)}
+                  alt={pSp.name}
+                  className="w-14 h-14 object-contain drop-shadow"
+                  style={{ imageRendering: pSp.image ? 'auto' : 'pixelated' }}
+                />
+                <img
+                  src={renderSpriteDataUrl(gSp, 0, 3)}
+                  alt={gSp.name}
+                  className="w-8 h-8 object-contain"
+                  style={{ imageRendering: gSp.image ? 'auto' : 'pixelated' }}
+                />
+                <img
+                  src={renderSpriteDataUrl(eSp, 0, 4)}
+                  alt={eSp.name}
+                  className="w-14 h-14 object-contain drop-shadow"
+                  style={{ imageRendering: eSp.image ? 'auto' : 'pixelated' }}
+                />
               </div>
             );
           })()
@@ -115,27 +99,34 @@ export const GameCard: React.FC<GameCardProps> = ({
           />
         )}
 
-        {game.badge && (
+        {/* Верхний левый бейдж (Топовая / Новое / быстрый старт) */}
+        {game.badge ? (
           <span
-            className={`absolute top-2 left-2 px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold ${
+            className={`absolute top-2 left-2 px-2 py-0.5 rounded-[7px] text-[10.5px] font-bold shadow-xs ${
               game.badge === 'Топ' || game.badge === 'Выбор редакции'
-                ? 'bg-[#E5B82A] text-[#141413]'
-                : 'bg-[#1B1C1F]/85 text-[#F2F3F5] border border-white/15'
+                ? 'bg-[#F5C431] text-[#142119]'
+                : game.badge === 'Ремикс'
+                  ? 'bg-[#158A43] text-white'
+                  : 'bg-[#18221C]/85 text-white'
             }`}
           >
             {game.badge === 'Топ' ? 'Топовая' : game.badge}
           </span>
+        ) : (
+          <span className="absolute top-2 left-2 w-6 h-6 rounded-[7px] bg-[#18221C]/75 text-[#F5C431] flex items-center justify-center">
+            <Zap className="w-3.5 h-3.5 fill-current" />
+          </span>
         )}
 
-        {/* Табличный рейтинг в стиле Яндекс Игр в сбер-зелёном акценте */}
-        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-[4px] bg-[var(--accent)] text-[#F9F8F6] font-mono-num text-[11px] font-semibold">
+        {/* Рейтинг в нижнем левом углу — сберовский зелёный */}
+        <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-[6px] bg-[#158A43] text-white font-mono-num text-[11px] font-bold shadow-xs">
           {game.rating}
         </span>
 
-        {/* Действия по наведению */}
-        <div className="absolute inset-0 bg-[#141E18]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-          <span className="px-3.5 py-1.5 rounded-full bg-[var(--bg-panel)] text-[var(--text-primary)] text-[12px] font-semibold flex items-center gap-1.5 shadow-sm">
-            <Play className="w-3.5 h-3.5 fill-current text-[var(--accent)]" />
+        {/* Ховер-действия в духе Яндекс Игр */}
+        <div className="absolute inset-0 bg-[#101C14]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+          <span className="h-8 px-3.5 rounded-full bg-white text-[#142119] text-[12px] font-semibold flex items-center gap-1.5 shadow">
+            <Play className="w-3.5 h-3.5 fill-current text-[#158A43]" />
             Играть
           </span>
           <button
@@ -144,38 +135,51 @@ export const GameCard: React.FC<GameCardProps> = ({
               e.stopPropagation();
               onRemix(game);
             }}
-            className="px-3 py-1.5 rounded-full bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[12px] font-medium shadow-sm cursor-pointer"
+            className="h-8 px-2.5 rounded-full bg-[#158A43] hover:bg-[#107036] text-white text-[11.5px] font-medium cursor-pointer shadow"
           >
-            Ред.
+            Ремикс
           </button>
         </div>
 
-        <button
-          type="button"
-          title="Отметить"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleLike(game.id);
-          }}
-          className={`absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center border transition-opacity cursor-pointer ${
-            isLiked
-              ? 'bg-[var(--bg-panel)] text-[var(--accent)] border-[var(--accent-border)] opacity-100'
-              : 'bg-[#141E18]/55 text-[#FFFFFF] border-white/25 opacity-0 group-hover:opacity-100'
-          }`}
-        >
-          <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-        </button>
+        {/* Быстрый лайк справа при наведении */}
+        <div className="absolute right-2 bottom-2 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleLike(game.id);
+            }}
+            aria-label="Нравится"
+            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shadow ${
+              isLiked
+                ? 'bg-[#158A43] text-white'
+                : 'bg-white/95 text-[#485B50] hover:text-[#158A43]'
+            }`}
+          >
+            <ThumbsUp className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Чистое название на всю ширину карточки */}
-      <div className="pt-2 px-1 pb-0.5">
+      {/* Компактная строка под обложкой (без тяжёлой белой рамки) */}
+      <div className="px-1 pt-1.5 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onPlay(game)}
-          className="w-full text-left text-[13px] font-semibold text-[var(--text-primary)] leading-snug line-clamp-1 hover:text-[var(--accent)] transition-colors cursor-pointer"
-          title={game.title}
+          className="text-[13px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] truncate text-left cursor-pointer"
         >
           {game.title}
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggleLike(game.id)}
+          aria-label="В избранное"
+          className={`shrink-0 flex items-center gap-1 font-mono-num text-[11px] cursor-pointer ${
+            isLiked ? 'text-[#158A43] font-semibold' : 'text-[var(--text-muted)] hover:text-[#158A43]'
+          }`}
+        >
+          <Heart className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`} />
+          <span>{game.likes + (isLiked ? 1 : 0)}</span>
         </button>
       </div>
     </article>

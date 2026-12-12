@@ -1,12 +1,15 @@
-import React from 'react';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CatalogGame, CategoryId, NavTab } from '../types/game';
 import type { CuratedCollectionItem } from '../api/client';
+import { getGameCoverUrl } from '../utils/coverArt';
 import { CategorySidebar } from './CategorySidebar';
 import { GameCard } from './GameCard';
+import { GameCoverArt } from './GameCoverArt';
 
 interface CatalogViewProps {
   games: CatalogGame[];
+  recentGames?: CatalogGame[];
   collections?: CuratedCollectionItem[];
   activeCategory: CategoryId;
   onSelectCategory: (id: CategoryId) => void;
@@ -16,31 +19,32 @@ interface CatalogViewProps {
   onPlayGame: (game: CatalogGame) => void;
   onRemixGame: (game: CatalogGame) => void;
   onNavigate: (tab: NavTab) => void;
+  onOpenCoinsModal?: () => void;
 }
 
 const CATEGORY_TITLES: Record<CategoryId, string> = {
-  all: 'Все опубликованные игры',
+  all: 'Все игры',
   recommended: 'Рекомендованные игры',
-  top: 'Топ недели по запускам',
-  new: 'Недавно добавленные',
-  arcade: 'Аркады Pro: уровни, бои и скрипты',
-  construct: 'Сцены Construct 2D с текстурами',
-  clinic: 'Симуляторы врача и клиники',
-  clicker: 'Кликеры с улучшениями',
+  top: 'Топ недели',
+  new: 'Новые игры',
+  arcade: 'Аркады Pro: уровни, бои и сюжет',
+  construct: 'Construct 2D с текстурами',
+  clinic: 'Врач и клиника',
+  clicker: 'Кликеры',
   obby: 'Обби и паркур',
-  quest: 'Квесты из трёх сцен',
-  merge: 'Слияние (Merge)',
-  runner: 'Забег по полосам и сбор',
-  match: 'Поиск пар и сортировка',
-  dressup: 'Стилизация персонажа',
-  builder: 'Стройка и ресурсы',
-  space: 'Тематическая выборка: Космос',
-  favorites: 'Отмеченные вами',
+  quest: 'Квесты (3 сцены)',
+  merge: 'Слияние',
+  runner: 'Бег и сбор',
+  match: 'Поиск пар',
+  dressup: 'Стилизация',
+  builder: 'Стройка',
+  space: 'Космос',
+  favorites: 'Избранные игры',
 };
 
 export const CatalogView: React.FC<CatalogViewProps> = ({
   games,
-  collections: _collections = [],
+  recentGames = [],
   activeCategory,
   onSelectCategory,
   searchQuery,
@@ -49,7 +53,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   onPlayGame,
   onRemixGame,
   onNavigate,
+  onOpenCoinsModal,
 }) => {
+  const [slideIdx, setSlideIdx] = useState(0);
+
   const counts: Record<CategoryId, number> = {
     all: games.length,
     recommended: games.filter((g) => g.categories.includes('recommended')).length,
@@ -99,9 +106,68 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     return g.categories.includes(activeCategory);
   });
 
+  // Лента «Мои игры»: недавние + популярные, чтобы полоса всегда была заполнена как в Яндекс Играх
+  const myStripGames: CatalogGame[] = [];
+  const seenStrip = new Set<string>();
+  for (const g of [...recentGames, ...games]) {
+    if (seenStrip.has(g.id)) continue;
+    seenStrip.add(g.id);
+    myStripGames.push(g);
+    if (myStripGames.length >= 10) break;
+  }
+
+  const heroSlides = [
+    {
+      id: 'bonus',
+      tag: 'Выгодно',
+      tagColor: 'bg-[#D94A38] text-white',
+      title: '50 сберкоинов в подарок',
+      subtitle: 'Получайте бонусы за победы и открывайте скины в магазине Сбер Игр',
+      cta: 'Забрать бонус',
+      bg: 'from-[#0E4A29] via-[#126237] to-[#1A7D46]',
+      image: '/assets/covers/mage-arena-royale.jpg',
+      icon: '/assets/icons/ui-coin.svg',
+      action: () => (onOpenCoinsModal ? onOpenCoinsModal() : onNavigate('shop')),
+    },
+    {
+      id: 'studio',
+      tag: 'Новое',
+      tagColor: 'bg-[#F5C431] text-[#142119]',
+      title: 'Конструктор 2D и ИИ-студия',
+      subtitle: 'Соберите собственную игру из 189 ассетов с физикой, врагами и скриптами',
+      cta: 'Создать игру',
+      bg: 'from-[#163928] via-[#1B5737] to-[#157541]',
+      image: '/assets/covers/space-obby-1.jpg',
+      icon: '/assets/icons/ui-studio.svg',
+      action: () => onNavigate('editor'),
+    },
+    {
+      id: 'arcade',
+      tag: 'Хит недели',
+      tagColor: 'bg-[#F5C431] text-[#142119]',
+      title: 'Аркады Pro: Сюжет и боссы',
+      subtitle: 'Полноценные многоуровневые экшены, диалоги и прокачка в браузере',
+      cta: 'Играть сейчас',
+      bg: 'from-[#1B2B23] via-[#1D4E35] to-[#158A43]',
+      image: '/assets/covers/citadel-shooter.jpg',
+      icon: '/assets/icons/cat-arcade.svg',
+      action: () => {
+        const hit = games.find((g) => g.id === 'citadel-shooter') ?? games[0];
+        if (hit) onPlayGame(hit);
+      },
+    },
+  ];
+
+  const activeSlide = heroSlides[slideIdx % heroSlides.length];
+  const prevSlide = heroSlides[(slideIdx - 1 + heroSlides.length) % heroSlides.length];
+  const nextSlide = heroSlides[(slideIdx + 1) % heroSlides.length];
+
+  const showShowcase =
+    (activeCategory === 'recommended' || activeCategory === 'all') && !searchQuery.trim();
+
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 pb-8 flex flex-col lg:flex-row gap-5">
-      {/* Левый рельс категорий */}
+    <div className="w-full max-w-[1600px] mx-auto px-3 sm:px-5 pt-3.5 pb-8 flex flex-col lg:flex-row gap-3.5">
+      {/* Узкий левый рельс иконок как в Яндекс Играх */}
       <CategorySidebar
         activeCategory={activeCategory}
         onSelectCategory={onSelectCategory}
@@ -109,105 +175,176 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       />
 
       <main className="flex-1 min-w-0 space-y-5">
-        {/* Витрина в стиле Сбера («Что нового в экосистеме») */}
-        {(activeCategory === 'recommended' || activeCategory === 'all') &&
-          !searchQuery.trim() && (
-            <section className="surface-panel p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-                <h2 className="heading-tight text-[18px] sm:text-[21px] font-bold text-[var(--text-primary)]">
-                  Что нового в экосистеме Сбер Игр
-                </h2>
+        {showShowcase && (
+          <>
+            {/* Полоса «Мои игры» над баннером (как в Яндекс Играх) */}
+            <section className="flex items-start gap-2.5 overflow-x-auto no-scrollbar pb-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="w-[92px] h-[92px] rounded-[16px] bg-gradient-to-br from-[#178F47] to-[#0E6431] text-white p-2.5 flex flex-col items-center justify-between shrink-0 cursor-pointer hover:brightness-105 transition-all shadow-xs"
+              >
+                <span className="text-[12.5px] font-bold leading-tight text-center mt-1">
+                  Мои
+                  <br />
+                  игры
+                </span>
+                <span className="w-7 h-7 rounded-full bg-white text-[#158A43] flex items-center justify-center shadow-xs">
+                  <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+                </span>
+              </button>
+
+              {myStripGames.map((g) => {
+                const url = getGameCoverUrl(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => onPlayGame(g)}
+                    className="w-[92px] shrink-0 group text-left cursor-pointer"
+                  >
+                    <div className="relative w-[92px] h-[92px] rounded-[16px] overflow-hidden border border-[var(--border-subtle)] group-hover:border-[#158A43] bg-white shadow-xs transition-transform group-hover:-translate-y-0.5">
+                      {url ? (
+                        <img
+                          src={url}
+                          alt={g.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <GameCoverArt
+                          motif={g.coverMotif}
+                          tone={g.coverTone}
+                          ink={g.coverInk}
+                        />
+                      )}
+                      {g.badge === 'Топ' && (
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-px rounded-[5px] bg-[#158A43] text-white text-[9px] font-bold">
+                          Хит
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 px-0.5 text-[11.5px] leading-tight font-medium text-[var(--text-primary)] group-hover:text-[#158A43] line-clamp-2">
+                      {g.title}
+                    </div>
+                  </button>
+                );
+              })}
+            </section>
+
+            {/* Широкая промо-карусель с боковыми краями (как в Яндекс Играх, в цветах Сбера) */}
+            <section className="relative">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+                {/* Левый боковой пик */}
                 <button
                   type="button"
-                  onClick={() => onNavigate('feed')}
-                  className="text-[12.5px] font-semibold text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer"
+                  onClick={() =>
+                    setSlideIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)
+                  }
+                  className="hidden lg:block lg:col-span-2 rounded-[20px] overflow-hidden relative border border-[var(--border-subtle)] cursor-pointer group opacity-90 hover:opacity-100"
                 >
-                  Лента игр <ChevronRight className="w-3.5 h-3.5" />
+                  <img
+                    src={prevSlide.image}
+                    alt=""
+                    className="w-full h-[230px] object-cover group-hover:scale-105 transition-transform"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#0E3F24]/75 to-[#0E3F24]/45" />
+                </button>
+
+                {/* Главный центральный баннер */}
+                <div
+                  className={`lg:col-span-8 rounded-[20px] overflow-hidden relative h-[210px] sm:h-[230px] bg-gradient-to-r ${activeSlide.bg} border border-[#1E7E45]/30 flex items-center justify-between shadow-sm`}
+                >
+                  <img
+                    src={activeSlide.image}
+                    alt={activeSlide.title}
+                    className="absolute right-0 inset-y-0 w-[68%] h-full object-cover object-center opacity-95"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#0E3D22] via-[#104A2A]/92 to-transparent" />
+
+                  <span
+                    className={`absolute top-3.5 right-3.5 px-2.5 py-1 rounded-[8px] text-[11.5px] font-bold shadow-xs ${activeSlide.tagColor}`}
+                  >
+                    {activeSlide.tag}
+                  </span>
+
+                  <div className="relative z-10 p-5 sm:p-7 max-w-[390px] space-y-2.5 text-white">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-semibold">
+                      <img src={activeSlide.icon} alt="" className="w-4 h-4 object-contain" />
+                      <span>Сбер Игры</span>
+                    </div>
+                    <h2 className="heading-tight text-[22px] sm:text-[26px] font-bold leading-tight">
+                      {activeSlide.title}
+                    </h2>
+                    <p className="text-[12.5px] sm:text-[13px] text-white/85 leading-snug">
+                      {activeSlide.subtitle}
+                    </p>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={activeSlide.action}
+                        className="h-10 px-5 rounded-[12px] bg-[#1D9A4B] hover:bg-[#17823E] text-white text-[13.5px] font-semibold cursor-pointer shadow-sm transition-colors"
+                      >
+                        {activeSlide.cta}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Индикаторы слайдов */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5">
+                    {heroSlides.map((s, idx) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-label={`Слайд ${idx + 1}`}
+                        onClick={() => setSlideIdx(idx)}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          idx === slideIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/45'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Правый боковой пик */}
+                <button
+                  type="button"
+                  onClick={() => setSlideIdx((i) => (i + 1) % heroSlides.length)}
+                  className="hidden lg:block lg:col-span-2 rounded-[20px] overflow-hidden relative border border-[var(--border-subtle)] cursor-pointer group opacity-90 hover:opacity-100"
+                >
+                  <img
+                    src={nextSlide.image}
+                    alt=""
+                    className="w-full h-[230px] object-cover group-hover:scale-105 transition-transform"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-l from-[#0E3F24]/75 to-[#0E3F24]/45" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                <div className="lg:col-span-5 rounded-[18px] bg-gradient-to-br from-[#E4F9EC] via-[#F2FCF6] to-[#FFFFFF] border border-[#C6EBD4] p-4 sm:p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                      Конструктор 2D и ИИ
-                    </div>
-                    <div className="heading-tight text-[18px] font-bold text-[#141E18] leading-snug">
-                      Собери свою игру из 189 ассетов и выведи свой UI
-                    </div>
-                    <p className="text-[12.5px] text-[var(--text-secondary)]">
-                      Редактор сцен, физики, блок-логики и псевдоскриптов
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('editor')}
-                      className="btn-primary h-9 px-4 text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>Создать игру</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                    <div className="flex items-center gap-1.5">
-                      {[
-                        '/assets/hd/hd-hero-adventurer.png',
-                        '/assets/hd/hd-hero-ship-green.png',
-                        '/assets/hd/hd-hero-heroine.png',
-                      ].map((src) => (
-                        <span
-                          key={src}
-                          className="w-9 h-9 rounded-[10px] bg-white border border-[#CBEAD7] flex items-center justify-center"
-                        >
-                          <img src={src} alt="" className="w-7 h-7 object-contain" />
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {games.slice(0, 4).map((g, i) => {
-                    const thumbs = [
-                      '/assets/hd/hd-hero-topsoldier.png',
-                      '/assets/hd/hd-item-gem-red.png',
-                      '/assets/hd/hd-hero-ship-green.png',
-                      '/assets/hd/hd-obj-house.png',
-                    ];
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => onPlayGame(g)}
-                        className="rounded-[18px] bg-[#F8FCFA] hover:bg-white border border-[#D8EEE0] hover:border-[#96D4AE] p-3.5 flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-11 h-11 rounded-[12px] bg-white border border-[#D8EEE0] flex items-center justify-center shrink-0">
-                            <img
-                              src={thumbs[i % thumbs.length]}
-                              alt={g.title}
-                              className="w-8 h-8 object-contain"
-                            />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-[13.5px] font-semibold text-[#141E18] truncate group-hover:text-[var(--accent)]">
-                              {g.title}
-                            </div>
-                            <div className="text-[11.5px] text-[var(--text-muted)] font-mono-num">
-                              {g.manifest.arcade?.levels.length ?? 3} гл. · рейтинг {g.rating}
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] shrink-0" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Кнопки перелистывания как в Яндекс Играх */}
+              <button
+                type="button"
+                aria-label="Предыдущий баннер"
+                onClick={() =>
+                  setSlideIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)
+                }
+                className="hidden sm:flex w-9 h-9 rounded-full bg-white border border-[var(--border-subtle)] shadow-md items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-recessed)] absolute left-2 top-1/2 -translate-y-1/2 z-20 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Следующий баннер"
+                onClick={() => setSlideIdx((i) => (i + 1) % heroSlides.length)}
+                className="hidden sm:flex w-9 h-9 rounded-full bg-white border border-[var(--border-subtle)] shadow-md items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-recessed)] absolute right-2 top-1/2 -translate-y-1/2 z-20 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </section>
-          )}
+          </>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
+        {/* Заголовок сетки */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2.5">
             <h1 className="heading-tight text-[20px] sm:text-[22px] font-bold text-[var(--text-primary)]">
               {CATEGORY_TITLES[activeCategory]}
@@ -220,14 +357,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('editor')}
-            className="btn-primary h-8 px-4 text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#158A43] text-[12.5px] font-semibold text-[#158A43] flex items-center gap-1.5 cursor-pointer"
           >
-            <span>Создать игру</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <img src="/assets/icons/ui-studio.svg" alt="" className="w-3.5 h-3.5 object-contain" />
+            <span>Создать свою игру</span>
           </button>
         </div>
 
-        {/* Основная сетка карточек (плотная, как в Яндекс Играх) */}
+        {/* Плотная 6-колоночная сетка карточек как в Яндекс Играх */}
         <section>
           {filtered.length === 0 ? (
             <div className="surface-panel p-8 text-center space-y-2.5">
@@ -243,7 +380,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-4">
               {filtered.map((game) => (
                 <GameCard
                   key={game.id}

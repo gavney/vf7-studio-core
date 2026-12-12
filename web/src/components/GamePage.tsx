@@ -1,15 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Heart } from 'lucide-react';
+import {
+  Info,
+  Maximize2,
+  Minimize2,
+  Plus,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import type { CatalogGame, HeroSkin } from '../types/game';
 import { apiClient, type LineageData, type VersionRecord } from '../api/client';
+import { getGameCoverUrl } from '../utils/coverArt';
 import { downloadGameAsHtml } from '../utils/exportHtml';
+import { GameCoverArt } from './GameCoverArt';
 import { PlayableGameStage } from './PlayableGameStage';
+import { SberGamesLogo } from './SberGamesLogo';
 
 interface GamePageProps {
   games: CatalogGame[];
   currentNick: string;
   activeSkin: HeroSkin;
+  coins?: number;
+  onOpenCoinsModal?: () => void;
   likedIds: string[];
   onToggleLike: (id: string) => void;
   onRemix: (game: CatalogGame) => void;
@@ -19,10 +32,26 @@ interface GamePageProps {
   onRecordRecent: (id: string) => void;
 }
 
+const TEMPLATE_LABELS: Record<string, string> = {
+  arcade: 'Аркада Pro',
+  construct: 'Платформер 2D',
+  obby: 'Обби / Паркур',
+  quest: 'Квест',
+  merge: 'Слияние',
+  clicker: 'Кликер',
+  runner: 'Раннер',
+  match: 'Поиск пар',
+  dressup: 'Стилизация',
+  builder: 'Стройка',
+  clinic: 'Симулятор клиники',
+};
+
 export const GamePage: React.FC<GamePageProps> = ({
   games,
   currentNick,
   activeSkin,
+  coins = 350,
+  onOpenCoinsModal,
   likedIds,
   onToggleLike,
   onRemix,
@@ -36,9 +65,11 @@ export const GamePage: React.FC<GamePageProps> = ({
 
   const game = games.find((g) => g.id === gameId) ?? null;
 
+  const [phase, setPhase] = useState<'splash' | 'loading' | 'playing'>('splash');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [showJson, setShowJson] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [disliked, setDisliked] = useState(false);
   const [versions, setVersions] = useState<VersionRecord[]>([]);
   const [currentVerId, setCurrentVerId] = useState<number | null>(null);
   const [lineage, setLineage] = useState<LineageData | null>(null);
@@ -52,8 +83,10 @@ export const GamePage: React.FC<GamePageProps> = ({
   }, [fullscreen]);
 
   useEffect(() => {
+    setPhase('splash');
     setDetailsOpen(false);
     setShowJson(false);
+    setDisliked(false);
     setVersions([]);
     setLineage(null);
     if (!game) return;
@@ -70,19 +103,24 @@ export const GamePage: React.FC<GamePageProps> = ({
     });
   }, [game?.id]);
 
+  useEffect(() => {
+    if (phase !== 'loading') return;
+    const t = window.setTimeout(() => setPhase('playing'), 420);
+    return () => window.clearTimeout(t);
+  }, [phase]);
+
   if (!game) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
-        <h1 className="heading-tight text-[22px] font-semibold text-[var(--text-primary)]">
-          Игра не найдена
-        </h1>
-        <p className="text-[13.5px] text-[var(--text-muted)]">
+      <div className="min-h-screen bg-[#0B0E0C] text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <SberGamesLogo variant="dark" />
+        <h1 className="heading-tight text-[22px] font-semibold">Игра не найдена</h1>
+        <p className="text-[13.5px] text-[#98A89D]">
           Возможно, ссылка устарела или проект ещё не опубликован.
         </p>
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="btn-primary h-9 px-4 text-[13px] font-medium cursor-pointer"
+          className="h-10 px-5 rounded-[12px] bg-[#158A43] hover:bg-[#107036] text-white text-[13.5px] font-semibold cursor-pointer"
         >
           Вернуться в каталог
         </button>
@@ -90,6 +128,7 @@ export const GamePage: React.FC<GamePageProps> = ({
     );
   }
 
+  const coverUrl = getGameCoverUrl(game.id);
   const isLiked = likedIds.includes(game.id);
   const isAuthor = game.authorNick === currentNick;
 
@@ -107,213 +146,342 @@ export const GamePage: React.FC<GamePageProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-6 py-3 sm:py-4 flex flex-col gap-3 sm:gap-4">
-      {/* Компактная верхняя панель страницы игры */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[8px] px-3 sm:px-4 py-2.5">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="min-h-screen bg-[#0A0D0B] text-white flex flex-col">
+      {/* Узкий верхний бар экрана игры в стиле Яндекс Игр (без лишних рамок, цвета Сбера) */}
+      <header className="h-11 bg-[#141A16] border-b border-[#222C26] px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="flex items-center cursor-pointer hover:opacity-90"
+        >
+          <SberGamesLogo variant="dark" />
+        </button>
+
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[13px] font-medium text-white truncate max-w-[160px] sm:max-w-[320px]">
+            {game.title}
+          </span>
           <button
             type="button"
-            onClick={() => navigate('/')}
-            className="h-8 px-2.5 rounded-[6px] bg-[var(--bg-recessed)] border border-[var(--border-strong)] hover:bg-[var(--border-subtle)] text-[12.5px] font-medium text-[var(--text-primary)] flex items-center gap-1.5 shrink-0 cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Каталог
-          </button>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="heading-tight font-semibold text-[18px] text-[var(--text-primary)] truncate">
-                {game.title}
-              </h1>
-              <span className="font-mono-num px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-recessed)] text-[var(--text-secondary)] text-[11px]">
-                {game.version}
-              </span>
-              <span className="text-[12px] text-[var(--text-muted)] hidden sm:inline">
-                @{game.authorNick}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onToggleLike(game.id)}
-            className={`h-8 px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-1.5 border cursor-pointer ${
-              isLiked
-                ? 'bg-[var(--accent-soft)] text-[#1E823A] border-[var(--accent-border)]'
-                : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-strong)] hover:border-[#A8A8A0]'
+            onClick={() => {
+              onToggleLike(game.id);
+              setDisliked(false);
+            }}
+            aria-label="Нравится"
+            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+              isLiked ? 'bg-[#158A43] text-white' : 'text-[#9FB0A5] hover:bg-white/10'
             }`}
           >
-            <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-            <span className="font-mono-num">{game.likes + (isLiked ? 1 : 0)}</span>
+            <ThumbsUp className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDisliked((v) => !v)}
+            aria-label="Не нравится"
+            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+              disliked ? 'bg-white/20 text-white' : 'text-[#9FB0A5] hover:bg-white/10'
+            }`}
+          >
+            <ThumbsDown className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenCoinsModal && onOpenCoinsModal()}
+            className="flex items-center gap-1 h-7 pl-2 pr-1.5 rounded-full bg-[#1E2722] hover:bg-[#27332C] border border-[#2F3E35] text-[12px] cursor-pointer"
+          >
+            <img src="/assets/icons/ui-coin.svg" alt="" className="w-3.5 h-3.5 object-contain" />
+            <span className="font-mono-num font-bold text-white">{coins}</span>
+            <Plus className="w-3 h-3 text-[#64C47E]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDetailsOpen((v) => !v)}
+            title="Подробнее об игре и JSON"
+            className="w-7 h-7 rounded-[8px] hover:bg-white/10 flex items-center justify-center text-[#9FB0A5] cursor-pointer"
+          >
+            <Info className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            title={fullscreen ? 'Свернуть (Esc)' : 'На весь экран'}
+            className="w-7 h-7 rounded-[8px] hover:bg-white/10 flex items-center justify-center text-[#9FB0A5] cursor-pointer"
+          >
+            {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
 
           {isAuthor && (
             <button
               type="button"
               onClick={() => onEdit(game)}
-              className="h-8 px-3 rounded-[6px] bg-[var(--bg-recessed)] border border-[var(--border-strong)] hover:bg-[var(--border-subtle)] text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer"
+              className="hidden sm:flex h-7 px-2.5 rounded-[8px] bg-[#1E2722] hover:bg-[#28362D] border border-[#324339] text-[12px] font-medium items-center cursor-pointer"
             >
-              Редактировать
+              Править
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setFullscreen((v) => !v)}
-            className="h-8 px-3 rounded-[6px] bg-[#141413] hover:bg-[#2A2A27] text-[#F4F4F2] text-[12.5px] font-medium cursor-pointer"
-          >
-            На весь экран
-          </button>
 
           <button
             type="button"
             onClick={() => onRemix(game)}
-            className="h-8 px-3 rounded-[6px] bg-[#1E823A] hover:bg-[#166B2F] text-[var(--text-inverse)] text-[12.5px] font-medium cursor-pointer"
+            className="h-7 px-3 rounded-[8px] bg-[#158A43] hover:bg-[#107036] text-white text-[12px] font-semibold cursor-pointer"
           >
-            Открыть / Ремикс
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDetailsOpen((v) => !v)}
-            className="h-8 px-3 rounded-[6px] bg-[var(--bg-recessed)] border border-[var(--border-strong)] hover:bg-[var(--border-subtle)] text-[12.5px] text-[var(--text-secondary)] cursor-pointer"
-          >
-            {detailsOpen ? 'Скрыть детали' : 'Правила и JSON'}
+            Открыть в студии
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Единая игровая сцена (в окне страницы или на весь экран) */}
-      <div
-        className={
-          fullscreen
-            ? 'fixed inset-0 z-50 bg-[#141413] text-[#F4F4F2] p-3 sm:p-5 flex flex-col gap-3'
-            : 'w-full max-w-[1160px] mx-auto'
-        }
-      >
-        {fullscreen && (
-          <div className="flex items-center justify-between gap-3 border-b border-[#2C2C29] pb-2">
-            <div className="flex items-center gap-3">
-              <span className="text-[15px] font-semibold">{game.title}</span>
-              <span className="font-mono-num text-[11px] text-[#9E9E98]">
-                @{game.authorNick} · Esc для выхода
-              </span>
+      {/* Центральный экран запуска / игры */}
+      <div className="flex-1 flex flex-col items-center justify-center relative p-3 sm:p-5">
+        {phase === 'splash' && (
+          <div className="w-full max-w-[360px] flex flex-col items-center">
+            <div className="w-full rounded-[22px] bg-[#1C231F] border border-[#2C3731] p-5 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <SberGamesLogo variant="dark" />
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  className="text-[13px] font-medium text-[#64C47E] hover:text-[#8AE0A1] cursor-pointer"
+                >
+                  Отмена
+                </button>
+              </div>
+
+              <div className="border-t border-white/10 pt-4 flex items-start gap-3.5">
+                <div className="w-[82px] h-[82px] rounded-[16px] overflow-hidden border border-white/15 shrink-0 bg-[#121714]">
+                  {coverUrl ? (
+                    <img src={coverUrl} alt={game.title} className="w-full h-full object-cover" />
+                  ) : (
+                    <GameCoverArt
+                      motif={game.coverMotif}
+                      tone={game.coverTone}
+                      ink={game.coverInk}
+                    />
+                  )}
+                </div>
+
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h1 className="text-[18px] font-bold leading-snug text-white">
+                      {game.title}
+                    </h1>
+                    <span className="px-1.5 py-0.5 rounded-[6px] bg-[#158A43]/25 text-[#64C47E] border border-[#158A43]/50 font-mono-num text-[11px] font-bold shrink-0">
+                      6+
+                    </span>
+                  </div>
+                  <div className="text-[12px] text-[#92A398]">@{game.authorNick}</div>
+                  <div className="text-[11.5px] text-[#B8C7BD] flex items-center gap-1.5 pt-0.5">
+                    <img src="/assets/icons/ui-gamepad.svg" alt="" className="w-3.5 h-3.5 object-contain" />
+                    <span>{TEMPLATE_LABELS[game.template] ?? game.template}</span>
+                    <span>·</span>
+                    <span className="font-mono-num">{game.version}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 pt-1 text-[12px]">
+                <span className="px-2 py-0.5 rounded-[6px] bg-[#158A43] text-white font-mono-num font-bold">
+                  {game.rating}
+                </span>
+                <span className="text-[#92A398]">Рейтинг Сбер Игр</span>
+                <span className="ml-auto text-white font-medium">
+                  ★ {(4 + (game.rating % 10) * 0.1).toFixed(1)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPhase('loading')}
+                className="w-full h-11 rounded-[12px] bg-[#158A43] hover:bg-[#107036] text-white text-[15px] font-semibold cursor-pointer transition-colors"
+              >
+                Играть
+              </button>
             </div>
+
             <button
               type="button"
-              onClick={() => setFullscreen(false)}
-              className="h-8 px-3 rounded-[6px] bg-[#242422] border border-[#444440] text-[12px] text-[#F4F4F2] cursor-pointer"
+              onClick={() => setDetailsOpen((v) => !v)}
+              className="mt-3 w-full h-12 rounded-[16px] bg-[#1C231F] hover:bg-[#232C27] border border-[#2C3731] flex items-center justify-center gap-2 text-[14px] font-medium text-white cursor-pointer transition-colors"
             >
-              Свернуть (Esc)
+              <Info className="w-4 h-4 text-[#92A398]" />
+              <span>Подробнее об игре</span>
             </button>
           </div>
         )}
-        <div
-          className={
-            fullscreen
-              ? 'flex-1 min-h-0 flex flex-col justify-center max-w-[1320px] w-full mx-auto'
-              : game.template === 'arcade'
-                ? 'w-full'
-                : 'w-full min-h-[480px] sm:min-h-[540px] flex'
-          }
-        >
-          <PlayableGameStage
-            game={game}
-            activeSkin={activeSkin}
-            fullscreen={fullscreen}
-            onWin={() => {
-              apiClient.recordPlay(game.id, true);
-              onRewardCoins(25);
-            }}
-          />
-        </div>
-      </div>
 
-      {/* Скрываемая панель деталей, правил, экспорта и версий */}
-      {detailsOpen && (
-        <div className="w-full max-w-[1080px] mx-auto bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[8px] p-4 space-y-3 text-[12.5px]">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
-            <p className="text-[var(--text-secondary)]">{game.shortHook}</p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => downloadGameAsHtml(game)}
-                className="h-7 px-2.5 rounded-[4px] bg-[var(--bg-recessed)] border border-[var(--border-strong)] text-[11.5px] font-medium cursor-pointer"
-              >
-                Скачать HTML
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowJson((v) => !v)}
-                className="h-7 px-2.5 rounded-[4px] bg-[var(--bg-recessed)] border border-[var(--border-strong)] text-[11.5px] font-medium cursor-pointer"
-              >
-                {showJson ? 'Скрыть JSON' : 'Показать JSON'}
-              </button>
+        {phase === 'loading' && (
+          <div className="flex flex-col items-center justify-center gap-3.5">
+            <div className="relative flex items-center justify-center">
+              <div className="absolute w-32 h-32 rounded-full bg-[#158A43]/20 blur-xl" />
+              <div className="relative w-20 h-20 rounded-[18px] overflow-hidden border border-white/15 shadow-2xl">
+                {coverUrl ? (
+                  <img src={coverUrl} alt={game.title} className="w-full h-full object-cover" />
+                ) : (
+                  <GameCoverArt
+                    motif={game.coverMotif}
+                    tone={game.coverTone}
+                    ink={game.coverInk}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="text-[14px] font-medium text-[#D6E2DA]">Загрузка</div>
+          </div>
+        )}
+
+        {phase === 'playing' && (
+          <div
+            className={
+              fullscreen
+                ? 'fixed inset-0 z-50 bg-[#0A0D0B] p-3 sm:p-5 flex flex-col gap-3'
+                : 'w-full max-w-[1160px] mx-auto'
+            }
+          >
+            {fullscreen && (
+              <div className="flex items-center justify-between gap-3 border-b border-[#222C26] pb-2">
+                <div className="flex items-center gap-3">
+                  <span className="text-[15px] font-semibold">{game.title}</span>
+                  <span className="font-mono-num text-[11px] text-[#92A398]">
+                    @{game.authorNick} · Esc для выхода
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFullscreen(false)}
+                  className="h-8 px-3 rounded-[8px] bg-[#1C231F] border border-[#324339] text-[12px] text-white cursor-pointer"
+                >
+                  Свернуть (Esc)
+                </button>
+              </div>
+            )}
+            <div
+              className={
+                fullscreen
+                  ? 'flex-1 min-h-0 flex flex-col justify-center max-w-[1320px] w-full mx-auto'
+                  : game.template === 'arcade'
+                    ? 'w-full'
+                    : 'w-full min-h-[480px] sm:min-h-[540px] flex'
+              }
+            >
+              <PlayableGameStage
+                game={game}
+                activeSkin={activeSkin}
+                fullscreen={fullscreen}
+                onWin={() => {
+                  apiClient.recordPlay(game.id, true);
+                  onRewardCoins(25);
+                }}
+              />
             </div>
           </div>
+        )}
 
-          {game.manifest.rules.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {game.manifest.rules.map((r, idx) => (
-                <div
-                  key={idx}
-                  className="p-2.5 rounded-[6px] bg-[var(--bg-recessed)] border border-[var(--border-subtle)]"
+        {/* Скрываемое окно деталей, правил, версий и JSON */}
+        {detailsOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+            onClick={() => setDetailsOpen(false)}
+          >
+            <div
+              className="w-full max-w-[680px] bg-[#1C231F] border border-[#2C3731] rounded-[20px] p-5 space-y-3.5 text-[13px] text-white max-h-[85vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <h2 className="text-[16px] font-bold">Об игре «{game.title}»</h2>
+                <button
+                  type="button"
+                  onClick={() => setDetailsOpen(false)}
+                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
                 >
-                  <div className="font-mono-num text-[11px] text-[#1E823A]">{r.when}</div>
-                  <div className="text-[12px] text-[var(--text-primary)] mt-0.5">{r.then}</div>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-[#C7D4CC]">{game.shortHook}</p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => downloadGameAsHtml(game)}
+                  className="h-8 px-3 rounded-[8px] bg-[#26312B] hover:bg-[#314038] text-[12px] font-medium cursor-pointer"
+                >
+                  Скачать HTML
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowJson((v) => !v)}
+                  className="h-8 px-3 rounded-[8px] bg-[#26312B] hover:bg-[#314038] text-[12px] font-medium cursor-pointer"
+                >
+                  {showJson ? 'Скрыть JSON' : 'Показать JSON'}
+                </button>
+              </div>
+
+              {game.manifest.rules.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {game.manifest.rules.map((r, idx) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-[10px] bg-[#141A16] border border-[#28352D]"
+                    >
+                      <div className="font-mono-num text-[11px] text-[#64C47E]">{r.when}</div>
+                      <div className="text-[12px] text-white mt-0.5">{r.then}</div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-
-          {(game.remixedFrom || lineage?.remixed_from || (lineage?.remixes.length ?? 0) > 0) && (
-            <div className="text-[12px] text-[var(--text-secondary)] flex flex-wrap gap-3">
-              {(lineage?.remixed_from || game.remixedFrom) && (
-                <span>
-                  Основа ремикса:{' '}
-                  <strong className="text-[var(--text-primary)]">
-                    {lineage?.remixed_from?.title ?? game.remixedFrom}
-                  </strong>
-                </span>
               )}
-              {lineage && lineage.remixes.length > 0 && (
-                <span>Дочерних ремиксов: {lineage.remixes.length}</span>
+
+              {(game.remixedFrom || lineage?.remixed_from || (lineage?.remixes.length ?? 0) > 0) && (
+                <div className="text-[12px] text-[#98A89D] flex flex-wrap gap-3">
+                  {(lineage?.remixed_from || game.remixedFrom) && (
+                    <span>
+                      Основа ремикса:{' '}
+                      <strong className="text-white">
+                        {lineage?.remixed_from?.title ?? game.remixedFrom}
+                      </strong>
+                    </span>
+                  )}
+                  {lineage && lineage.remixes.length > 0 && (
+                    <span>Дочерних ремиксов: {lineage.remixes.length}</span>
+                  )}
+                </div>
+              )}
+
+              {versions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {versions.map((ver) => {
+                    const isCurrent = ver.id === currentVerId;
+                    return (
+                      <button
+                        key={ver.id}
+                        type="button"
+                        disabled={isCurrent || !isAuthor}
+                        onClick={() => handleRollback(ver)}
+                        className={`px-2.5 py-1 rounded-[6px] font-mono-num text-[11px] border ${
+                          isCurrent
+                            ? 'bg-[#158A43]/25 text-[#64C47E] border-[#158A43]/50'
+                            : 'bg-[#141A16] text-[#98A89D] border-[#2C3731]'
+                        }`}
+                      >
+                        {ver.version}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {showJson && (
+                <pre className="p-3 rounded-[10px] bg-[#0B0E0C] border border-[#222C26] text-[#B8D8C2] font-mono-num text-[11px] overflow-x-auto max-h-60">
+                  {JSON.stringify(game.manifest, null, 2)}
+                </pre>
               )}
             </div>
-          )}
-
-          {versions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {versions.map((ver) => {
-                const isCurrent = ver.id === currentVerId;
-                return (
-                  <button
-                    key={ver.id}
-                    type="button"
-                    disabled={isCurrent || !isAuthor}
-                    onClick={() => handleRollback(ver)}
-                    className={`px-2 py-1 rounded-[4px] font-mono-num text-[11px] border ${
-                      isCurrent
-                        ? 'bg-[var(--accent-soft)] text-[#1E823A] border-[var(--accent-border)]'
-                        : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-strong)]'
-                    }`}
-                  >
-                    {ver.version}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {showJson && (
-            <pre className="p-3 rounded-[6px] bg-[#141413] text-[#D7E6DA] font-mono-num text-[11px] overflow-x-auto max-h-60">
-              {JSON.stringify(game.manifest, null, 2)}
-            </pre>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -19,6 +19,7 @@ import { ShopView } from './components/ShopView';
 import { GamePage } from './components/GamePage';
 import { ProfilePage } from './components/ProfilePage';
 import { ParentModal } from './components/ParentModal';
+import { CoinsModal } from './components/CoinsModal';
 import { TokensModal } from './components/TokensModal';
 import { ModerationModal } from './components/ModerationModal';
 import { FooterSheet } from './components/FooterSheet';
@@ -56,6 +57,9 @@ export function App() {
     'space-obby-1',
     'lost-star-map',
     'cat-alchemy-merge',
+    'citadel-shooter',
+    'fire-temple-knight',
+    'clicker-bakery',
   ]);
 
   const [ageMode, setAgeMode] = useState<AgeMode>('wizard');
@@ -68,6 +72,7 @@ export function App() {
 
   const [remixSource, setRemixSource] = useState<CatalogGame | null>(null);
   const [editSource, setEditSource] = useState<CatalogGame | null>(null);
+  const [coinsModalOpen, setCoinsModalOpen] = useState(false);
   const [parentModalOpen, setParentModalOpen] = useState(false);
   const [tokensModalOpen, setTokensModalOpen] = useState(false);
   const [moderationModalOpen, setModerationModalOpen] = useState(false);
@@ -169,7 +174,7 @@ export function App() {
 
   const handlePlayGame = (game: CatalogGame) => {
     setRecentIds((prev) =>
-      [game.id, ...prev.filter((id) => id !== game.id)].slice(0, 5)
+      [game.id, ...prev.filter((id) => id !== game.id)].slice(0, 10)
     );
     navigate(`/game/${encodeURIComponent(game.id)}`);
   };
@@ -227,29 +232,34 @@ export function App() {
     setActiveSkinId(skin.id);
   };
 
+  const isGameRoute = location.pathname.startsWith('/game/');
+
   return (
     <div className="min-h-screen flex flex-col">
-      <Header
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        recentGames={recentGames}
-        onPlayGame={handlePlayGame}
-        coins={coins}
-        onOpenParentModal={() => setParentModalOpen(true)}
-        aiQuotaLeft={aiQuotaLeft}
-        aiQuotaMax={aiQuotaMax}
-        ageMode={ageMode}
-        onToggleAgeMode={() =>
-          setAgeMode((m) => (m === 'wizard' ? 'master' : 'wizard'))
-        }
-        currentNick={currentNick}
-        onSwitchNick={handleSwitchNick}
-        activeSkin={activeSkin}
-        notificationsCount={2}
-        onOpenNotifications={() => setNotifOpen((v) => !v)}
-      />
+      {!isGameRoute && (
+        <Header
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          recentGames={recentGames}
+          onPlayGame={handlePlayGame}
+          coins={coins}
+          onOpenCoinsModal={() => setCoinsModalOpen(true)}
+          onOpenParentModal={() => setParentModalOpen(true)}
+          aiQuotaLeft={aiQuotaLeft}
+          aiQuotaMax={aiQuotaMax}
+          ageMode={ageMode}
+          onToggleAgeMode={() =>
+            setAgeMode((m) => (m === 'wizard' ? 'master' : 'wizard'))
+          }
+          currentNick={currentNick}
+          onSwitchNick={handleSwitchNick}
+          activeSkin={activeSkin}
+          notificationsCount={2}
+          onOpenNotifications={() => setNotifOpen((v) => !v)}
+        />
+      )}
 
       {notifOpen && (
         <div className="fixed top-16 right-4 z-50 w-80 surface-panel p-3.5 space-y-2.5 border-[var(--border-strong)]">
@@ -291,6 +301,7 @@ export function App() {
             element={
               <CatalogView
                 games={games}
+                recentGames={recentGames}
                 collections={collections}
                 activeCategory={activeCategory}
                 onSelectCategory={setActiveCategory}
@@ -300,6 +311,7 @@ export function App() {
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
                 onNavigate={handleTabChange}
+                onOpenCoinsModal={() => setCoinsModalOpen(true)}
               />
             }
           />
@@ -324,6 +336,8 @@ export function App() {
                 games={games}
                 currentNick={currentNick}
                 activeSkin={activeSkin}
+                coins={coins}
+                onOpenCoinsModal={() => setCoinsModalOpen(true)}
                 likedIds={likedIds}
                 onToggleLike={handleToggleLike}
                 onRemix={handleRemixGame}
@@ -432,6 +446,7 @@ export function App() {
             element={
               <CatalogView
                 games={games}
+                recentGames={recentGames}
                 collections={collections}
                 activeCategory={activeCategory}
                 onSelectCategory={setActiveCategory}
@@ -441,16 +456,27 @@ export function App() {
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
                 onNavigate={handleTabChange}
+                onOpenCoinsModal={() => setCoinsModalOpen(true)}
               />
             }
           />
         </Routes>
       </div>
 
-      <FooterSheet
-        onOpenTokens={() => setTokensModalOpen(true)}
-        onOpenParentModal={() => setParentModalOpen(true)}
-        onOpenModerationModal={() => setModerationModalOpen(true)}
+      {!isGameRoute && (
+        <FooterSheet
+          onOpenTokens={() => setTokensModalOpen(true)}
+          onOpenParentModal={() => setParentModalOpen(true)}
+          onOpenModerationModal={() => setModerationModalOpen(true)}
+        />
+      )}
+
+      <CoinsModal
+        open={coinsModalOpen}
+        onClose={() => setCoinsModalOpen(false)}
+        coins={coins}
+        onAddCoins={(amt) => setCoins((c) => c + amt)}
+        onOpenParentLimits={() => setParentModalOpen(true)}
       />
 
       <ParentModal

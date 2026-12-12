@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Search, Bell, Plus, Volume2, VolumeX } from 'lucide-react';
+import { ChevronRight, Plus, Search, Volume2, VolumeX } from 'lucide-react';
 import type { AgeMode, CatalogGame, HeroSkin, NavTab } from '../types/game';
 import { soundFx } from '../utils/soundFx';
+import { getGameCoverUrl } from '../utils/coverArt';
 import { SberGamesLogo } from './SberGamesLogo';
 
 interface HeaderProps {
@@ -14,6 +15,7 @@ interface HeaderProps {
   coins: number;
   aiQuotaLeft: number;
   aiQuotaMax: number;
+  onOpenCoinsModal: () => void;
   onOpenParentModal: () => void;
   ageMode: AgeMode;
   onToggleAgeMode: () => void;
@@ -24,11 +26,11 @@ interface HeaderProps {
   onOpenNotifications: () => void;
 }
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string }> = [
-  { id: 'catalog', label: 'Каталог' },
-  { id: 'feed', label: 'Лента' },
-  { id: 'shop', label: 'Магазин' },
-  { id: 'profile', label: 'Профиль' },
+const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: string }> = [
+  { id: 'catalog', label: 'Главная', icon: '/assets/icons/ui-home.svg' },
+  { id: 'feed', label: 'Лента', icon: '/assets/icons/ui-feed.svg' },
+  { id: 'shop', label: 'Магазин', icon: '/assets/icons/ui-shop.svg' },
+  { id: 'editor', label: 'Создать', icon: '/assets/icons/ui-studio.svg' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -36,119 +38,172 @@ export const Header: React.FC<HeaderProps> = ({
   onTabChange,
   searchQuery,
   onSearchChange,
+  recentGames,
+  onPlayGame,
   coins,
   aiQuotaLeft,
   aiQuotaMax,
+  onOpenCoinsModal,
   onOpenParentModal,
-  ageMode,
   currentNick,
-  activeSkin,
   notificationsCount,
   onOpenNotifications,
 }) => {
   const [muted, setMuted] = useState(() => soundFx.isMuted());
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
+  const featuredQuickGame = recentGames[0] ?? null;
+
   return (
-    <header className="sticky top-0 z-40 pt-2.5 sm:pt-3 pb-2 pointer-events-none">
-      <div className="max-w-[1440px] mx-auto px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 pointer-events-auto">
-        {/* Левая плавающая капсула Сбера: логотип + разделы */}
-        <div className="sber-pill h-12 px-3 sm:px-3.5 flex items-center gap-2.5 shrink-0">
+    <header className="sticky top-0 z-40 bg-white border-b border-[var(--border-subtle)]">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 h-[56px] flex items-center justify-between gap-2 sm:gap-3">
+        {/* Левая группа в стиле Яндекс Игр: логотип, поиск и мини-иконки недавних игр */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => onTabChange('catalog')}
-            className="flex items-center cursor-pointer"
+            className="flex items-center cursor-pointer shrink-0"
           >
             <SberGamesLogo />
           </button>
 
-          <span className="hidden md:block w-px h-5 bg-[var(--border-subtle)]" />
+          <div className="hidden sm:flex items-center h-9 w-[190px] lg:w-[220px] rounded-full bg-[#F0F5F2] border border-transparent focus-within:border-[#158A43] focus-within:bg-white px-3 transition-colors">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                if (activeTab !== 'catalog' && e.target.value.trim()) {
+                  onTabChange('catalog');
+                }
+              }}
+              placeholder="Найти игру..."
+              className="w-full bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="text-[14px] font-mono-num text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 cursor-pointer"
+              >
+                ×
+              </button>
+            ) : (
+              <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0 ml-1" />
+            )}
+          </div>
 
-          <nav aria-label="Основные разделы" className="hidden md:flex items-center gap-0.5">
-            {NAV_ITEMS.map((item) => {
-              const isActive =
-                item.id === 'profile'
-                  ? activeTab === 'profile' || activeTab === 'studio' || activeTab === 'editor'
-                  : activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onTabChange(item.id)}
-                  className={`px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-recessed)]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Центральная поисковая капсула в стиле Сбера */}
-        <div className="hidden md:flex items-center flex-1 max-w-[420px] sber-pill h-12 px-4 focus-within:border-[var(--accent)] transition-colors">
-          <Search className="w-4 h-4 text-[var(--accent)] shrink-0 mr-2.5" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              if (activeTab !== 'catalog' && e.target.value.trim()) {
-                onTabChange('catalog');
-              }
-            }}
-            placeholder="Поиск игр и жанров"
-            className="w-full bg-transparent text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              className="text-[13px] font-mono-num text-[var(--text-muted)] hover:text-[var(--text-primary)] pl-1.5 cursor-pointer"
-            >
-              ×
-            </button>
+          {recentGames.length > 0 && (
+            <div className="hidden xl:flex items-center gap-1 pl-1">
+              {recentGames.slice(0, 4).map((rg) => {
+                const url = getGameCoverUrl(rg.id);
+                return (
+                  <button
+                    key={rg.id}
+                    type="button"
+                    onClick={() => onPlayGame(rg)}
+                    title={rg.title}
+                    className="w-8 h-8 rounded-[8px] overflow-hidden border border-[var(--border-subtle)] hover:border-[#158A43] transition-transform hover:-translate-y-0.5 cursor-pointer shrink-0 bg-[#E6F4EC]"
+                  >
+                    {url ? (
+                      <img src={url} alt={rg.title} className="w-full h-full object-cover" />
+                    ) : (
+                      <img src="/assets/icons/ui-gamepad.svg" alt={rg.title} className="w-full h-full p-1 object-contain" />
+                    )}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => onTabChange('catalog')}
+                aria-label="Все недавние"
+                className="w-6 h-8 rounded-[6px] hover:bg-[var(--bg-recessed)] flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           )}
         </div>
 
-        {/* Правая капсула: лимит ИИ, монеты, профиль и CTA */}
-        <div className="sber-pill h-12 px-2 sm:px-2.5 flex items-center gap-1.5 shrink-0">
+        {/* Центральная навигация (как Главная / Каталог / Магазин в Яндекс Играх) */}
+        <nav aria-label="Основные разделы" className="hidden md:flex items-center gap-1">
+          {NAV_ITEMS.map((item) => {
+            const isActive =
+              item.id === 'editor'
+                ? activeTab === 'editor' || activeTab === 'studio'
+                : activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onTabChange(item.id)}
+                className={`h-9 px-3.5 rounded-full text-[13.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[#E6F4EC] text-[#158A43] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[#F0F5F2]'
+                }`}
+              >
+                <img src={item.icon} alt="" className="w-4 h-4 object-contain shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Правая панель: быстрый запуск, баланс сберкоинов (+), квота ИИ, уведомления, профиль */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setMobileSearchOpen((v) => !v)}
             title="Поиск игр"
             aria-label="Поиск игр"
-            className="md:hidden w-8 h-8 rounded-full bg-[var(--bg-recessed)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+            className="sm:hidden w-8 h-8 rounded-full bg-[#F0F5F2] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-4 h-4" />
           </button>
+
+          {featuredQuickGame && (
+            <button
+              type="button"
+              onClick={() => onPlayGame(featuredQuickGame)}
+              title={`Быстрый старт: ${featuredQuickGame.title}`}
+              className="hidden lg:flex items-center gap-2 h-9 pl-3 pr-1 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] transition-colors cursor-pointer"
+            >
+              <span className="text-[12px] font-semibold text-[var(--text-primary)] max-w-[110px] truncate">
+                {featuredQuickGame.title}
+              </span>
+              <span className="w-7 h-7 rounded-full bg-[#F5C431] flex items-center justify-center shrink-0">
+                <img src="/assets/icons/ui-flag.svg" alt="" className="w-4 h-4 object-contain" />
+              </span>
+            </button>
+          )}
+
+          <div className="flex items-center h-9 pl-2.5 pr-1 rounded-full bg-[#F0F5F2] gap-1.5">
+            <img src="/assets/icons/ui-coin.svg" alt="" className="w-4 h-4 object-contain shrink-0" />
+            <span className="font-mono-num text-[13px] font-bold text-[var(--text-primary)]">
+              {coins}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenCoinsModal}
+              title="Пополнить сберкоины (демо)"
+              aria-label="Пополнить сберкоины"
+              className="w-6 h-6 rounded-full bg-[#F5C431] hover:bg-[#E7B623] text-[#142119] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={onOpenParentModal}
-            title="Остаток генераций на сегодня"
-            className="hidden sm:flex items-center gap-1 h-8 px-2.5 rounded-full bg-[var(--bg-recessed)] hover:bg-[var(--accent-soft)] text-[12px] text-[var(--text-secondary)] cursor-pointer"
+            title="Лимит ИИ-генераций на сегодня"
+            className="hidden xl:flex items-center gap-1.5 h-9 px-2.5 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] text-[12px] text-[var(--text-secondary)] cursor-pointer"
           >
-            <span>ИИ</span>
+            <img src="/assets/icons/ui-sparkles.svg" alt="" className="w-3.5 h-3.5 object-contain" />
             <span className="font-mono-num font-semibold text-[var(--text-primary)]">
               {String(aiQuotaLeft).padStart(2, '0')}/{String(aiQuotaMax).padStart(2, '0')}
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenParentModal}
-            title="Баланс монет (демо)"
-            className="flex items-center gap-1 h-8 px-2.5 rounded-full bg-[var(--bg-recessed)] hover:bg-[var(--accent-soft)] text-[12px] cursor-pointer"
-          >
-            <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-              {coins}
-            </span>
-            <span className="hidden sm:inline text-[var(--text-muted)]">мон</span>
-            <Plus className="w-3 h-3 text-[var(--accent)]" />
           </button>
 
           <button
@@ -159,84 +214,65 @@ export const Header: React.FC<HeaderProps> = ({
               setMuted(next);
             }}
             title={muted ? 'Включить звук' : 'Выключить звук'}
-            className="w-8 h-8 rounded-full hover:bg-[var(--bg-recessed)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+            className="hidden sm:flex w-9 h-9 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] items-center justify-center text-[var(--text-secondary)] cursor-pointer"
           >
-            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
 
           <button
             type="button"
             onClick={onOpenNotifications}
-            title="События модерации"
-            className="relative w-8 h-8 rounded-full hover:bg-[var(--bg-recessed)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+            title="Уведомления"
+            className="relative w-9 h-9 rounded-full bg-[#F0F5F2] hover:bg-[#E6F4EC] flex items-center justify-center cursor-pointer"
           >
-            <Bell className="w-3.5 h-3.5" />
+            <img src="/assets/icons/ui-bell.svg" alt="" className="w-4 h-4 object-contain" />
             {notificationsCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--accent)]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#158A43]" />
             )}
           </button>
 
           <button
             type="button"
             onClick={() => onTabChange('profile')}
-            title="Профиль, мои игры и создание игр"
-            className="h-8 pl-1.5 pr-2.5 rounded-full bg-[var(--bg-recessed)] hover:bg-[var(--accent-soft)] flex items-center gap-1.5 cursor-pointer"
+            title={`Профиль @${currentNick}`}
+            className="relative w-9 h-9 rounded-full bg-[#E6F4EC] border border-[#A7D6B9] flex items-center justify-center cursor-pointer"
           >
-            <span
-              className="w-5 h-5 rounded-full font-mono-num text-[9px] font-semibold flex items-center justify-center"
-              style={{ backgroundColor: activeSkin.swatch, color: activeSkin.ink }}
-            >
-              {activeSkin.code}
+            <img src="/assets/icons/ui-avatar.svg" alt={currentNick} className="w-6 h-6 object-contain" />
+            <span className="absolute -top-1 -right-1.5 px-1 py-px rounded-full bg-[#158A43] text-white text-[8.5px] font-bold leading-none">
+              New
             </span>
-            <span className="hidden lg:inline text-[12px] font-medium text-[var(--text-primary)]">
-              @{currentNick}
-            </span>
-            <span className="hidden xl:inline font-mono-num text-[11px] text-[var(--text-muted)] border-l border-[var(--border-subtle)] pl-1.5">
-              {ageMode === 'wizard' ? '6–9' : '10–13'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onTabChange('editor')}
-            className="hidden sm:flex btn-primary h-8 px-3.5 text-[12.5px] font-semibold items-center cursor-pointer"
-          >
-            Создать игру
           </button>
         </div>
       </div>
 
-      {/* Мобильная плавающая капсула разделов и поиск */}
-      <div className="md:hidden px-2.5 pt-2 pointer-events-auto space-y-1.5">
-        <nav
-          aria-label="Мобильная навигация"
-          className="sber-pill grid grid-cols-4 gap-1 p-1"
-        >
+      {/* Мобильная панель разделов и поиска */}
+      <div className="md:hidden px-3 pb-2 space-y-1.5 border-t border-[var(--border-subtle)] pt-1.5 bg-white">
+        <nav aria-label="Мобильная навигация" className="grid grid-cols-4 gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive =
-              item.id === 'profile'
-                ? activeTab === 'profile' || activeTab === 'studio' || activeTab === 'editor'
+              item.id === 'editor'
+                ? activeTab === 'editor' || activeTab === 'studio'
                 : activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`py-1.5 rounded-full text-[12px] font-medium text-center truncate cursor-pointer ${
+                className={`h-8 rounded-full text-[11.5px] font-medium flex items-center justify-center gap-1 truncate cursor-pointer ${
                   isActive
-                    ? 'bg-[var(--accent)] text-white font-semibold'
-                    : 'text-[var(--text-secondary)]'
+                    ? 'bg-[#E6F4EC] text-[#158A43] font-semibold'
+                    : 'text-[var(--text-secondary)] bg-[#F5F8F6]'
                 }`}
               >
-                {item.label}
+                <img src={item.icon} alt="" className="w-3.5 h-3.5 object-contain shrink-0" />
+                <span>{item.label}</span>
               </button>
             );
           })}
         </nav>
 
         {(mobileSearchOpen || searchQuery.trim().length > 0) && (
-          <div className="sber-pill flex items-center h-10 px-3.5">
-            <Search className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mr-2" />
+          <div className="flex items-center h-9 px-3 rounded-full bg-[#F0F5F2]">
             <input
               type="text"
               value={searchQuery}
@@ -246,14 +282,14 @@ export const Header: React.FC<HeaderProps> = ({
                   onTabChange('catalog');
                 }
               }}
-              placeholder="Поиск игр и жанров"
+              placeholder="Найти игру..."
               className="w-full bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                className="text-[12px] font-mono-num text-[var(--text-muted)] pl-1.5 cursor-pointer"
+                className="text-[13px] font-mono-num text-[var(--text-muted)] pl-1.5 cursor-pointer"
               >
                 ×
               </button>
