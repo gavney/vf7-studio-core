@@ -24,7 +24,7 @@ class User(Base):
     parent_pin: Mapped[str] = mapped_column(String(12), default="1234")
     coins: Mapped[int] = mapped_column(Integer, default=350)
     daily_ai_used: Mapped[int] = mapped_column(Integer, default=0)
-    daily_ai_limit: Mapped[int] = mapped_column(Integer, default=5)
+    daily_ai_limit: Mapped[int] = mapped_column(Integer, default=20)
     uploads_allowed: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 

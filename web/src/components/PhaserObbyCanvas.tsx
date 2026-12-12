@@ -254,10 +254,10 @@ export const PhaserObbyCanvas: React.FC<PhaserObbyCanvasProps> = ({
       </div>
 
       <div className="flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] touch-none select-none">
-        <span className="text-[11px] text-[var(--text-muted)] hidden sm:inline">
-          Стрелки и Пробел или кнопки на экране
+        <span className="text-[11px] text-[var(--text-muted)] hidden md:inline">
+          Клавиатура: ← / → (A / D) движение · ↑ / W / Пробел прыжок
         </span>
-        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+        <div className="md:hidden flex items-center justify-between gap-2 w-full">
           <div className="flex items-center gap-1.5">
             <button
               type="button"

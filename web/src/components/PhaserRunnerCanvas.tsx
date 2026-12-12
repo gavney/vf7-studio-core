@@ -799,9 +799,9 @@ export const PhaserRunnerCanvas: React.FC<PhaserRunnerCanvasProps> = ({
 
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] touch-none select-none">
         <span className="text-[11px] text-[var(--text-muted)] hidden md:inline">
-          ← / → полоса · ↑ / Space прыжок · ↓ подкат · свайп по экрану
+          ← / → полоса · ↑ / Space прыжок · ↓ подкат · клик по полосе
         </span>
-        <div className="grid grid-cols-4 sm:flex items-center gap-1.5 w-full md:w-auto">
+        <div className="md:hidden grid grid-cols-4 gap-1.5 w-full">
           <button
             type="button"
             onContextMenu={(e) => e.preventDefault()}

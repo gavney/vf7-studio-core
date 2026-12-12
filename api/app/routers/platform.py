@@ -208,7 +208,7 @@ def studio_generate(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    if user.daily_ai_used >= user.daily_ai_limit:
+    if user.role in ("child_junior", "child_senior") and user.daily_ai_used >= user.daily_ai_limit:
         raise HTTPException(
             status_code=429,
             detail="Дневной лимит ИИ-генераций исчерпан",

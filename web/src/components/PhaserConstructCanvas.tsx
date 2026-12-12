@@ -301,10 +301,10 @@ export const PhaserConstructCanvas: React.FC<PhaserConstructCanvasProps> = ({
       </div>
 
       <div className="flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] touch-none select-none">
-        <span className="text-[11px] text-[var(--text-muted)] hidden sm:inline">
-          Стрелки + Пробел · гравитация {world.gravity}
+        <span className="text-[11px] text-[var(--text-muted)] hidden md:inline">
+          Клавиатура: ← / → (A / D) шаг · ↑ / Пробел прыжок · гравитация {world.gravity}
         </span>
-        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+        <div className="md:hidden flex items-center justify-between gap-2 w-full">
           <div className="flex items-center gap-1.5">
             <button
               type="button"

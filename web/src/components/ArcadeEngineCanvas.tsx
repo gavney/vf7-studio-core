@@ -2605,10 +2605,11 @@ export default function ArcadeEngineCanvas({
                 {(world.controls?.shoot ?? 'K').toUpperCase()} — выстрел
               </span>
             </div>
-            <span className="text-[10.5px] text-[var(--text-muted)]">Сенсорные кнопки ниже</span>
+            <span className="text-[10.5px] text-[var(--text-muted)] hidden md:inline">Мышь и клавиатура активны</span>
+            <span className="text-[10.5px] text-[var(--text-muted)] md:hidden">Сенсорные кнопки ниже</span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 touch-none">
+          <div className="md:hidden flex items-center justify-between gap-2 touch-none">
             {/* Левая зона: крестовина D-Pad для телефона */}
             <div className="grid grid-cols-3 gap-1 shrink-0 sm:flex sm:items-center sm:gap-1.5">
               <div className="sm:hidden" />

@@ -303,7 +303,7 @@ export function App() {
       [game.id, ...prev.filter((id) => id !== game.id)].slice(0, 10)
     );
     setSessionPlayCount((c) => c + 1);
-    navigate(`/game/${encodeURIComponent(game.id)}`);
+    navigate(`/game/${encodeURIComponent(game.id)}`, { state: { game } });
   };
 
   const handleRecordRecent = useCallback((gameId: string) => {

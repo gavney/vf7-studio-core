@@ -10,6 +10,7 @@ import { ChatSimScene } from './games/ChatSimScene';
 import { FirestoneRpgScene } from './games/FirestoneRpgScene';
 import { MemeArenaScene } from './games/MemeArenaScene';
 import { CustomCodeGameStage } from './CustomCodeGameStage';
+import { ARCADE_CUSTOM_CONFIG } from '../data/customScripts';
 import {
   BuilderScene,
   ClickerScene,
@@ -438,5 +439,11 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
     );
   }
 
-  return null;
+  return (
+    <CustomCodeGameStage
+      title={game.title}
+      config={manifest.custom ?? ARCADE_CUSTOM_CONFIG}
+      onWin={onWin}
+    />
+  );
 };

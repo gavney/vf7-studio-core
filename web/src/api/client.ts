@@ -387,7 +387,7 @@ export const apiClient = {
           body: JSON.stringify({ template, idea }),
         },
         nick,
-        22000
+        55000
       );
     } catch {
       return null;

@@ -789,9 +789,9 @@ export const CarRaceCanvas: React.FC<CarRaceCanvasProps> = ({
           ← В гараж
         </button>
         <span className="hidden md:inline text-[11.5px] text-[#94A3B8]">
-          ← / → (или A / D) руль · Space / Shift нитро · тап по полосе
+          ← / → (или A / D) руль · ↑ / ↓ газ-тормоз · Space / Shift нитро · клик мышью по полосе
         </span>
-        <div className="flex items-center gap-2">
+        <div className="md:hidden flex items-center gap-2">
           <button
             type="button"
             onPointerDown={() => (inputRef.current.left = true)}

@@ -44,7 +44,7 @@ class Settings:
     provider_tts: str = os.getenv("PROVIDER_TTS", "mock")
     provider_moderation: str = os.getenv("PROVIDER_MODERATION", "mock")
     mock_failure_rate: float = float(os.getenv("MOCK_FAILURE_RATE", "0.0"))
-    daily_ai_limit: int = int(os.getenv("DAILY_AI_LIMIT", "5"))
+    daily_ai_limit: int = int(os.getenv("DAILY_AI_LIMIT", "20"))
     platform_rate_limit_per_min: int = int(os.getenv("RATE_LIMIT_PER_MIN", "60"))
 
     # Ключи для реального контура Сбера (читаются из .env)

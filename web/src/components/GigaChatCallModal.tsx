@@ -25,7 +25,14 @@ import { validateManifest } from '../utils/validateManifest';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { GameCoverArt } from './GameCoverArt';
 import { soundFx } from '../utils/soundFx';
-import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG } from '../data/customScripts';
+import {
+  ARCADE_CUSTOM_CONFIG,
+  BRAWL_CUSTOM_CONFIG,
+  FOOTBALL_CUSTOM_CONFIG,
+  MINECRAFT_CUSTOM_CONFIG,
+  RACING_CUSTOM_CONFIG,
+  TACTICAL_CUSTOM_CONFIG,
+} from '../data/customScripts';
 import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
 export type GigaChatCallMode = 'create' | 'pick';
@@ -101,16 +108,15 @@ function matchGamesFromCatalog(query: string, games: CatalogGame[]): CatalogGame
 
 function detectTemplateFromAnswers(idea: string, pace: string): GameTemplate {
   const s = `${idea} ${pace}`.toLowerCase();
-  if (/кастом|скрипт|js|с нуля|гон|машин|болид|дрифт|трек|ралли|футбол|змейк|арканоид|тамагоч|башн/.test(s)) return 'custom';
   if (/тюнинг|одевал|образ|стиль/.test(s)) return 'dressup';
-  if (/ферм|hay|строй|гряд|город/.test(s)) return 'builder';
+  if (/ферм|hay|строй|гряд|оранж/.test(s)) return 'builder';
   if (/врач|клиник|зуб|дантист/.test(s)) return 'clinic';
   if (/кликер|тап|пекар|кофей|бул/.test(s)) return 'clicker';
-  if (/бег|раннер|монорельс|поезд/.test(s)) return 'runner';
-  if (/3 в ряд|три в ряд|кристал|слиян/.test(s)) return 'merge';
+  if (/монорельс|сабвей/.test(s)) return 'runner';
+  if (/3 в ряд|три в ряд|слиян/.test(s)) return 'merge';
   if (/квест|загад|шифр|истор|перепис/.test(s)) return 'quest';
-  if (/шутер|босс|дрон|бпла|драк|аркад|динамич|экшен/.test(s)) return 'arcade';
-  return 'construct';
+  // Любые нестандартные/экшен/тактические/спортивные/гоночные запросы идут через гибкий движок SberScript (custom)
+  return 'custom';
 }
 
 interface ChatEntry {
@@ -467,18 +473,77 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     );
     await new Promise((r) => window.setTimeout(r, 280));
 
-    const titleBase = cleanIdea.slice(0, 34) + (cleanIdea.length > 34 ? '…' : '');
+    const fallbackCustomConfig =
+      /гон|машин|дрифт|трек|болид|ралли|f1/.test(lower)
+        ? RACING_CUSTOM_CONFIG
+        : /футбол|мяч|стадион|вратар/.test(lower)
+          ? FOOTBALL_CUSTOM_CONFIG
+          : /контр|контер|страйк|cs|даст|dust|лазертаг|такти|спецназ/.test(lower)
+            ? TACTICAL_CUSTOM_CONFIG
+            : /майнкрафт|шахт|крафт|копа|алмаз|блок/.test(lower)
+              ? MINECRAFT_CUSTOM_CONFIG
+              : /бравл|brawl|кристалл|арен/.test(lower)
+                ? BRAWL_CUSTOM_CONFIG
+                : ARCADE_CUSTOM_CONFIG;
+
+    const cleanTitleBase = cleanIdea
+      .replace(/^(?:сделай|создай|придумай|напиши|хочу|давай)\s+/i, '')
+      .trim()
+      .slice(0, 36);
+    const titleBase =
+      cleanTitleBase.length >= 3 ? cleanTitleBase.charAt(0).toUpperCase() + cleanTitleBase.slice(1) : 'Игра от ГигаЧата';
     const manifestToSave: CatalogGame['manifest'] = finalManifest ?? {
       schema: 1,
       template: detectedTemplate,
-      title: titleBase || 'Игра от ГигаЧата',
+      title: titleBase,
       theme: detectedTheme,
       hero: { skin: activeSkin.id, name: activeSkin.name },
-      custom:
-        detectedTemplate === 'custom'
-          ? /гон|машин|дрифт|трек|болид|ралли/.test(lower)
-            ? RACING_CUSTOM_CONFIG
-            : ARCADE_CUSTOM_CONFIG
+      custom: detectedTemplate === 'custom' ? fallbackCustomConfig : undefined,
+      construct:
+        detectedTemplate === 'construct'
+          ? {
+              width: 18,
+              height: 11,
+              gravity: 780,
+              moveSpeed: 240,
+              jumpForce: 450,
+              tileTexture: 'grass',
+              objects: [
+                { id: 'h-1', kind: 'hero', x: 2, y: 7, texture: 'grass' },
+                { id: 's-1', kind: 'solid', x: 2, y: 9, texture: 'grass' },
+                { id: 's-2', kind: 'solid', x: 3, y: 9, texture: 'grass' },
+                { id: 's-3', kind: 'solid', x: 6, y: 7, texture: 'stone' },
+                { id: 'c-1', kind: 'coin', x: 6, y: 5, texture: 'grass' },
+                { id: 'g-1', kind: 'goal', x: 14, y: 7, texture: 'stone' },
+              ],
+              events: [],
+            }
+          : undefined,
+      clinic:
+        detectedTemplate === 'clinic'
+          ? {
+              clinicName: 'Добрая клиника Сбер',
+              patients: [
+                { name: 'Котёнок Тимоша', symptom: 'Лёгкая простуда', toolId: 'thermo', toolLabel: 'Термометр', remedy: 'Тёплый чай и отдых' },
+                { name: 'Робот Бит', symptom: 'Сбился пульс', toolId: 'stetho', toolLabel: 'Стетоскоп', remedy: 'Настройка ритма' },
+              ],
+              tools: [
+                { id: 'thermo', name: 'Термометр', code: 'T°' },
+                { id: 'stetho', name: 'Стетоскоп', code: 'ST' },
+              ],
+            }
+          : undefined,
+      merge:
+        detectedTemplate === 'merge'
+          ? {
+              targetLevel: 4,
+              items: [
+                { level: 1, name: 'Росток', code: 'L1', tone: '#4ADE80' },
+                { level: 2, name: 'Кристалл', code: 'L2', tone: '#38BDF8' },
+                { level: 3, name: 'Батарея', code: 'L3', tone: '#FACC15' },
+                { level: 4, name: 'Мега-Ядро', code: 'L4', tone: '#21A038' },
+              ],
+            }
           : undefined,
       clicker:
         detectedTemplate === 'clicker'
@@ -885,7 +950,9 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
                 <Layers className="w-4 h-4 text-[#34D399]" />
                 <span>Текстуры для игр</span>
               </span>
-              <span className="font-mono-num text-[11px] opacity-75">20</span>
+              <span className="font-mono-num text-[11px] opacity-75">
+                {ASSETS_CATALOG.filter((a) => a.kind === 'texture').length}
+              </span>
             </button>
             <button
               type="button"

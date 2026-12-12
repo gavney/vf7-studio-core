@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import type { CatalogGame, HeroSkin, UserRole } from '../types/game';
 import { apiClient, type LineageData, type VersionRecord } from '../api/client';
 import { canDeleteGame } from '../utils/roles';
@@ -69,8 +69,12 @@ export const GamePage: React.FC<GamePageProps> = ({
 }) => {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const game = games.find((g) => g.id === gameId) ?? null;
+  const game =
+    games.find((g) => g.id === gameId) ??
+    (location.state as { game?: CatalogGame } | null)?.game ??
+    null;
 
   const [phase, setPhase] = useState<'splash' | 'loading' | 'playing'>('splash');
   const [detailsOpen, setDetailsOpen] = useState(false);

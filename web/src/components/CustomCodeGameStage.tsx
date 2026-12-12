@@ -66,8 +66,11 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     a: false,
     s: false,
     d: false,
+    r: false,
+    e: false,
     f: false,
     j: false,
+    Shift: false,
     ' ': false,
   });
   const mouse = { x: 400, y: 240, down: false, clicked: false };
@@ -587,7 +590,11 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   window.addEventListener('message', function (ev) {
     if (!ev.data) return;
     if (ev.data.type === 'vkey') {
-      keys[ev.data.key] = !!ev.data.down;
+      const k = String(ev.data.key || '');
+      const down = !!ev.data.down;
+      keys[k] = down;
+      if (k.length === 1) keys[k.toLowerCase()] = down;
+      if (k === ' ') keys.Space = down;
     }
   });
 
@@ -713,6 +720,28 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [onWin]);
+
+  // Передаём нажатия клавиатуры из родительского окна внутрь песочницы,
+  // чтобы управление работало сразу без клика по iframe.
+  useEffect(() => {
+    const forward = (down: boolean) => (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(ev.key)) {
+        ev.preventDefault();
+      }
+      const keyName = ev.code === 'Space' ? 'Space' : ev.key;
+      iframeRef.current?.contentWindow?.postMessage({ type: 'vkey', key: keyName, down }, '*');
+    };
+    const onDown = forward(true);
+    const onUp = forward(false);
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, []);
 
   const sendVirtualKey = (key: string, down: boolean) => {
     iframeRef.current?.contentWindow?.postMessage({ type: 'vkey', key, down }, '*');
@@ -849,11 +878,13 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
         )}
       </div>
 
-      {/* Подсказка и виртуальные кнопки под телефон / планшет */}
+      {/* Подсказка клавиатуры/мыши на ПК и сенсорные кнопки только на телефоне */}
       <div className="rounded-[12px] bg-[#141A16] border border-[#26332C] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
-        <span className="text-[11.5px] text-[#98A89D]">{config.controlsHint}</span>
+        <span className="text-[11.5px] text-[#98A89D]">
+          {config.controlsHint} · ПК: клавиатура + мышь по экрану игры
+        </span>
 
-        <div className="flex items-center gap-1.5 select-none">
+        <div className="md:hidden flex items-center gap-1.5 select-none">
           <button
             type="button"
             {...holdButtonProps('ArrowLeft')}
