@@ -27,6 +27,7 @@ interface ProfilePageProps {
   onConsumeAiQuota: () => boolean;
   onPublishGame: (game: CatalogGame) => void;
   onUpdateGame: (game: CatalogGame) => void;
+  onOpenGigaChat?: (mode: 'create' | 'pick') => void;
   defaultSubTab?: ProfileSubTab;
 }
 
@@ -50,6 +51,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onConsumeAiQuota,
   onPublishGame,
   onUpdateGame,
+  onOpenGigaChat,
   defaultSubTab = 'overview',
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -88,8 +90,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   return (
     <div className="w-full min-h-[calc(100vh-56px)] flex flex-col">
       {/* Компактная полоса профиля и переключения редакторов */}
-      <div className="bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] px-2.5 sm:px-6 py-2.5">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] px-2.5 sm:px-5 py-2.5">
+        <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span
               className="w-8 h-8 rounded-[6px] font-mono-num text-[11px] font-semibold flex items-center justify-center shrink-0"
@@ -175,12 +177,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             onConsumeAiQuota={onConsumeAiQuota}
             onPublishGame={onPublishGame}
             onUpdateGame={onUpdateGame}
+            onOpenGigaChat={onOpenGigaChat}
           />
         </div>
       )}
 
       {subTab === 'overview' && (
-        <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-6 py-4 sm:py-6 space-y-6 sm:space-y-8">
+        <div className="w-full px-2.5 sm:px-5 py-4 sm:py-6 space-y-6 sm:space-y-8">
           <section className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-[8px] px-3.5 sm:px-5 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
             <h2 className="heading-tight text-[18px] font-semibold text-[var(--text-primary)]">
               Конструктор игр

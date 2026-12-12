@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ChevronRight, Plus, Search, Volume2, VolumeX } from 'lucide-react';
+import { ChevronRight, Plus, Search, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { AgeMode, CatalogGame, HeroSkin, NavTab } from '../types/game';
+import type { GigaChatCallMode } from './GigaChatCallModal';
 import { soundFx } from '../utils/soundFx';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { SberGamesLogo } from './SberGamesLogo';
@@ -24,6 +25,7 @@ interface HeaderProps {
   activeSkin: HeroSkin;
   notificationsCount: number;
   onOpenNotifications: () => void;
+  onOpenGigaChat?: (mode: GigaChatCallMode) => void;
 }
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: string }> = [
@@ -48,6 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentNick,
   notificationsCount,
   onOpenNotifications,
+  onOpenGigaChat,
 }) => {
   const [muted, setMuted] = useState(() => soundFx.isMuted());
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -55,8 +58,8 @@ export const Header: React.FC<HeaderProps> = ({
   const featuredQuickGame = recentGames[0] ?? null;
 
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-[var(--border-subtle)]">
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 h-[56px] flex items-center justify-between gap-2 sm:gap-3">
+    <header className="sticky top-0 z-40 bg-white border-b border-[var(--border-subtle)] w-full">
+      <div className="w-full px-3 sm:px-4 h-[56px] flex items-center justify-between gap-2 sm:gap-3">
         {/* Левая группа в стиле Яндекс Игр: логотип, поиск и мини-иконки недавних игр */}
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -148,6 +151,16 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             );
           })}
+          {onOpenGigaChat && (
+            <button
+              type="button"
+              onClick={() => onOpenGigaChat('pick')}
+              className="h-9 px-3.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Спросить у ГигаЧата</span>
+            </button>
+          )}
         </nav>
 
         {/* Правая панель: быстрый запуск, баланс сберкоинов (+), квота ИИ, уведомления, профиль */}
@@ -247,6 +260,17 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Мобильная панель разделов и поиска */}
       <div className="md:hidden px-3 pb-2 space-y-1.5 border-t border-[var(--border-subtle)] pt-1.5 bg-white">
+        {/* Мобильная панель: кнопка ГигаЧат + навигация */}
+        {onOpenGigaChat && (
+          <button
+            type="button"
+            onClick={() => onOpenGigaChat('pick')}
+            className="w-full h-8 rounded-full bg-[#21A038] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Спросить у ГигаЧата (подобрать игру)</span>
+          </button>
+        )}
         <nav aria-label="Мобильная навигация" className="grid grid-cols-4 gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive =
@@ -269,6 +293,16 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             );
           })}
+          {onOpenGigaChat && (
+            <button
+              type="button"
+              onClick={() => onOpenGigaChat('pick')}
+              className="h-9 px-3.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Спросить у ГигаЧата</span>
+            </button>
+          )}
         </nav>
 
         {(mobileSearchOpen || searchQuery.trim().length > 0) && (

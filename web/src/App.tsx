@@ -23,6 +23,7 @@ import { CoinsModal } from './components/CoinsModal';
 import { TokensModal } from './components/TokensModal';
 import { ModerationModal } from './components/ModerationModal';
 import { FooterSheet } from './components/FooterSheet';
+import { GigaChatCallModal, type GigaChatCallMode } from './components/GigaChatCallModal';
 
 const TAB_TO_PATH: Record<NavTab, string> = {
   catalog: '/',
@@ -76,6 +77,7 @@ export function App() {
   const [parentModalOpen, setParentModalOpen] = useState(false);
   const [tokensModalOpen, setTokensModalOpen] = useState(false);
   const [moderationModalOpen, setModerationModalOpen] = useState(false);
+  const [gigaChatCallMode, setGigaChatCallMode] = useState<GigaChatCallMode | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
   const [collections, setCollections] = useState<CuratedCollectionItem[]>([
@@ -216,8 +218,8 @@ export function App() {
   };
 
   const handlePublishGame = (newGame: CatalogGame) => {
-    setGames((prev) => [newGame, ...prev]);
-    setRecentIds((prev) => [newGame.id, ...prev].slice(0, 5));
+    setGames((prev) => (prev.some((g) => g.id === newGame.id) ? prev : [newGame, ...prev]));
+    setRecentIds((prev) => [newGame.id, ...prev.filter((id) => id !== newGame.id)].slice(0, 5));
   };
 
   const handleUpdateGame = (updated: CatalogGame) => {
@@ -258,6 +260,7 @@ export function App() {
           activeSkin={activeSkin}
           notificationsCount={2}
           onOpenNotifications={() => setNotifOpen((v) => !v)}
+          onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
         />
       )}
 
@@ -312,6 +315,7 @@ export function App() {
                 onRemixGame={handleRemixGame}
                 onNavigate={handleTabChange}
                 onOpenCoinsModal={() => setCoinsModalOpen(true)}
+                onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
               />
             }
           />
@@ -371,6 +375,7 @@ export function App() {
                 onConsumeAiQuota={handleConsumeAiQuota}
                 onPublishGame={handlePublishGame}
                 onUpdateGame={handleUpdateGame}
+                onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
               />
             }
           />
@@ -398,6 +403,7 @@ export function App() {
                 onConsumeAiQuota={handleConsumeAiQuota}
                 onPublishGame={handlePublishGame}
                 onUpdateGame={handleUpdateGame}
+                onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
               />
             }
           />
@@ -425,6 +431,7 @@ export function App() {
                 onConsumeAiQuota={handleConsumeAiQuota}
                 onPublishGame={handlePublishGame}
                 onUpdateGame={handleUpdateGame}
+                onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
               />
             }
           />
@@ -457,6 +464,7 @@ export function App() {
                 onRemixGame={handleRemixGame}
                 onNavigate={handleTabChange}
                 onOpenCoinsModal={() => setCoinsModalOpen(true)}
+                onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
               />
             }
           />
@@ -470,6 +478,22 @@ export function App() {
           onOpenModerationModal={() => setModerationModalOpen(true)}
         />
       )}
+
+      <GigaChatCallModal
+        open={gigaChatCallMode !== null}
+        initialMode={gigaChatCallMode ?? 'pick'}
+        games={games}
+        currentNick={currentNick}
+        activeSkin={activeSkin}
+        onClose={() => setGigaChatCallMode(null)}
+        onPickGame={handlePlayGame}
+        onPublishCreatedGame={(created, openInStudio) => {
+          handlePublishGame(created);
+          if (openInStudio) {
+            handleEditGame(created);
+          }
+        }}
+      />
 
       <CoinsModal
         open={coinsModalOpen}

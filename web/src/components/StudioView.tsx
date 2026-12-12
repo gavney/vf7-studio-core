@@ -25,6 +25,7 @@ interface StudioViewProps {
   onConsumeAiQuota: () => boolean;
   onPublishGame: (game: CatalogGame) => void;
   onUpdateGame: (game: CatalogGame) => void;
+  onOpenGigaChat?: (mode: 'create' | 'pick') => void;
 }
 
 const PRESET_IDEAS: Array<{
@@ -85,6 +86,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
   onConsumeAiQuota,
   onPublishGame,
   onUpdateGame,
+  onOpenGigaChat,
 }) => {
   const [ideaText, setIdeaText] = useState(
     remixSource
@@ -681,7 +683,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
   };
 
   return (
-    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-6 space-y-6">
+    <div className="w-full px-3 sm:px-5 pt-5 space-y-6">
       {/* Панель выбора режима */}
       <div className="surface-panel p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 bg-[var(--bg-recessed)] p-0.5 rounded-[6px] border border-[var(--border-subtle)]">
@@ -754,15 +756,16 @@ export const StudioView: React.FC<StudioViewProps> = ({
               <div className="p-3.5 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={handleVoiceMock}
-                  title="Голосовой ввод"
-                  className={`w-10 h-10 rounded-[6px] flex items-center justify-center shrink-0 cursor-pointer ${
+                  onClick={() => (onOpenGigaChat ? onOpenGigaChat('create') : handleVoiceMock())}
+                  title="Голосовой звонок с ГигаЧатом"
+                  className={`h-10 px-3 rounded-[6px] flex items-center justify-center gap-1.5 shrink-0 cursor-pointer text-[12px] font-semibold ${
                     isListening
                       ? 'bg-[#B93829] text-white'
-                      : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
+                      : 'bg-[#111827] hover:bg-[#1E293B] text-white'
                   }`}
                 >
-                  <Mic className="w-4 h-4" />
+                  <Mic className="w-4 h-4 text-[#60A5FA]" />
+                  <span className="hidden sm:inline">Звонок ГигаЧат</span>
                 </button>
                 <div className="flex-1 flex gap-2 min-w-0">
                   <input

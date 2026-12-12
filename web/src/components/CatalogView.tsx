@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Mic, Sparkles } from 'lucide-react';
 import type { CatalogGame, CategoryId, NavTab } from '../types/game';
 import type { CuratedCollectionItem } from '../api/client';
+import type { GigaChatCallMode } from './GigaChatCallModal';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { CategorySidebar } from './CategorySidebar';
 import { GameCard } from './GameCard';
@@ -20,6 +21,7 @@ interface CatalogViewProps {
   onRemixGame: (game: CatalogGame) => void;
   onNavigate: (tab: NavTab) => void;
   onOpenCoinsModal?: () => void;
+  onOpenGigaChat?: (mode: GigaChatCallMode) => void;
 }
 
 const CATEGORY_TITLES: Record<CategoryId, string> = {
@@ -54,6 +56,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   onRemixGame,
   onNavigate,
   onOpenCoinsModal,
+  onOpenGigaChat,
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
 
@@ -166,25 +169,25 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     (activeCategory === 'recommended' || activeCategory === 'all') && !searchQuery.trim();
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto px-3 sm:px-5 pt-3.5 pb-8 flex flex-col lg:flex-row gap-3.5">
-      {/* Узкий левый рельс иконок как в Яндекс Играх */}
+    <div className="w-full pr-3 sm:pr-5 pl-0 pt-3 pb-8 flex flex-col lg:flex-row gap-3.5">
+      {/* Узкий левый рельс иконок прижатый к левому краю */}
       <CategorySidebar
         activeCategory={activeCategory}
         onSelectCategory={onSelectCategory}
         counts={counts}
       />
 
-      <main className="flex-1 min-w-0 space-y-5">
+      <main className="flex-1 min-w-0 px-2.5 lg:px-0 space-y-5">
         {showShowcase && (
           <>
-            {/* Полоса «Мои игры» над баннером (как в Яндекс Играх) */}
-            <section className="flex items-start gap-2.5 overflow-x-auto no-scrollbar pb-1">
+            {/* Полоса «Мои игры» над баннером (крупные иконки на всю ширину) */}
+            <section className="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1">
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="w-[92px] h-[92px] rounded-[16px] bg-gradient-to-br from-[#64DF1C] via-[#21A038] to-[#0EA5E9] text-white p-2.5 flex flex-col items-center justify-between shrink-0 cursor-pointer hover:brightness-105 transition-all shadow-xs"
+                className="w-[106px] h-[106px] rounded-[18px] bg-gradient-to-br from-[#64DF1C] via-[#21A038] to-[#0EA5E9] text-white p-2.5 flex flex-col items-center justify-between shrink-0 cursor-pointer hover:brightness-105 transition-all shadow-xs"
               >
-                <span className="text-[12.5px] font-bold leading-tight text-center mt-1 drop-shadow-xs">
+                <span className="text-[13px] font-bold leading-tight text-center mt-1 drop-shadow-xs">
                   Мои
                   <br />
                   игры
@@ -201,9 +204,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     key={g.id}
                     type="button"
                     onClick={() => onPlayGame(g)}
-                    className="w-[92px] shrink-0 group text-left cursor-pointer"
+                    className="w-[106px] shrink-0 group text-left cursor-pointer"
                   >
-                    <div className="relative w-[92px] h-[92px] rounded-[16px] overflow-hidden border border-[var(--border-subtle)] group-hover:border-[#21A038] bg-white shadow-xs transition-transform group-hover:-translate-y-0.5">
+                    <div className="relative w-[106px] h-[106px] rounded-[18px] overflow-hidden border border-[var(--border-subtle)] group-hover:border-[#21A038] bg-white shadow-xs transition-transform group-hover:-translate-y-0.5">
                       {url ? (
                         <img
                           src={url}
@@ -245,14 +248,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <img
                     src={prevSlide.image}
                     alt=""
-                    className="w-full h-[230px] object-cover group-hover:scale-105 transition-transform"
+                    className="w-full h-[265px] object-cover group-hover:scale-105 transition-transform"
                   />
                   <div className="absolute inset-0 bg-gradient-to-r from-[#166E2E]/70 to-[#166E2E]/35" />
                 </button>
 
                 {/* Главный центральный баннер */}
                 <div
-                  className={`lg:col-span-8 rounded-[20px] overflow-hidden relative h-[210px] sm:h-[230px] bg-gradient-to-r ${activeSlide.bg} border border-[#21A038]/30 flex items-center justify-between shadow-sm`}
+                  className={`lg:col-span-8 rounded-[20px] overflow-hidden relative h-[230px] sm:h-[265px] bg-gradient-to-r ${activeSlide.bg} border border-[#21A038]/30 flex items-center justify-between shadow-sm`}
                 >
                   <img
                     src={activeSlide.image}
@@ -314,7 +317,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <img
                     src={nextSlide.image}
                     alt=""
-                    className="w-full h-[230px] object-cover group-hover:scale-105 transition-transform"
+                    className="w-full h-[265px] object-cover group-hover:scale-105 transition-transform"
                   />
                   <div className="absolute inset-0 bg-gradient-to-l from-[#166E2E]/70 to-[#166E2E]/35" />
                 </button>
@@ -354,17 +357,39 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('editor')}
-            className="h-8 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#21A038] text-[12.5px] font-semibold text-[#21A038] flex items-center gap-1.5 cursor-pointer"
-          >
-            <img src="/assets/icons/ui-studio.svg" alt="" className="w-3.5 h-3.5 object-contain" />
-            <span>Создать свою игру</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenGigaChat && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenGigaChat('pick')}
+                  className="h-9 px-3.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Спросить у ГигаЧата</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenGigaChat('create')}
+                  className="h-9 px-3.5 rounded-full bg-[#141418] hover:bg-[#23232A] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Mic className="w-3.5 h-3.5 text-[#60A5FA]" />
+                  <span>Создать голосом (звонок)</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('editor')}
+              className="h-9 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#21A038] text-[12.5px] font-semibold text-[#21A038] flex items-center gap-1.5 cursor-pointer"
+            >
+              <img src="/assets/icons/ui-studio.svg" alt="" className="w-3.5 h-3.5 object-contain" />
+              <span>Создать свою игру</span>
+            </button>
+          </div>
         </div>
 
-        {/* Плотная 6-колоночная сетка карточек как в Яндекс Играх */}
+        {/* Крупные карточки игр на всю ширину экрана */}
         <section>
           {filtered.length === 0 ? (
             <div className="surface-panel p-8 text-center space-y-2.5">
@@ -380,7 +405,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-x-4 gap-y-5">
               {filtered.map((game) => (
                 <GameCard
                   key={game.id}

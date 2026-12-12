@@ -14,7 +14,7 @@ export const FooterSheet: React.FC<FooterSheetProps> = ({
 }) => {
   return (
     <footer className="mt-10 bg-white border-t border-[var(--border-subtle)] rounded-t-[28px] shadow-[0_-8px_28px_-12px_rgba(16,68,38,0.06)]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start text-[12.5px]">
+      <div className="w-full px-4 sm:px-6 py-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start text-[12.5px]">
         <div className="md:col-span-5 space-y-2">
           <SberGamesLogo />
           <p className="text-[12.5px] text-[var(--text-secondary)] max-w-sm">

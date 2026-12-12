@@ -40,13 +40,13 @@ export const CategorySidebar: React.FC<CategorySidebarProps> = ({
         aria-label="Жанры игр"
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className="hidden lg:block w-[56px] shrink-0 relative z-30"
+        className="hidden lg:block w-[54px] shrink-0 relative z-30"
       >
         <div
-          className={`sticky top-[68px] bg-white border border-[var(--border-subtle)] rounded-[18px] p-1.5 transition-[width,box-shadow] duration-150 overflow-hidden ${
+          className={`sticky top-[62px] bg-white border border-l-0 border-[var(--border-subtle)] rounded-r-[18px] rounded-l-none py-1.5 pr-1.5 pl-1 transition-[width,box-shadow] duration-150 overflow-hidden ${
             hovered
               ? 'w-[228px] shadow-[0_12px_32px_rgba(0,0,0,0.12)]'
-              : 'w-[56px] shadow-[0_1px_4px_rgba(0,0,0,0.04)]'
+              : 'w-[54px] shadow-[0_1px_4px_rgba(0,0,0,0.04)]'
           }`}
         >
           <nav className="flex flex-col gap-0.5">
