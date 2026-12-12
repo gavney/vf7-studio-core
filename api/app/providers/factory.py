@@ -24,7 +24,7 @@ from app.providers.sber import (
 
 
 def get_llm_provider(settings: Settings) -> LlmProvider:
-    if settings.provider_llm == "sber":
+    if settings.provider_llm in ("sber", "gigachat"):
         return SberLlmProvider(settings)
     return MockLlmProvider(failure_rate=settings.mock_failure_rate)
 

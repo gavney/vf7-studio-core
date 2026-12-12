@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight, Mic, Sparkles } from 'lucide-react';
-import type { CatalogGame, CategoryId, NavTab } from '../types/game';
+import type { CatalogGame, CategoryId, NavTab, UserRole } from '../types/game';
 import type { CuratedCollectionItem } from '../api/client';
 import type { GigaChatCallMode } from './GigaChatCallModal';
 import { getGameCoverUrl } from '../utils/coverArt';
+import { canCreateOrRemix, canDeleteGame } from '../utils/roles';
 import { CategorySidebar } from './CategorySidebar';
 import { GameCard } from './GameCard';
 import { GameCoverArt } from './GameCoverArt';
@@ -19,6 +20,9 @@ interface CatalogViewProps {
   onToggleLike: (id: string) => void;
   onPlayGame: (game: CatalogGame) => void;
   onRemixGame: (game: CatalogGame) => void;
+  onDeleteGame?: (game: CatalogGame) => void;
+  currentRole?: UserRole;
+  currentNick?: string;
   onNavigate: (tab: NavTab) => void;
   onOpenCoinsModal?: () => void;
   onOpenGigaChat?: (mode: GigaChatCallMode) => void;
@@ -54,6 +58,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   onToggleLike,
   onPlayGame,
   onRemixGame,
+  onDeleteGame,
+  currentRole = 'child_senior',
+  currentNick = 'kosmokot',
   onNavigate,
   onOpenCoinsModal,
   onOpenGigaChat,
@@ -414,6 +421,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   onPlay={onPlayGame}
                   onToggleLike={onToggleLike}
                   onRemix={onRemixGame}
+                  canRemix={canCreateOrRemix(currentRole)}
+                  canDelete={canDeleteGame(currentRole, game.authorNick, currentNick)}
+                  onDelete={onDeleteGame}
                 />
               ))}
             </div>

@@ -605,3 +605,151 @@ def test_play_completion_and_remix_lineage(client_ctx):
     assert len(parent_lin["remixes"]) == 1
     assert parent_lin["remixes"][0]["id"] == child_id
 
+
+def test_admin_and_moderator_delete_game_and_auth_roles(client_ctx):
+    client, _ = client_ctx
+    gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "clicker", "idea": "Тестовый кликер для удаления"},
+    ).json()
+    pub = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": gen["manifest"]},
+    ).json()
+    game_id = pub["id"]
+
+    # Чужой ребёнок не может удалить игру
+    deny_child = client.delete(
+        f"/api/games/{game_id}",
+        headers={"X-User-Nick": "masha_jr"},
+    )
+    assert deny_child.status_code == 403
+
+    # Модератор может удалить игру
+    del_mod = client.delete(
+        f"/api/games/{game_id}",
+        headers={"X-User-Nick": "mod_1"},
+    )
+    assert del_mod.status_code == 200
+    assert del_mod.json()["deleted"] is True
+    assert not any(g["id"] == game_id for g in client.get("/api/games").json())
+
+    # Новая игра от kirill_s удаляется админом
+    pub2 = client.post(
+        "/api/games",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"manifest": gen["manifest"]},
+    ).json()
+    del_admin = client.delete(
+        f"/api/games/{pub2['id']}",
+        headers={"X-User-Nick": "admin_1"},
+    )
+    assert del_admin.status_code == 200
+    assert del_admin.json()["by_role"] == "admin"
+
+    # Логин нового пользователя с ролью и управление ролями из админки
+    login_res = client.post(
+        "/api/auth/login",
+        json={"nickname": "new_helper", "role": "curator"},
+    )
+    assert login_res.status_code == 200
+    assert login_res.json()["role"] == "curator"
+
+    users_res = client.get("/api/admin/users", headers={"X-User-Nick": "admin_1"})
+    assert users_res.status_code == 200
+    assert any(u["nickname"] == "new_helper" for u in users_res.json()["users"])
+
+    upd_role = client.post(
+        "/api/admin/users/role",
+        headers={"X-User-Nick": "admin_1"},
+        json={"nickname": "new_helper", "role": "moderator"},
+    )
+    assert upd_role.status_code == 200
+    assert upd_role.json()["role"] == "moderator"
+
+
+def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
+    from app.providers.sber import _repair_manifest_payload
+
+    client, _ = client_ctx
+    res = client.post(
+        "/api/studio/assistant",
+        json={
+            "mode": "create",
+            "messages": [{"role": "user", "content": "Сделай шутер про БПЛА"}],
+            "catalog_summary": [
+                {
+                    "id": "drone-bunker-lab",
+                    "title": "Лаборатория БПЛА",
+                    "template": "arcade",
+                    "shortHook": "Бой с дронами",
+                }
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["reply"]) > 5
+    assert body["ready_to_build"] is False
+
+    # Стоп-слово в звонке также блокируется фильтром
+    blocked = client.post(
+        "/api/studio/assistant",
+        json={
+            "mode": "create",
+            "messages": [{"role": "user", "content": "Сделай казино с рулеткой"}],
+            "catalog_summary": [],
+        },
+    )
+    assert blocked.status_code == 200
+    assert blocked.json()["provider"] == "safety"
+
+    # Проверка нормализации JSON от GigaChat со знанием ассетов
+    repaired = _repair_manifest_payload(
+        {
+            "template": "arcade",
+            "title": "Галактический патруль",
+            "theme": "space",
+            "arcade": {
+                "mode": "shooter",
+                "types": [
+                    {
+                        "id": "player",
+                        "name": "Пилот",
+                        "kind": "player",
+                        "sprite": "unknown-sprite-name",
+                        "w": 36,
+                        "h": 36,
+                    },
+                    {
+                        "id": "e1",
+                        "name": "БПЛА",
+                        "kind": "enemy",
+                        "sprite": "enemy-drone",
+                        "w": 34,
+                        "h": 34,
+                    },
+                ],
+                "levels": [
+                    {
+                        "id": "lvl-1",
+                        "name": "Орбита",
+                        "width": 900,
+                        "height": 540,
+                        "bg": "#0F172A",
+                        "instances": [
+                            {"id": "p1", "type": "player", "x": 100, "y": 300},
+                            {"id": "e1", "type": "e1", "x": 600, "y": 300},
+                        ],
+                    }
+                ],
+            },
+        },
+        "arcade",
+        "Космос БПЛА",
+    )
+    assert repaired["arcade"]["types"][0]["sprite"] == "hero-shooter"
+    assert repaired["arcade"]["types"][1]["sprite"] == "enemy-drone"
+

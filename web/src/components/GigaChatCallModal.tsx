@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, MicOff, Play, Plus, Send, Sparkles, X } from 'lucide-react';
+import { Mic, MicOff, Play, Plus, Send, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import type { CatalogGame, GameTemplate, HeroSkin } from '../types/game';
 import { apiClient } from '../api/client';
 import { validateManifest } from '../utils/validateManifest';
@@ -108,15 +108,50 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   const [detailsAnswer, setDetailsAnswer] = useState('');
   const [inputVal, setInputVal] = useState('');
   const [listening, setListening] = useState(false);
+  const [voiceReplyOn, setVoiceReplyOn] = useState(true);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [orbPulse, setOrbPulse] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('speaking');
   const [assistantSpeech, setAssistantSpeech] = useState('');
+  const [dynamicChips, setDynamicChips] = useState<string[] | null>(null);
+  const [chatHistory, setChatHistory] = useState<
+    Array<{ role: 'user' | 'assistant'; content: string }>
+  >([]);
   const [pickedGames, setPickedGames] = useState<CatalogGame[]>([]);
   const [createdGame, setCreatedGame] = useState<CatalogGame | null>(null);
   const recognitionRef = useRef<SpeechRecLike | null>(null);
 
+  const speakBrowserVoice = (text: string) => {
+    if (!voiceReplyOn || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ru-RU';
+      utter.rate = 1.05;
+      utter.pitch = 1.02;
+      const voices = window.speechSynthesis.getVoices?.() ?? [];
+      const ruVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
+      if (ruVoice) utter.voice = ruVoice;
+      utter.onstart = () => setOrbPulse('speaking');
+      utter.onend = () => setOrbPulse('idle');
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech synthesis restrictions
+    }
+  };
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
     setMode(initialMode);
     setStep('ask_idea');
     setIdeaText('');
@@ -124,14 +159,17 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     setDetailsAnswer('');
     setInputVal('');
     setPlusMenuOpen(false);
+    setDynamicChips(null);
     setPickedGames([]);
     setCreatedGame(null);
     setOrbPulse('speaking');
-    setAssistantSpeech(
+    const welcome =
       initialMode === 'create'
         ? 'Привет! Я ГигаЧат. Расскажи голосом или текстом, какую игру придумаем — а я уточню детали и запущу разработку.'
-        : 'Привет! Скажи, во что хочется поиграть: мемы, ферма как Hay Day, гонки, клиника или экшен с БПЛА — сразу подберу из каталога!'
-    );
+        : 'Привет! Скажи, во что хочется поиграть: мемы, ферма как Hay Day, гонки, клиника или экшен с БПЛА — сразу подберу из каталога!';
+    setAssistantSpeech(welcome);
+    setChatHistory([{ role: 'assistant', content: welcome }]);
+    speakBrowserVoice(welcome);
   }, [open, initialMode]);
 
   useEffect(() => {
@@ -140,6 +178,13 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
         recognitionRef.current?.stop();
       } catch {
         // ignore
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
       }
     };
   }, []);
@@ -151,14 +196,17 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     setIdeaText('');
     setPaceAnswer('');
     setDetailsAnswer('');
+    setDynamicChips(null);
     setPickedGames([]);
     setCreatedGame(null);
     setOrbPulse('speaking');
-    setAssistantSpeech(
+    const msg =
       nextMode === 'create'
         ? 'Режим создания игры. Опиши идею в двух словах, а дальше я задам пару уточняющих вопросов!'
-        : 'Подберу игру из каталога Сбер Игр. Напиши или надиктуй, что тебе нравится!'
-    );
+        : 'Подберу игру из каталога Сбер Игр. Напиши или надиктуй, что тебе нравится!';
+    setAssistantSpeech(msg);
+    setChatHistory([{ role: 'assistant', content: msg }]);
+    speakBrowserVoice(msg);
   };
 
   const toggleMic = () => {
@@ -214,15 +262,20 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     }
   };
 
-  const launchDevelopment = async (fullIdea: string, pace: string, details: string) => {
+  const launchDevelopment = async (
+    fullIdea: string,
+    pace: string,
+    details: string,
+    templateHint?: GameTemplate
+  ) => {
     setStep('building');
     setOrbPulse('thinking');
-    setAssistantSpeech(
-      `Всё понял! Идея: «${fullIdea}», темп: ${pace}, опции: ${details}. Стартую разработку проекта…`
-    );
+    const startingMsg = `Всё понял! Идея: «${fullIdea}». Стартую разработку проекта…`;
+    setAssistantSpeech(startingMsg);
+    speakBrowserVoice(startingMsg);
 
-    const detectedTemplate = detectTemplateFromAnswers(fullIdea, pace);
-    const combinedPrompt = `${fullIdea}. Темп: ${pace}. Детали: ${details}`;
+    const detectedTemplate = templateHint ?? detectTemplateFromAnswers(fullIdea, pace);
+    const combinedPrompt = `${fullIdea}${pace ? `. Темп: ${pace}` : ''}${details ? `. Детали: ${details}` : ''}`;
     const lower = combinedPrompt.toLowerCase();
     const detectedTheme: CatalogGame['theme'] =
       /косм|звёзд|нло/.test(lower)
@@ -388,48 +441,112 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       setCreatedGame(newGame);
       setStep('done');
       setOrbPulse('speaking');
-      setAssistantSpeech(`Готово! Игра «${newGame.title}» собрана и готова к запуску.`);
+      const doneMsg = `Готово! Игра «${newGame.title}» собрана и добавлена в каталог.`;
+      setAssistantSpeech(doneMsg);
+      speakBrowserVoice(doneMsg);
       onPublishCreatedGame(newGame, false);
-    }, 900);
+    }, 600);
   };
 
-  const handleSubmitPrompt = (rawText?: string) => {
+  const handleSubmitPrompt = async (rawText?: string) => {
     const text = (rawText ?? inputVal).trim();
     if (!text) return;
     soundFx.click();
     setInputVal('');
     setPlusMenuOpen(false);
     setListening(false);
+    setOrbPulse('thinking');
 
-    if (mode === 'pick') {
-      if (step === 'ask_idea') {
-        setIdeaText(text);
-        const matches = matchGamesFromCatalog(text, games);
+    const nextHistory = [...chatHistory, { role: 'user' as const, content: text }];
+    setChatHistory(nextHistory);
+
+    const nextIdea = step === 'ask_idea' ? text : ideaText || text;
+    if (step === 'ask_idea') setIdeaText(text);
+    else if (step === 'clarify_1') setPaceAnswer(text);
+    else if (step === 'clarify_2') setDetailsAnswer(text);
+
+    const catalogSummary = games.slice(0, 20).map((g) => ({
+      id: g.id,
+      title: g.title,
+      template: g.template,
+      shortHook: g.shortHook,
+    }));
+
+    const remoteReply = await apiClient.callAssistant(
+      mode,
+      nextHistory,
+      catalogSummary,
+      currentNick
+    );
+
+    if (remoteReply) {
+      setChatHistory((prev) => [
+        ...prev,
+        { role: 'assistant', content: remoteReply.reply },
+      ]);
+      setDynamicChips(
+        remoteReply.quick_replies && remoteReply.quick_replies.length > 0
+          ? remoteReply.quick_replies
+          : null
+      );
+
+      if (mode === 'pick') {
+        const recGames = (remoteReply.recommended_ids ?? [])
+          .map((id) => games.find((g) => g.id === id))
+          .filter((g): g is CatalogGame => Boolean(g));
+        const matches =
+          recGames.length > 0 ? recGames : matchGamesFromCatalog(text, games);
         setPickedGames(matches);
         setStep('clarify_1');
         setOrbPulse('speaking');
-        setAssistantSpeech(
-          `По запросу «${text}» я подобрал ${matches.length} игры из каталога! Если нужно точнее — уточни настроение или жми «Играть» прямо на карточке.`
-        );
-      } else {
-        const combined = `${ideaText} ${text}`;
-        setIdeaText(combined);
-        const matches = matchGamesFromCatalog(combined, games);
-        setPickedGames(matches);
-        setOrbPulse('speaking');
-        setAssistantSpeech('Уточнил подборку под тебя — вот лучшие варианты из Сбер Игр:');
+        setAssistantSpeech(remoteReply.reply);
+        speakBrowserVoice(remoteReply.reply);
+        return;
       }
+
+      if (remoteReply.ready_to_build || step === 'clarify_2') {
+        setAssistantSpeech(remoteReply.reply);
+        speakBrowserVoice(remoteReply.reply);
+        void launchDevelopment(
+          nextIdea,
+          paceAnswer,
+          step === 'clarify_2' ? text : detailsAnswer,
+          remoteReply.template_hint
+        );
+        return;
+      }
+
+      setStep(step === 'ask_idea' ? 'clarify_1' : 'clarify_2');
+      setOrbPulse('speaking');
+      setAssistantSpeech(remoteReply.reply);
+      speakBrowserVoice(remoteReply.reply);
       return;
     }
 
-    // Режим создания игры: обязательные уточняющие вопросы перед разработкой!
+    // Локальный запасной сценарий звонка (если API не запущен)
+    if (mode === 'pick') {
+      const combined = step === 'ask_idea' ? text : `${ideaText} ${text}`;
+      setIdeaText(combined);
+      const matches = matchGamesFromCatalog(combined, games);
+      setPickedGames(matches);
+      setStep('clarify_1');
+      setOrbPulse('speaking');
+      const replyText =
+        step === 'ask_idea'
+          ? `По запросу «${text}» подобрал ${matches.length} игры из каталога! Жми «Играть» или уточни настроение.`
+          : 'Уточнил подборку под тебя — вот лучшие варианты из Сбер Игр:';
+      setAssistantSpeech(replyText);
+      speakBrowserVoice(replyText);
+      return;
+    }
+
     if (step === 'ask_idea') {
       setIdeaText(text);
       setStep('clarify_1');
       setOrbPulse('speaking');
-      setAssistantSpeech(
-        `Классная идея: «${text}»! Уточню перед стартом: какой темп делаем — динамичный экшен с боссами, гонку на время или уютное развитие/ферму?`
-      );
+      const q1 = `Классная идея: «${text}»! Уточню перед стартом: какой темп делаем — динамичный экшен с боссами, гонку на время или уютную ферму?`;
+      setAssistantSpeech(q1);
+      speakBrowserVoice(q1);
       return;
     }
 
@@ -437,9 +554,10 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       setPaceAnswer(text);
       setStep('clarify_2');
       setOrbPulse('speaking');
-      setAssistantSpeech(
-        'Принял! И последний уточняющий вопрос: добавить внутрь популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?'
-      );
+      const q2 =
+        'Принял! И последний вопрос: добавить внутрь популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?';
+      setAssistantSpeech(q2);
+      speakBrowserVoice(q2);
       return;
     }
 
@@ -450,6 +568,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   };
 
   const quickChips = useMemo(() => {
+    if (dynamicChips && dynamicChips.length > 0) return dynamicChips;
     if (mode === 'pick') {
       return step === 'ask_idea'
         ? QUICK_IDEAS_PICK
@@ -463,7 +582,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       return ['Да, с мемами и управлением под телефон!', 'Без мемов, классический стиль', 'Максимум уровней и прокачки'];
     }
     return [];
-  }, [mode, step]);
+  }, [dynamicChips, mode, step]);
 
   if (!open) return null;
 
@@ -497,15 +616,41 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
           </button>
         </div>
 
-        <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11.5px] font-mono-num text-[#94A3B8]">
-          {step === 'building'
-            ? 'ГигаЧат · Стартую разработку...'
-            : listening
-              ? 'Слушаю микрофон...'
-              : mode === 'create'
-                ? `Создание · Шаг ${step === 'ask_idea' ? 1 : step === 'clarify_1' ? 2 : step === 'clarify_2' ? 3 : 4}/4`
-                : 'Подбор по каталогу Сбер Игр'}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !voiceReplyOn;
+              setVoiceReplyOn(next);
+              if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                try {
+                  window.speechSynthesis.cancel();
+                } catch {
+                  // ignore
+                }
+              }
+            }}
+            title={voiceReplyOn ? 'Выключить озвучку ГигаЧата' : 'Включить озвучку ГигаЧата'}
+            className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-[#E2E8F0] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {voiceReplyOn ? (
+              <Volume2 className="w-3.5 h-3.5 text-[#4ADE80]" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-[#94A3B8]" />
+            )}
+            <span>{voiceReplyOn ? 'Озвучка вкл' : 'Без звука'}</span>
+          </button>
+
+          <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11.5px] font-mono-num text-[#94A3B8]">
+            {step === 'building'
+              ? 'ГигаЧат · Стартую разработку...'
+              : listening
+                ? 'Слушаю микрофон...'
+                : mode === 'create'
+                  ? `Создание · Шаг ${step === 'ask_idea' ? 1 : step === 'clarify_1' ? 2 : step === 'clarify_2' ? 3 : 4}/4`
+                  : 'Подбор по каталогу Сбер Игр'}
+          </span>
+        </div>
       </div>
 
       {/* Центральная сфера в стиле ChatGPT Voice Call */}

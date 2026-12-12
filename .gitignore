@@ -14,6 +14,8 @@ venv/
 
 # Local data & env
 .env
+api/.env
+**/.env
 *.db
 *.sqlite
 api/data/*.db

@@ -1,4 +1,4 @@
-import type { GameManifest, GameTemplate } from '../types/game';
+import type { GameManifest, GameTemplate, UserRole } from '../types/game';
 
 const API_BASE =
   (import.meta as unknown as { env?: Record<string, string> }).env
@@ -99,10 +99,11 @@ export interface VersionRecord {
 async function requestJson<T>(
   path: string,
   options?: RequestInit,
-  nick = 'kosmokot'
+  nick = 'kosmokot',
+  timeoutMs = 3500
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
@@ -128,16 +129,130 @@ export const apiClient = {
 
   async login(
     nickname: string,
-    role: 'child_junior' | 'child_senior' = 'child_senior'
-  ): Promise<{ nickname: string; role: string; coins: number } | null> {
+    role: UserRole = 'child_senior',
+    pin?: string
+  ): Promise<{
+    nickname: string;
+    role: UserRole;
+    coins: number;
+    daily_ai_used?: number;
+    daily_ai_limit?: number;
+    uploads_allowed?: boolean;
+  } | null> {
     try {
-      return await requestJson<{ nickname: string; role: string; coins: number }>(
+      return await requestJson<{
+        nickname: string;
+        role: UserRole;
+        coins: number;
+        daily_ai_used?: number;
+        daily_ai_limit?: number;
+        uploads_allowed?: boolean;
+      }>(
         '/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ nickname, role, pin }),
+        },
+        nickname
+      );
+    } catch {
+      return null;
+    }
+  },
+
+  async deleteGame(gameId: string, nick = 'admin_demo'): Promise<boolean> {
+    try {
+      await requestJson<{ deleted: boolean }>(
+        `/games/${encodeURIComponent(gameId)}`,
+        { method: 'DELETE' },
+        nick
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  async fetchAdminUsers(nick = 'admin_demo'): Promise<
+    Array<{
+      nickname: string;
+      role: UserRole;
+      coins: number;
+      daily_ai_used: number;
+      daily_ai_limit: number;
+      uploads_allowed: boolean;
+    }> | null
+  > {
+    try {
+      const res = await requestJson<{
+        users: Array<{
+          nickname: string;
+          role: UserRole;
+          coins: number;
+          daily_ai_used: number;
+          daily_ai_limit: number;
+          uploads_allowed: boolean;
+        }>;
+      }>('/admin/users', undefined, nick);
+      return res.users;
+    } catch {
+      return null;
+    }
+  },
+
+  async updateUserRoleByAdmin(
+    nickname: string,
+    role: UserRole,
+    adminNick = 'admin_demo'
+  ): Promise<boolean> {
+    try {
+      await requestJson(
+        '/admin/users/role',
         {
           method: 'POST',
           body: JSON.stringify({ nickname, role }),
         },
-        nickname
+        adminNick
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  async callAssistant(
+    mode: 'create' | 'pick',
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    catalogSummary: Array<{ id: string; title: string; template: string; shortHook: string }>,
+    nick = 'kosmokot'
+  ): Promise<{
+    reply: string;
+    ready_to_build: boolean;
+    template_hint?: GameTemplate;
+    recommended_ids?: string[];
+    quick_replies?: string[];
+    provider?: string;
+  } | null> {
+    try {
+      return await requestJson<{
+        reply: string;
+        ready_to_build: boolean;
+        template_hint?: GameTemplate;
+        recommended_ids?: string[];
+        quick_replies?: string[];
+        provider?: string;
+      }>(
+        '/studio/assistant',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            mode,
+            messages,
+            catalog_summary: catalogSummary,
+          }),
+        },
+        nick,
+        15000
       );
     } catch {
       return null;
@@ -239,7 +354,8 @@ export const apiClient = {
           method: 'POST',
           body: JSON.stringify({ template, idea }),
         },
-        nick
+        nick,
+        22000
       );
     } catch {
       return null;

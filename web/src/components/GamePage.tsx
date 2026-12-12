@@ -6,11 +6,13 @@ import {
   Plus,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
-import type { CatalogGame, HeroSkin } from '../types/game';
+import type { CatalogGame, HeroSkin, UserRole } from '../types/game';
 import { apiClient, type LineageData, type VersionRecord } from '../api/client';
+import { canDeleteGame } from '../utils/roles';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { downloadGameAsHtml } from '../utils/exportHtml';
 import { GameCoverArt } from './GameCoverArt';
@@ -20,6 +22,7 @@ import { SberGamesLogo } from './SberGamesLogo';
 interface GamePageProps {
   games: CatalogGame[];
   currentNick: string;
+  currentRole?: UserRole;
   activeSkin: HeroSkin;
   coins?: number;
   onOpenCoinsModal?: () => void;
@@ -27,6 +30,7 @@ interface GamePageProps {
   onToggleLike: (id: string) => void;
   onRemix: (game: CatalogGame) => void;
   onEdit: (game: CatalogGame) => void;
+  onDelete?: (game: CatalogGame) => void;
   onRollbackGame: (game: CatalogGame) => void;
   onRewardCoins: (amount: number) => void;
   onRecordRecent: (id: string) => void;
@@ -49,6 +53,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
 export const GamePage: React.FC<GamePageProps> = ({
   games,
   currentNick,
+  currentRole = 'child_senior',
   activeSkin,
   coins = 350,
   onOpenCoinsModal,
@@ -56,6 +61,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   onToggleLike,
   onRemix,
   onEdit,
+  onDelete,
   onRollbackGame,
   onRewardCoins,
   onRecordRecent,
@@ -131,6 +137,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   const coverUrl = getGameCoverUrl(game.id);
   const isLiked = likedIds.includes(game.id);
   const isAuthor = game.authorNick === currentNick;
+  const allowDelete = canDeleteGame(currentRole, game.authorNick, currentNick);
 
   const handleRollback = async (ver: VersionRecord) => {
     const res = await apiClient.rollbackVersion(game.id, ver.id, currentNick);
@@ -222,6 +229,20 @@ export const GamePage: React.FC<GamePageProps> = ({
               className="hidden sm:flex h-7 px-2.5 rounded-[8px] bg-[#1E2722] hover:bg-[#28362D] border border-[#324339] text-[12px] font-medium items-center cursor-pointer"
             >
               Править
+            </button>
+          )}
+
+          {allowDelete && onDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                onDelete(game);
+                navigate('/');
+              }}
+              className="h-7 px-2.5 rounded-[8px] bg-[#C62828] hover:bg-[#A61D1D] text-white text-[12px] font-medium flex items-center gap-1 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Удалить
             </button>
           )}
 

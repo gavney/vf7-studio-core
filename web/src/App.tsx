@@ -7,11 +7,18 @@ import type {
   CategoryId,
   HeroSkin,
   NavTab,
+  UserRole,
 } from './types/game';
 import { HERO_SKINS, INITIAL_GAMES } from './data/mockGames';
 import { apiClient, type CuratedCollectionItem } from './api/client';
 import { updateSchemaFromBackend } from './utils/validateManifest';
 import { mapRemoteGameToCatalog } from './utils/mapRemoteGame';
+import {
+  canDeleteGame,
+  checkSafeContent,
+  isStaffRole,
+  requiresParentPin,
+} from './utils/roles';
 import { Header } from './components/Header';
 import { CatalogView } from './components/CatalogView';
 import { FeedView } from './components/FeedView';
@@ -22,8 +29,23 @@ import { ParentModal } from './components/ParentModal';
 import { CoinsModal } from './components/CoinsModal';
 import { TokensModal } from './components/TokensModal';
 import { ModerationModal } from './components/ModerationModal';
+import { AuthModal } from './components/AuthModal';
 import { FooterSheet } from './components/FooterSheet';
 import { GigaChatCallModal, type GigaChatCallMode } from './components/GigaChatCallModal';
+
+const STORAGE_AUTH_KEY = 'sber_auth_user_v1';
+const STORAGE_DELETED_GAMES_KEY = 'sber_deleted_game_ids_v1';
+const STORAGE_HIDDEN_GAMES_KEY = 'sber_hidden_game_ids_v1';
+const STORAGE_BANNED_WORDS_KEY = 'sber_banned_words_v1';
+
+function readJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 const TAB_TO_PATH: Record<NavTab, string> = {
   catalog: '/',
@@ -48,7 +70,26 @@ export function App() {
   const navigate = useNavigate();
   const activeTab = pathToTab(location.pathname);
 
-  const [currentNick, setCurrentNick] = useState('kosmokot');
+  const savedAuth = useMemo(
+    () =>
+      readJsonStorage<{ nickname: string; role: UserRole }>(STORAGE_AUTH_KEY, {
+        nickname: 'kosmokot',
+        role: 'child_senior',
+      }),
+    []
+  );
+
+  const [currentNick, setCurrentNick] = useState(savedAuth.nickname);
+  const [currentRole, setCurrentRole] = useState<UserRole>(savedAuth.role);
+  const [deletedGameIds, setDeletedGameIds] = useState<string[]>(() =>
+    readJsonStorage<string[]>(STORAGE_DELETED_GAMES_KEY, [])
+  );
+  const [hiddenGameIds, setHiddenGameIds] = useState<string[]>(() =>
+    readJsonStorage<string[]>(STORAGE_HIDDEN_GAMES_KEY, [])
+  );
+  const [customBannedWords, setCustomBannedWords] = useState<string[]>(() =>
+    readJsonStorage<string[]>(STORAGE_BANNED_WORDS_KEY, [])
+  );
   const [games, setGames] = useState<CatalogGame[]>(INITIAL_GAMES);
   const [activeCategory, setActiveCategory] =
     useState<CategoryId>('recommended');
@@ -63,7 +104,9 @@ export function App() {
     'runner-monorail',
   ]);
 
-  const [ageMode, setAgeMode] = useState<AgeMode>('wizard');
+  const [ageMode, setAgeMode] = useState<AgeMode>(
+    savedAuth.role === 'child_junior' ? 'wizard' : 'master'
+  );
   const [coins, setCoins] = useState(350);
   const [ownedSkins, setOwnedSkins] = useState<string[]>(['sber-bot']);
   const [activeSkinId, setActiveSkinId] = useState<string>('sber-bot');
@@ -77,9 +120,17 @@ export function App() {
   const [parentModalOpen, setParentModalOpen] = useState(false);
   const [tokensModalOpen, setTokensModalOpen] = useState(false);
   const [moderationModalOpen, setModerationModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [gigaChatCallMode, setGigaChatCallMode] = useState<GigaChatCallMode | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
+  const [pendingPinPublish, setPendingPinPublish] = useState<CatalogGame | null>(null);
+  const [pinCheckInput, setPinCheckInput] = useState('');
+  const [pinCheckError, setPinCheckError] = useState<string | null>(null);
+  const [safetyAlert, setSafetyAlert] = useState<string | null>(null);
+  const [sessionPlayCount, setSessionPlayCount] = useState(0);
+  const [breakBannerDismissed, setBreakBannerDismissed] = useState(false);
+  const parentPin = '1234';
   const [collections, setCollections] = useState<CuratedCollectionItem[]>([
     {
       id: 'local-space',
@@ -140,6 +191,50 @@ export function App() {
   );
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_AUTH_KEY,
+        JSON.stringify({ nickname: currentNick, role: currentRole })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [currentNick, currentRole]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_DELETED_GAMES_KEY,
+        JSON.stringify(deletedGameIds)
+      );
+    } catch {
+      // ignore
+    }
+  }, [deletedGameIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_HIDDEN_GAMES_KEY,
+        JSON.stringify(hiddenGameIds)
+      );
+    } catch {
+      // ignore
+    }
+  }, [hiddenGameIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_BANNED_WORDS_KEY,
+        JSON.stringify(customBannedWords)
+      );
+    } catch {
+      // ignore
+    }
+  }, [customBannedWords]);
+
+  useEffect(() => {
     syncFromBackend(currentNick);
   }, [syncFromBackend, currentNick]);
 
@@ -148,18 +243,47 @@ export function App() {
     [activeSkinId]
   );
 
+  const nonDeletedGames = useMemo(
+    () => games.filter((g) => !deletedGameIds.includes(g.id)),
+    [games, deletedGameIds]
+  );
+
+  const visibleGames = useMemo(
+    () => nonDeletedGames.filter((g) => !hiddenGameIds.includes(g.id)),
+    [nonDeletedGames, hiddenGameIds]
+  );
+
   const recentGames = useMemo(
     () =>
       recentIds
-        .map((id) => games.find((g) => g.id === id))
+        .map((id) => visibleGames.find((g) => g.id === id))
         .filter((g): g is CatalogGame => Boolean(g)),
-    [recentIds, games]
+    [recentIds, visibleGames]
   );
 
+  const handleAuthenticate = ({
+    nickname,
+    role,
+    coins: nextCoins,
+  }: {
+    nickname: string;
+    role: UserRole;
+    coins?: number;
+  }) => {
+    setCurrentNick(nickname);
+    setCurrentRole(role);
+    setAgeMode(role === 'child_junior' ? 'wizard' : 'master');
+    if (typeof nextCoins === 'number') {
+      setCoins(nextCoins);
+    }
+    void syncFromBackend(nickname);
+  };
+
   const handleSwitchNick = async (nick: string, mode?: AgeMode) => {
+    const role: UserRole = mode === 'wizard' ? 'child_junior' : 'child_senior';
     setCurrentNick(nick);
+    setCurrentRole(role);
     if (mode) setAgeMode(mode);
-    const role = mode === 'wizard' ? 'child_junior' : 'child_senior';
     await apiClient.login(nick, role);
     syncFromBackend(nick);
   };
@@ -178,6 +302,7 @@ export function App() {
     setRecentIds((prev) =>
       [game.id, ...prev.filter((id) => id !== game.id)].slice(0, 10)
     );
+    setSessionPlayCount((c) => c + 1);
     navigate(`/game/${encodeURIComponent(game.id)}`);
   };
 
@@ -217,14 +342,61 @@ export function App() {
     return true;
   };
 
-  const handlePublishGame = (newGame: CatalogGame) => {
+  const commitPublishedGame = (newGame: CatalogGame) => {
     setGames((prev) => (prev.some((g) => g.id === newGame.id) ? prev : [newGame, ...prev]));
     setRecentIds((prev) => [newGame.id, ...prev.filter((id) => id !== newGame.id)].slice(0, 5));
+    setSafetyAlert(null);
+  };
+
+  const handlePublishGame = (newGame: CatalogGame) => {
+    const safeCheck = checkSafeContent(
+      `${newGame.title} ${newGame.shortHook}`,
+      customBannedWords
+    );
+    if (!safeCheck.ok) {
+      setSafetyAlert(safeCheck.reason ?? 'Текст публикации заблокирован правилами безопасности.');
+      return;
+    }
+    if (requiresParentPin(currentRole)) {
+      setPendingPinPublish(newGame);
+      setPinCheckInput('');
+      setPinCheckError(null);
+      return;
+    }
+    commitPublishedGame(newGame);
   };
 
   const handleUpdateGame = (updated: CatalogGame) => {
+    const safeCheck = checkSafeContent(
+      `${updated.title} ${updated.shortHook}`,
+      customBannedWords
+    );
+    if (!safeCheck.ok) {
+      setSafetyAlert(safeCheck.reason ?? 'Обновление заблокировано правилами безопасности.');
+      return;
+    }
     setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
     setEditSource(updated);
+  };
+
+  const handleDeleteGame = (game: CatalogGame) => {
+    if (!canDeleteGame(currentRole, game.authorNick, currentNick)) {
+      setSafetyAlert('Удалять игру может администратор, модератор или автор.');
+      return;
+    }
+    setDeletedGameIds((prev) => (prev.includes(game.id) ? prev : [...prev, game.id]));
+    setRecentIds((prev) => prev.filter((id) => id !== game.id));
+    setLikedIds((prev) => prev.filter((id) => id !== game.id));
+    if (apiConnected) {
+      void apiClient.deleteGame(game.id, currentNick);
+    }
+    setSafetyAlert(`Игра «${game.title}» удалена.`);
+  };
+
+  const handleToggleHideGame = (gameId: string) => {
+    setHiddenGameIds((prev) =>
+      prev.includes(gameId) ? prev.filter((x) => x !== gameId) : [...prev, gameId]
+    );
   };
 
   const handleBuySkin = (skin: HeroSkin) => {
@@ -256,7 +428,16 @@ export function App() {
             setAgeMode((m) => (m === 'wizard' ? 'master' : 'wizard'))
           }
           currentNick={currentNick}
+          currentRole={currentRole}
           onSwitchNick={handleSwitchNick}
+          onOpenAuthModal={() => setAuthModalOpen(true)}
+          onOpenModerationModal={() => {
+            if (isStaffRole(currentRole)) {
+              setModerationModalOpen(true);
+            } else {
+              setAuthModalOpen(true);
+            }
+          }}
           activeSkin={activeSkin}
           notificationsCount={2}
           onOpenNotifications={() => setNotifOpen((v) => !v)}
@@ -297,13 +478,41 @@ export function App() {
         </div>
       )}
 
+      {safetyAlert && (
+        <div className="bg-[#FCE8E6] border-b border-[#F3B9B3] px-4 py-2 text-[12.5px] text-[#A5281B] flex items-center justify-between gap-3">
+          <span>{safetyAlert}</span>
+          <button
+            type="button"
+            onClick={() => setSafetyAlert(null)}
+            className="text-[11.5px] font-semibold underline cursor-pointer"
+          >
+            Закрыть
+          </button>
+        </div>
+      )}
+
+      {!isGameRoute && sessionPlayCount >= 4 && !breakBannerDismissed && (
+        <div className="bg-[#E9F7EC] border-b border-[#B7E3C0] px-4 py-2 text-[12.5px] text-[#146B24] flex items-center justify-between gap-3">
+          <span>
+            Вы запустили {sessionPlayCount} игр подряд — сделайте небольшой перерыв для глаз и разминки.
+          </span>
+          <button
+            type="button"
+            onClick={() => setBreakBannerDismissed(true)}
+            className="text-[11.5px] font-semibold underline cursor-pointer"
+          >
+            Понятно
+          </button>
+        </div>
+      )}
+
       <div className="flex-1">
         <Routes>
           <Route
             path="/"
             element={
               <CatalogView
-                games={games}
+                games={visibleGames}
                 recentGames={recentGames}
                 collections={collections}
                 activeCategory={activeCategory}
@@ -313,6 +522,9 @@ export function App() {
                 onToggleLike={handleToggleLike}
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
+                onDeleteGame={handleDeleteGame}
+                currentRole={currentRole}
+                currentNick={currentNick}
                 onNavigate={handleTabChange}
                 onOpenCoinsModal={() => setCoinsModalOpen(true)}
                 onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
@@ -323,7 +535,7 @@ export function App() {
             path="/feed"
             element={
               <FeedView
-                games={games}
+                games={visibleGames}
                 activeSkin={activeSkin}
                 likedIds={likedIds}
                 onToggleLike={handleToggleLike}
@@ -337,8 +549,9 @@ export function App() {
             path="/game/:gameId"
             element={
               <GamePage
-                games={games}
+                games={visibleGames}
                 currentNick={currentNick}
+                currentRole={currentRole}
                 activeSkin={activeSkin}
                 coins={coins}
                 onOpenCoinsModal={() => setCoinsModalOpen(true)}
@@ -346,6 +559,7 @@ export function App() {
                 onToggleLike={handleToggleLike}
                 onRemix={handleRemixGame}
                 onEdit={handleEditGame}
+                onDelete={handleDeleteGame}
                 onRollbackGame={handleUpdateGame}
                 onRewardCoins={(amt) => setCoins((c) => c + amt)}
                 onRecordRecent={handleRecordRecent}
@@ -357,17 +571,22 @@ export function App() {
             element={
               <ProfilePage
                 currentNick={currentNick}
+                currentRole={currentRole}
                 onSwitchNick={handleSwitchNick}
+                onOpenAuthModal={() => setAuthModalOpen(true)}
+                onOpenModerationModal={() => setModerationModalOpen(true)}
+                onOpenParentModal={() => setParentModalOpen(true)}
                 ageMode={ageMode}
                 onChangeAgeMode={setAgeMode}
                 activeSkin={activeSkin}
                 coins={coins}
-                games={games}
+                games={visibleGames}
                 likedIds={likedIds}
                 onToggleLike={handleToggleLike}
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
                 onEditGame={handleEditGame}
+                onDeleteGame={handleDeleteGame}
                 remixSource={remixSource}
                 editSource={editSource}
                 aiQuotaLeft={aiQuotaLeft}
@@ -385,17 +604,22 @@ export function App() {
               <ProfilePage
                 defaultSubTab="studio"
                 currentNick={currentNick}
+                currentRole={currentRole}
                 onSwitchNick={handleSwitchNick}
+                onOpenAuthModal={() => setAuthModalOpen(true)}
+                onOpenModerationModal={() => setModerationModalOpen(true)}
+                onOpenParentModal={() => setParentModalOpen(true)}
                 ageMode={ageMode}
                 onChangeAgeMode={setAgeMode}
                 activeSkin={activeSkin}
                 coins={coins}
-                games={games}
+                games={visibleGames}
                 likedIds={likedIds}
                 onToggleLike={handleToggleLike}
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
                 onEditGame={handleEditGame}
+                onDeleteGame={handleDeleteGame}
                 remixSource={remixSource}
                 editSource={editSource}
                 aiQuotaLeft={aiQuotaLeft}
@@ -413,17 +637,22 @@ export function App() {
               <ProfilePage
                 defaultSubTab="create"
                 currentNick={currentNick}
+                currentRole={currentRole}
                 onSwitchNick={handleSwitchNick}
+                onOpenAuthModal={() => setAuthModalOpen(true)}
+                onOpenModerationModal={() => setModerationModalOpen(true)}
+                onOpenParentModal={() => setParentModalOpen(true)}
                 ageMode={ageMode}
                 onChangeAgeMode={setAgeMode}
                 activeSkin={activeSkin}
                 coins={coins}
-                games={games}
+                games={visibleGames}
                 likedIds={likedIds}
                 onToggleLike={handleToggleLike}
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
                 onEditGame={handleEditGame}
+                onDeleteGame={handleDeleteGame}
                 remixSource={remixSource}
                 editSource={editSource}
                 aiQuotaLeft={aiQuotaLeft}
@@ -452,7 +681,7 @@ export function App() {
             path="*"
             element={
               <CatalogView
-                games={games}
+                games={visibleGames}
                 recentGames={recentGames}
                 collections={collections}
                 activeCategory={activeCategory}
@@ -462,6 +691,9 @@ export function App() {
                 onToggleLike={handleToggleLike}
                 onPlayGame={handlePlayGame}
                 onRemixGame={handleRemixGame}
+                onDeleteGame={handleDeleteGame}
+                currentRole={currentRole}
+                currentNick={currentNick}
                 onNavigate={handleTabChange}
                 onOpenCoinsModal={() => setCoinsModalOpen(true)}
                 onOpenGigaChat={(mode) => setGigaChatCallMode(mode)}
@@ -475,8 +707,76 @@ export function App() {
         <FooterSheet
           onOpenTokens={() => setTokensModalOpen(true)}
           onOpenParentModal={() => setParentModalOpen(true)}
-          onOpenModerationModal={() => setModerationModalOpen(true)}
+          onOpenModerationModal={() => {
+            if (isStaffRole(currentRole)) {
+              setModerationModalOpen(true);
+            } else {
+              setAuthModalOpen(true);
+            }
+          }}
         />
+      )}
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        currentNick={currentNick}
+        currentRole={currentRole}
+        expectedParentPin={parentPin}
+        onAuthenticate={handleAuthenticate}
+      />
+
+      {pendingPinPublish && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-[14px] bg-white border border-[var(--border-subtle)] p-5 space-y-3 shadow-xl">
+            <h3 className="text-[16px] font-bold text-[var(--text-primary)]">
+              Подтверждение публикации (6–9 лет)
+            </h3>
+            <p className="text-[12.5px] text-[var(--text-secondary)]">
+              Для публикации игры «{pendingPinPublish.title}» с детского аккаунта
+              введите родительский PIN (демо-код: <span className="font-mono-num font-semibold">1234</span>).
+            </p>
+            {pinCheckError && (
+              <div className="p-2 rounded-[8px] bg-[#FCE8E6] text-[#A5281B] text-[12px]">
+                {pinCheckError}
+              </div>
+            )}
+            <input
+              type="password"
+              value={pinCheckInput}
+              onChange={(e) => setPinCheckInput(e.target.value)}
+              placeholder="PIN родителя"
+              className="w-full h-9 px-3 rounded-[8px] bg-[#F7F9F7] border border-[var(--border-subtle)] text-[13px] font-mono-num"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingPinPublish(null)}
+                className="btn-secondary h-8 px-3 text-[12px] cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pinCheckInput.trim() !== parentPin) {
+                    setPinCheckError('Неверный PIN. Подсказка: 1234');
+                    return;
+                  }
+                  commitPublishedGame(pendingPinPublish);
+                  setPendingPinPublish(null);
+                }}
+                className="btn-primary h-8 px-4 text-[12px] font-semibold cursor-pointer"
+              >
+                Опубликовать
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <GigaChatCallModal
@@ -525,6 +825,14 @@ export function App() {
         open={moderationModalOpen}
         onClose={() => setModerationModalOpen(false)}
         apiConnected={apiConnected}
+        currentRole={currentRole}
+        currentNick={currentNick}
+        catalogGames={nonDeletedGames}
+        hiddenGameIds={hiddenGameIds}
+        onToggleHideGame={handleToggleHideGame}
+        onDeleteGame={handleDeleteGame}
+        localBannedWords={customBannedWords}
+        onUpdateBannedWords={setCustomBannedWords}
         onCollectionsChanged={() => syncFromBackend(currentNick)}
       />
     </div>

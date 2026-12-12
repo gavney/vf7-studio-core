@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, Play, ThumbsUp, Zap } from 'lucide-react';
+import { Heart, Play, ThumbsUp, Trash2, Zap } from 'lucide-react';
 import type { CatalogGame } from '../types/game';
 import { getGameCoverUrl } from '../utils/coverArt';
 import { GameCoverArt } from './GameCoverArt';
@@ -11,6 +11,9 @@ interface GameCardProps {
   onPlay: (game: CatalogGame) => void;
   onToggleLike: (id: string) => void;
   onRemix: (game: CatalogGame) => void;
+  canRemix?: boolean;
+  canDelete?: boolean;
+  onDelete?: (game: CatalogGame) => void;
   wide?: boolean;
 }
 
@@ -20,6 +23,9 @@ export const GameCard: React.FC<GameCardProps> = ({
   onPlay,
   onToggleLike,
   onRemix,
+  canRemix = true,
+  canDelete = false,
+  onDelete,
   wide = false,
 }) => {
   const coverUrl = getGameCoverUrl(game.id);
@@ -123,22 +129,41 @@ export const GameCard: React.FC<GameCardProps> = ({
           {game.rating}
         </span>
 
+        {/* Кнопка удаления для админа / модератора / автора */}
+        {canDelete && onDelete && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(game);
+            }}
+            title="Удалить игру"
+            aria-label={`Удалить игру ${game.title}`}
+            className="absolute top-2 right-2 z-10 h-7 px-2 rounded-[7px] bg-[#C62828]/95 hover:bg-[#A61D1D] text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 shadow cursor-pointer"
+          >
+            <Trash2 className="w-3 h-3" />
+            Удалить
+          </button>
+        )}
+
         {/* Ховер-действия в духе Яндекс Игр */}
         <div className="absolute inset-0 bg-[#1A1A1A]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <span className="h-8 px-3.5 rounded-full bg-white text-[#262626] text-[12px] font-semibold flex items-center gap-1.5 shadow">
             <Play className="w-3.5 h-3.5 fill-current text-[#21A038]" />
             Играть
           </span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemix(game);
-            }}
-            className="h-8 px-2.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[11.5px] font-medium cursor-pointer shadow"
-          >
-            Ремикс
-          </button>
+          {canRemix && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemix(game);
+              }}
+              className="h-8 px-2.5 rounded-full bg-[#21A038] hover:bg-[#1B872E] text-white text-[11.5px] font-medium cursor-pointer shadow"
+            >
+              Ремикс
+            </button>
+          )}
         </div>
 
         {/* Быстрый лайк справа при наведении */}

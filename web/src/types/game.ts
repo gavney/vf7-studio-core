@@ -11,6 +11,24 @@ export type GameTemplate =
   | 'clinic'
   | 'arcade';
 
+export type UserRole =
+  | 'child_junior'
+  | 'child_senior'
+  | 'parent'
+  | 'moderator'
+  | 'senior_moderator'
+  | 'curator'
+  | 'admin';
+
+export interface AuthUser {
+  nickname: string;
+  role: UserRole;
+  coins: number;
+  dailyAiUsed?: number;
+  dailyAiLimit?: number;
+  uploadsAllowed?: boolean;
+}
+
 export type AgeMode = 'wizard' | 'master';
 export type NavTab = 'catalog' | 'feed' | 'studio' | 'editor' | 'shop' | 'profile';
 

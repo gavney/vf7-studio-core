@@ -72,6 +72,7 @@ class LoginRequest(BaseModel):
         "curator",
         "admin",
     ] = "child_senior"
+    pin: str | None = None
 
 
 class GenerateRequest(BaseModel):
@@ -136,6 +137,7 @@ def login_by_nickname(
         user = User(
             nickname=nick,
             role=body.role,
+            parent_pin=body.pin or "1234",
             daily_ai_limit=settings.daily_ai_limit,
         )
         db.add(user)
@@ -147,6 +149,21 @@ def login_by_nickname(
         "coins": user.coins,
         "daily_ai_used": user.daily_ai_used,
         "daily_ai_limit": user.daily_ai_limit,
+        "uploads_allowed": bool(user.uploads_allowed),
+        "parent_link_code": user.parent_link_code,
+    }
+
+
+@router.get("/auth/me")
+def auth_me(user: User = Depends(get_current_user)):
+    return {
+        "nickname": user.nickname,
+        "role": user.role,
+        "coins": user.coins,
+        "daily_ai_used": user.daily_ai_used,
+        "daily_ai_limit": user.daily_ai_limit,
+        "uploads_allowed": bool(user.uploads_allowed),
+        "parent_link_code": user.parent_link_code,
     }
 
 
@@ -214,6 +231,10 @@ def studio_generate(
         daily_ai_limit=_runtime_overrides.get(
             "daily_ai_limit", settings.daily_ai_limit
         ),
+        sber_gigachat_credentials=settings.sber_gigachat_credentials,
+        sber_gigachat_client_id=settings.sber_gigachat_client_id,
+        sber_gigachat_scope=settings.sber_gigachat_scope,
+        sber_speech_key=settings.sber_speech_key,
     )
     llm = get_llm_provider(effective_settings)
     fallback_used = False
@@ -261,6 +282,98 @@ def studio_voice_to_text(
     except Exception:
         text = "Космический паркур с чекпоинтами"
     return {"text": text, "audio_saved": False}
+
+
+class CallAssistantMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=600)
+
+
+class CallAssistantRequest(BaseModel):
+    mode: Literal["create", "pick"] = "create"
+    messages: list[CallAssistantMessage] = Field(min_length=1, max_length=12)
+    catalog_summary: list[dict[str, str]] = Field(default_factory=list, max_length=40)
+
+
+@router.post("/studio/assistant")
+def studio_call_assistant(
+    body: CallAssistantRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    last_text = body.messages[-1].content
+    sanitized = sanitize_user_input(last_text)
+    dynamic_banned = [w.word.lower() for w in db.scalars(select(BannedWord)).all()]
+    mod = get_moderation_provider(settings)
+    if (
+        mod.check_text(sanitized.cleaned_text).verdict == "block"
+        or any(w in sanitized.cleaned_text.lower() for w in dynamic_banned)
+    ):
+        return {
+            "reply": "Давай придумаем безопасную детскую игру — про космос, ферму, гонки, клинику или добрых роботов!",
+            "ready_to_build": False,
+            "template_hint": "arcade",
+            "recommended_ids": [],
+            "quick_replies": [
+                "Аркада с БПЛА и боссом",
+                "Уютная ферма с урожаем",
+                "Гонки со сборкой машин",
+            ],
+            "provider": "safety",
+        }
+
+    llm = get_llm_provider(settings)
+    assist_fn = getattr(llm, "assist_call", None)
+    if callable(assist_fn):
+        try:
+            clean_msgs = [
+                {
+                    "role": m.role,
+                    "content": sanitize_user_input(m.content).cleaned_text,
+                }
+                for m in body.messages
+            ]
+            return assist_fn(body.mode, clean_msgs, body.catalog_summary)
+        except Exception:
+            pass
+
+    user_turns = sum(1 for m in body.messages if m.role == "user")
+    if body.mode == "pick":
+        return {
+            "reply": f"Нашла отличные игры по запросу «{sanitized.cleaned_text[:60]}». Посмотри подборку ниже или уточни жанр!",
+            "ready_to_build": False,
+            "template_hint": "arcade",
+            "recommended_ids": [item.get("id", "") for item in body.catalog_summary[:3] if item.get("id")],
+            "quick_replies": ["Хочу с мемами", "Экшен и боссы", "Спокойная ферма"],
+            "provider": "mock",
+        }
+
+    if user_turns <= 1:
+        return {
+            "reply": f"Крутая идея: «{sanitized.cleaned_text[:60]}»! Какой темп сделаем — быстрый экшен с боссами, гонки или спокойную ферму?",
+            "ready_to_build": False,
+            "template_hint": "arcade",
+            "recommended_ids": [],
+            "quick_replies": ["Динамичный экшен с боссами", "Уютная ферма или кликер", "Гонки и тюнинг машин"],
+            "provider": "mock",
+        }
+    if user_turns == 2:
+        return {
+            "reply": "Принял! Добавить в игру популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?",
+            "ready_to_build": False,
+            "template_hint": "arcade",
+            "recommended_ids": [],
+            "quick_replies": ["Да, с мемами и под телефон!", "Классический стиль без мемов", "Максимум уровней"],
+            "provider": "mock",
+        }
+    return {
+        "reply": "Всё понял! Стартую разработку проекта с подходящими ассетами.",
+        "ready_to_build": True,
+        "template_hint": "arcade",
+        "recommended_ids": [],
+        "quick_replies": [],
+        "provider": "mock",
+    }
 
 
 @router.post("/studio/image")
@@ -476,6 +589,36 @@ def edit_game(
         "parent_version_id": new_ver.parent_version_id,
         "manifest": json.loads(new_ver.manifest_json),
     }
+
+
+@router.delete("/games/{game_id}")
+def delete_game(
+    game_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    game = db.get(Game, game_id)
+    if not game:
+        raise HTTPException(status_code=404, detail="Игра не найдена")
+    is_staff = user.role in ("admin", "moderator", "senior_moderator")
+    if not is_staff and game.author_nick != user.nickname:
+        raise HTTPException(
+            status_code=403,
+            detail="Удалять игру может администратор, модератор или автор",
+        )
+    game.current_version_id = None
+    db.flush()
+    db.add(
+        ModerationLog(
+            target_type="game",
+            target_id=game.id,
+            verdict="deleted",
+            reason=f"Удалено пользователем @{user.nickname} ({user.role})",
+        )
+    )
+    db.delete(game)
+    db.commit()
+    return {"deleted": True, "game_id": game_id, "by_role": user.role}
 
 
 @router.post("/games/{game_id}/like")
@@ -979,6 +1122,66 @@ def update_admin_settings(
         "mock_failure_rate": body.mock_failure_rate,
         "daily_ai_limit": body.daily_ai_limit,
     }
+
+
+class AdminUserRoleRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=32)
+    role: Literal[
+        "child_junior",
+        "child_senior",
+        "parent",
+        "moderator",
+        "senior_moderator",
+        "curator",
+        "admin",
+    ]
+
+
+@router.get("/admin/users")
+def list_users_for_admin(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Доступ только для администратора")
+    users = db.scalars(select(User).order_by(User.id.asc())).all()
+    return {
+        "users": [
+            {
+                "nickname": u.nickname,
+                "role": u.role,
+                "coins": u.coins,
+                "daily_ai_used": u.daily_ai_used,
+                "daily_ai_limit": u.daily_ai_limit,
+                "uploads_allowed": bool(u.uploads_allowed),
+            }
+            for u in users
+        ]
+    }
+
+
+@router.post("/admin/users/role")
+def set_user_role_by_admin(
+    body: AdminUserRoleRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Доступ только для администратора")
+    target = db.scalar(select(User).where(User.nickname == body.nickname.strip().lstrip("@")))
+    if not target:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    target.role = body.role
+    db.add(
+        ModerationLog(
+            target_type="user",
+            target_id=target.nickname,
+            verdict="role_updated",
+            reason=f"Роль @{target.nickname} изменена на {body.role} админом @{user.nickname}",
+        )
+    )
+    db.commit()
+    return {"nickname": target.nickname, "role": target.role}
 
 
 # ---------------- PARENT DEMO ----------------
