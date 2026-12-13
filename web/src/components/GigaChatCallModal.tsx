@@ -34,7 +34,7 @@ import {
 } from '../data/customScripts';
 import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
-export type GigaChatCallMode = 'create' | 'pick';
+export type GigaChatCallMode = 'create' | 'pick' | 'edit';
 
 interface GigaChatCallModalProps {
   open: boolean;
@@ -42,9 +42,11 @@ interface GigaChatCallModalProps {
   games: CatalogGame[];
   currentNick: string;
   activeSkin: HeroSkin;
+  editingGame?: CatalogGame | null;
   onClose: () => void;
   onPickGame: (game: CatalogGame) => void;
   onPublishCreatedGame: (game: CatalogGame, openInStudio?: boolean) => void;
+  onApplyEditedGame?: (game: CatalogGame) => void;
 }
 
 interface SpeechRecLike {
@@ -93,14 +95,9 @@ function matchGamesFromCatalog(query: string, games: CatalogGame[]): CatalogGame
 
 function detectTemplateFromAnswers(idea: string, pace: string): GameTemplate {
   const s = `${idea} ${pace}`.toLowerCase();
-  if (/тюнинг|одевал|образ|стиль/.test(s)) return 'dressup';
-  if (/ферм|hay|строй|гряд|оранж/.test(s)) return 'builder';
   if (/врач|клиник|зуб|дантист/.test(s)) return 'clinic';
-  if (/кликер|тап|пекар|кофей|бул/.test(s)) return 'clicker';
-  if (/монорельс|сабвей/.test(s)) return 'runner';
-  if (/3 в ряд|три в ряд|слиян/.test(s)) return 'merge';
-  if (/квест|загад|шифр|истор|перепис/.test(s)) return 'quest';
-  // Любые нестандартные/экшен/тактические/спортивные/гоночные запросы идут через гибкий движок SberScript (custom)
+  if (/одевал|тюнинг авто|сборка машины/.test(s)) return 'dressup';
+  // Практически все игры — сюжетные квесты, карты, гонки, шутеры, фермы, RPG, паркур — идут через 2-этапный custom-движок SberScript
   return 'custom';
 }
 
@@ -161,9 +158,11 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   games,
   currentNick,
   activeSkin,
+  editingGame = null,
   onClose,
   onPickGame,
   onPublishCreatedGame,
+  onApplyEditedGame,
 }) => {
   const [mode, setMode] = useState<GigaChatCallMode>(initialMode);
   const [step, setStep] = useState<'ask_idea' | 'clarify_1' | 'clarify_2' | 'building' | 'done'>('ask_idea');
@@ -248,11 +247,13 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     setOrbPulse('speaking');
 
     const welcome =
-      targetMode === 'create'
-        ? 'Привет! Я ГигаЧат. Расскажи голосом или текстом, какую игру придумаем — уточню 1–2 детали и сразу запущу сборку!'
-        : 'Привет! Скажи, во что хочется поиграть: мемы, ферма как Hay Day, гонки, клиника или экшен с БПЛА — сразу подберу из каталога!';
+      targetMode === 'edit'
+        ? `На связи для доработки «${editingGame?.title ?? 'игры'}»! Нажми на зелёный круг и скажи голосом или напиши, какие детали добавить — аптечки, босса, диалоги, новых врагов или скорость.`
+        : targetMode === 'create'
+          ? 'Привет! Я ГигаЧат. Расскажи голосом или текстом, какую игру придумаем — уточню 1–2 детали и сразу запущу сборку!'
+          : 'Привет! Скажи, во что хочется поиграть: мемы, ферма как Hay Day, гонки, клиника или экшен с БПЛА — сразу подберу из каталога!';
 
-    const localSaved = loadStoredHistory(targetMode);
+    const localSaved = targetMode === 'edit' ? [] : loadStoredHistory(targetMode);
     if (localSaved.length > 0) {
       setChatHistory(localSaved);
       const lastAssistant = [...localSaved].reverse().find((m) => m.role === 'assistant');
@@ -265,12 +266,12 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
         timestamp: nowTimeStr(),
       };
       setChatHistory([initialEntry]);
-      saveStoredHistory(targetMode, [initialEntry]);
+      if (targetMode !== 'edit') saveStoredHistory(targetMode, [initialEntry]);
       setAssistantSpeech(welcome);
       speakBrowserVoice(welcome);
     }
 
-    if (localSaved.length === 0) {
+    if (localSaved.length === 0 && targetMode !== 'edit') {
       const remoteHist = await apiClient.fetchAssistantHistory(targetMode, currentNick);
       if (remoteHist && remoteHist.length > 0) {
         const mapped: ChatEntry[] = remoteHist.map((h) => ({
@@ -332,9 +333,11 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     setBuildPercent(0);
     setBuildStageIndex(0);
     const freshMsg =
-      mode === 'create'
-        ? 'Начинаем новый чат! Назови идею игры, и я быстро соберу проект.'
-        : 'История очищена! Напиши, какую игру подобрать из каталога.';
+      mode === 'edit'
+        ? `Опишите голосом или текстом, что добавить или поменять в «${editingGame?.title ?? 'игре'}».`
+        : mode === 'create'
+          ? 'Начинаем новый чат! Назови идею игры, и я быстро соберу проект.'
+          : 'История очищена! Напиши, какую игру подобрать из каталога.';
     const entry: ChatEntry = {
       id: `fresh-${Date.now()}`,
       role: 'assistant',
@@ -411,6 +414,61 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     details: string,
     templateHint?: GameTemplate
   ) => {
+    if (mode === 'edit' && editingGame) {
+      setStep('building');
+      setOrbPulse('thinking');
+      setBuildStageIndex(0);
+      setBuildPercent(25);
+      setBuildSourceLabel('Анализ текущих скриптов игры…');
+      const editInstruction = `${fullIdea}${details ? `. ${details}` : ''}`.trim();
+      const startEditMsg = `Обновляю «${editingGame.title}»: добавляю «${editInstruction}»…`;
+      setAssistantSpeech(startEditMsg);
+      speakBrowserVoice(startEditMsg);
+
+      setBuildStageIndex(1);
+      setBuildPercent(55);
+      setBuildSourceLabel('GigaChat-2-Pro обновляет код SberScript и карту…');
+      const editRes = await apiClient.editCustomGame(editingGame.manifest, editInstruction, currentNick);
+      const nextManifest =
+        editRes?.status === 'ok' && editRes.manifest && validateManifest(editRes.manifest).valid
+          ? editRes.manifest
+          : {
+              ...editingGame.manifest,
+              custom: editingGame.manifest.custom
+                ? {
+                    ...editingGame.manifest.custom,
+                    description: `${editingGame.manifest.custom.description} · + ${editInstruction.slice(0, 60)}`,
+                    code: `// Добавлено пользователем: ${editInstruction}\n${editingGame.manifest.custom.code}`,
+                  }
+                : undefined,
+            };
+
+      setBuildStageIndex(2);
+      setBuildPercent(82);
+      setBuildSourceLabel('Сохранение новой версии игры…');
+      const savedVer = await apiClient.editGame(editingGame.id, nextManifest, currentNick);
+      const updatedGame: CatalogGame = {
+        ...editingGame,
+        version: savedVer?.version || editingGame.version,
+        updatedAt: 'только что',
+        manifest: nextManifest,
+      };
+      setBuildStageIndex(3);
+      setBuildPercent(100);
+      setBuildSourceLabel(editRes?.status === 'ok' ? 'GigaChat SberScript v6' : 'Локальное сохранение');
+      soundFx.win();
+      setCreatedGame(updatedGame);
+      setStep('done');
+      setSessionMessages([]);
+      setOrbPulse('speaking');
+      const doneEditMsg = `Готово (100%)! В игру «${updatedGame.title}» добавлены твои правки (${updatedGame.version}).`;
+      setAssistantSpeech(doneEditMsg);
+      appendHistory([{ role: 'assistant', content: doneEditMsg }]);
+      speakBrowserVoice(doneEditMsg);
+      onApplyEditedGame?.(updatedGame);
+      return;
+    }
+
     setStep('building');
     setOrbPulse('thinking');
     setBuildStageIndex(0);
@@ -458,13 +516,13 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
         ? RACING_CUSTOM_CONFIG
         : /футбол|мяч|стадион|вратар/.test(lower)
           ? FOOTBALL_CUSTOM_CONFIG
-          : /контр|контер|страйк|cs|даст|dust|лазертаг|такти|спецназ/.test(lower)
-            ? TACTICAL_CUSTOM_CONFIG
-            : /майнкрафт|шахт|крафт|копа|алмаз|блок/.test(lower)
-              ? MINECRAFT_CUSTOM_CONFIG
-              : /бравл|brawl|кристалл|арен/.test(lower)
-                ? BRAWL_CUSTOM_CONFIG
-                : ARCADE_CUSTOM_CONFIG;
+          : /майнкрафт|шахт|крафт|копа|алмаз|блок/.test(lower)
+            ? MINECRAFT_CUSTOM_CONFIG
+            : /бравл|brawl|кристалл|арен/.test(lower)
+              ? BRAWL_CUSTOM_CONFIG
+              : /косм|звёзд|звезд|нло|метеор|перехват|галакт/.test(lower)
+                ? ARCADE_CUSTOM_CONFIG
+                : TACTICAL_CUSTOM_CONFIG;
 
     const cleanTitleBase = cleanIdea
       .replace(/^(?:сделай|создай|придумай|напиши|хочу|давай)\s+/i, '')
@@ -700,6 +758,12 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     if (step === 'ask_idea') setIdeaText(text);
     else if (step === 'clarify_1') setPaceAnswer(text);
     else if (step === 'clarify_2') setDetailsAnswer(text);
+
+    if (mode === 'edit' && editingGame) {
+      setAssistantBusy(false);
+      await launchDevelopment(text, '', '', 'custom');
+      return;
+    }
 
     // Если пользователь прямо просит сразу запускать или отвечает на 2-й уточняющий вопрос — стартуем сборку!
     const forceBuildNow =
@@ -1027,6 +1091,22 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
             >
               Подобрать
             </button>
+            {editingGame && (
+              <button
+                type="button"
+                onClick={() => {
+                  setViewPane('call');
+                  switchMode('edit');
+                }}
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                  viewPane === 'call' && mode === 'edit'
+                    ? 'bg-[#21A038] text-white'
+                    : 'text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                Доработка: {editingGame.title.slice(0, 22)}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setViewPane((v) => (v === 'assets' ? 'call' : 'assets'))}
@@ -1384,12 +1464,14 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
               </div>
             )}
 
-            {/* Готовая созданная игра */}
+            {/* Готовая созданная / обновлённая игра */}
             {step === 'done' && createdGame && (
               <div className="w-full max-w-[460px] rounded-[16px] bg-[#131A15] border border-[#21A038] p-4 text-center space-y-3">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#21A038]/20 text-[#4ADE80] text-[12px] font-bold">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Игра создана и добавлена в каталог!</span>
+                  <span>
+                    {mode === 'edit' ? 'Изменения применены к игре!' : 'Игра создана и добавлена в каталог!'}
+                  </span>
                 </div>
                 <div className="text-[16px] font-bold text-white">{createdGame.title}</div>
                 <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1397,7 +1479,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
                     type="button"
                     onClick={() => {
                       onClose();
-                      onPickGame(createdGame);
+                      if (mode !== 'edit') onPickGame(createdGame);
                     }}
                     className="px-4 py-2 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[13px] font-bold flex items-center gap-1.5 cursor-pointer"
                   >

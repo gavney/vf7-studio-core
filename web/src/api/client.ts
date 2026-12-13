@@ -221,7 +221,7 @@ export const apiClient = {
   },
 
   async callAssistant(
-    mode: 'create' | 'pick',
+    mode: 'create' | 'pick' | 'edit',
     messages: Array<{ role: 'user' | 'assistant'; content: string }>,
     catalogSummary: Array<{ id: string; title: string; template: string; shortHook: string }>,
     nick = 'kosmokot'
@@ -252,7 +252,7 @@ export const apiClient = {
           }),
         },
         nick,
-        15000
+        25000
       );
     } catch {
       return null;
@@ -260,7 +260,7 @@ export const apiClient = {
   },
 
   async fetchAssistantHistory(
-    mode: 'create' | 'pick',
+    mode: 'create' | 'pick' | 'edit',
     nick = 'kosmokot'
   ): Promise<Array<{ id: number; role: 'user' | 'assistant'; content: string; created_at: string }> | null> {
     try {
@@ -278,7 +278,7 @@ export const apiClient = {
     }
   },
 
-  async clearAssistantHistory(mode: 'create' | 'pick', nick = 'kosmokot'): Promise<boolean> {
+  async clearAssistantHistory(mode: 'create' | 'pick' | 'edit', nick = 'kosmokot'): Promise<boolean> {
     try {
       await requestJson(
         `/studio/assistant/history?mode=${mode}`,
@@ -387,7 +387,27 @@ export const apiClient = {
           body: JSON.stringify({ template, idea }),
         },
         nick,
-        55000
+        180000
+      );
+    } catch {
+      return null;
+    }
+  },
+
+  async editCustomGame(
+    manifest: GameManifest,
+    instruction: string,
+    nick = 'kosmokot'
+  ): Promise<{ status: 'ok' | 'refused'; manifest?: GameManifest; message?: string } | null> {
+    try {
+      return await requestJson<{ status: 'ok' | 'refused'; manifest?: GameManifest; message?: string }>(
+        '/studio/edit-custom',
+        {
+          method: 'POST',
+          body: JSON.stringify({ manifest, instruction }),
+        },
+        nick,
+        150000
       );
     } catch {
       return null;

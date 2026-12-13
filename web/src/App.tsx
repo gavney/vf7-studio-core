@@ -122,6 +122,7 @@ export function App() {
   const [moderationModalOpen, setModerationModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [gigaChatCallMode, setGigaChatCallMode] = useState<GigaChatCallMode | null>(null);
+  const [voiceEditingGame, setVoiceEditingGame] = useState<CatalogGame | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
   const [pendingPinPublish, setPendingPinPublish] = useState<CatalogGame | null>(null);
@@ -559,6 +560,10 @@ export function App() {
                 onToggleLike={handleToggleLike}
                 onRemix={handleRemixGame}
                 onEdit={handleEditGame}
+                onVoiceEdit={(g) => {
+                  setVoiceEditingGame(g);
+                  setGigaChatCallMode('edit');
+                }}
                 onDelete={handleDeleteGame}
                 onRollbackGame={handleUpdateGame}
                 onRewardCoins={(amt) => setCoins((c) => c + amt)}
@@ -785,13 +790,21 @@ export function App() {
         games={games}
         currentNick={currentNick}
         activeSkin={activeSkin}
-        onClose={() => setGigaChatCallMode(null)}
+        editingGame={voiceEditingGame}
+        onClose={() => {
+          setGigaChatCallMode(null);
+          setVoiceEditingGame(null);
+        }}
         onPickGame={handlePlayGame}
         onPublishCreatedGame={(created, openInStudio) => {
           handlePublishGame(created);
           if (openInStudio) {
             handleEditGame(created);
           }
+        }}
+        onApplyEditedGame={(updated) => {
+          handleUpdateGame(updated);
+          setVoiceEditingGame(updated);
         }}
       />
 

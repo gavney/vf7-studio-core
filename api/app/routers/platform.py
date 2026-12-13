@@ -306,6 +306,52 @@ def studio_generate(
     }
 
 
+class EditCustomRequest(BaseModel):
+    manifest: GameManifest
+    instruction: str = Field(min_length=2, max_length=600)
+
+
+@router.post("/studio/edit-custom")
+def studio_edit_custom_game(
+    body: EditCustomRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    sanitized = sanitize_user_input(body.instruction)
+    dynamic_banned = [w.word.lower() for w in db.scalars(select(BannedWord)).all()]
+    mod = get_moderation_provider(settings)
+    if (
+        mod.check_text(sanitized.cleaned_text).verdict == "block"
+        or any(w in sanitized.cleaned_text.lower() for w in dynamic_banned)
+    ):
+        return {
+            "status": "refused",
+            "message": "Давай добавим в игру только безопасные детали и механики.",
+        }
+
+    llm = get_llm_provider(settings)
+    edit_fn = getattr(llm, "edit_custom_game", None)
+    try:
+        if callable(edit_fn):
+            updated = edit_fn(body.manifest, sanitized.cleaned_text)
+        else:
+            from app.providers.mock import MockLlmProvider
+            updated = MockLlmProvider().edit_custom_game(body.manifest, sanitized.cleaned_text)
+    except Exception:
+        from app.providers.mock import MockLlmProvider
+        updated = MockLlmProvider().edit_custom_game(body.manifest, sanitized.cleaned_text)
+
+    reachable, reach_msg = verify_game_reachability(updated)
+    if not reachable:
+        raise HTTPException(status_code=400, detail=reach_msg)
+    return {
+        "status": "ok",
+        "manifest": updated.model_dump(by_alias=True),
+        "reachability_message": reach_msg,
+    }
+
+
 @router.post("/studio/voice-mock")
 def studio_voice_to_text(
     settings: Settings = Depends(get_settings),
@@ -324,14 +370,14 @@ class CallAssistantMessage(BaseModel):
 
 
 class CallAssistantRequest(BaseModel):
-    mode: Literal["create", "pick"] = "create"
+    mode: Literal["create", "pick", "edit"] = "create"
     messages: list[CallAssistantMessage] = Field(min_length=1, max_length=12)
     catalog_summary: list[dict[str, str]] = Field(default_factory=list, max_length=40)
 
 
 @router.get("/studio/assistant/history")
 def get_assistant_history(
-    mode: Literal["create", "pick"] | None = None,
+    mode: Literal["create", "pick", "edit"] | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -357,7 +403,7 @@ def get_assistant_history(
 
 @router.delete("/studio/assistant/history")
 def clear_assistant_history(
-    mode: Literal["create", "pick"] | None = None,
+    mode: Literal["create", "pick", "edit"] | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -388,15 +434,11 @@ def studio_call_assistant(
         or any(w in sanitized.cleaned_text.lower() for w in dynamic_banned)
     ):
         return {
-            "reply": "Давай придумаем безопасную детскую игру — про космос, ферму, гонки, клинику или добрых роботов!",
+            "reply": "Давай сформулируем игровую идею без запрещённых тем — сделаем крутую 2D-игру с картой, сюжетом или боями!",
             "ready_to_build": False,
-            "template_hint": "arcade",
+            "template_hint": "custom",
             "recommended_ids": [],
-            "quick_replies": [
-                "Аркада с БПЛА и боссом",
-                "Уютная ферма с урожаем",
-                "Гонки со сборкой машин",
-            ],
+            "quick_replies": [],
             "provider": "safety",
         }
 
@@ -436,16 +478,27 @@ def studio_call_assistant(
             pass
 
     user_turns = sum(1 for m in body.messages if m.role == "user")
+    if body.mode == "edit":
+        return _save_pair(
+            {
+                "reply": f"Принял правку: «{sanitized.cleaned_text[:60]}»! Обновляю твою JS-игру на SberScript.",
+                "ready_to_build": True,
+                "template_hint": "custom",
+                "recommended_ids": [],
+                "quick_replies": [],
+                "provider": "mock",
+            }
+        )
     if body.mode == "pick":
         return _save_pair(
             {
                 "reply": f"Нашла отличные игры по запросу «{sanitized.cleaned_text[:60]}». Посмотри подборку ниже или уточни жанр!",
                 "ready_to_build": False,
-                "template_hint": "arcade",
+                "template_hint": "custom",
                 "recommended_ids": [
                     item.get("id", "") for item in body.catalog_summary[:3] if item.get("id")
                 ],
-                "quick_replies": ["Хочу с мемами", "Экшен и боссы", "Спокойная ферма"],
+                "quick_replies": [],
                 "provider": "mock",
             }
         )
@@ -453,38 +506,30 @@ def studio_call_assistant(
     if user_turns <= 1:
         return _save_pair(
             {
-                "reply": f"Крутая идея: «{sanitized.cleaned_text[:60]}»! Какой темп сделаем — быстрый экшен с боссами, гонки или спокойную ферму?",
+                "reply": f"Крутая идея: «{sanitized.cleaned_text[:60]}»! Какую карту (обычную или большую с камерой), сюжетные диалоги и врагов добавим?",
                 "ready_to_build": False,
-                "template_hint": "arcade",
+                "template_hint": "custom",
                 "recommended_ids": [],
-                "quick_replies": [
-                    "Динамичный экшен с боссами",
-                    "Уютная ферма или кликер",
-                    "Гонки и тюнинг машин",
-                ],
+                "quick_replies": [],
                 "provider": "mock",
             }
         )
     if user_turns == 2:
         return _save_pair(
             {
-                "reply": "Принял! Добавить в игру популярные мемы (Лёня, 67, Могну, Чиназес) и кнопки управления для телефона?",
+                "reply": "Понял! Добавить несколько уровней, ветвление диалогов или босса в финале?",
                 "ready_to_build": False,
-                "template_hint": "arcade",
+                "template_hint": "custom",
                 "recommended_ids": [],
-                "quick_replies": [
-                    "Да, с мемами и под телефон!",
-                    "Классический стиль без мемов",
-                    "Максимум уровней",
-                ],
+                "quick_replies": [],
                 "provider": "mock",
             }
         )
     return _save_pair(
         {
-            "reply": "Всё понял! Стартую разработку проекта с подходящими ассетами.",
+            "reply": "Всё понял! Стартую двухэтапную разработку игры.",
             "ready_to_build": True,
-            "template_hint": "arcade",
+            "template_hint": "custom",
             "recommended_ids": [],
             "quick_replies": [],
             "provider": "mock",

@@ -13,7 +13,7 @@ import { PlayableGameStage } from './PlayableGameStage';
 import { MasterLevelEditor } from './MasterLevelEditor';
 import { BlocklyRulesEditor } from './BlocklyRulesEditor';
 import { createStarterArcadeWorld } from './ProArcadeEditor';
-import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG } from '../data/customScripts';
+import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG, TACTICAL_CUSTOM_CONFIG } from '../data/customScripts';
 
 interface StudioViewProps {
   currentNick: string;
@@ -80,7 +80,7 @@ const PRESET_IDEAS: Array<{
 ];
 
 const BANNED_PATTERN =
-  /(\+7|8\d{10}|http|www\.|@|казино|ставк|оружи|убий|кров)/i;
+  /(\+7|8\d{10}|http|www\.|@|казино|ставк|порно|наркот|суицид)/i;
 
 export const StudioView: React.FC<StudioViewProps> = ({
   currentNick,
@@ -232,34 +232,13 @@ export const StudioView: React.FC<StudioViewProps> = ({
     const lower = prompt.toLowerCase();
     const detectedTemplate: GameTemplate =
       forcedTemplate ??
-      (/кастом|скрипт|js|гон|дрифт|футбол|змейк|арканоид/.test(lower)
-        ? 'custom'
-        : lower.includes('шутер') || lower.includes('босс') || lower.includes('драк') || lower.includes('аркад')
-          ? 'arcade'
-        : lower.includes('врач') || lower.includes('клиник') || lower.includes('доктор') || lower.includes('зуб')
+      (/врач|клиник|доктор|дантист|больниц/.test(lower)
         ? 'clinic'
-        : lower.includes('construct') || lower.includes('конструкт') || lower.includes('батут')
-        ? 'construct'
-        : lower.includes('кликер') || lower.includes('тап') || lower.includes('заряд')
-        ? 'clicker'
-        : lower.includes('бег') || lower.includes('забег') || lower.includes('рельс')
-        ? 'runner'
-        : lower.includes('пар') || lower.includes('сортир')
-        ? 'match'
-        : lower.includes('образ') || lower.includes('одеж') || lower.includes('костюм')
+        : /одевал|костюм|тюнинг авто|сборка машины/.test(lower)
         ? 'dressup'
-        : lower.includes('строй') || lower.includes('аванпост') || lower.includes('город')
-        ? 'builder'
-        : lower.includes('слиян') ||
-          lower.includes('кристал') ||
-          lower.includes('оранжер')
-        ? 'merge'
-        : lower.includes('квест') ||
-          lower.includes('карт') ||
-          lower.includes('ключ') ||
-          lower.includes('пекар')
-        ? 'quest'
-        : 'obby');
+        : /три в ряд|3 в ряд|найди пар/.test(lower)
+        ? 'match'
+        : 'custom');
 
     // Пробуем получить манифест от FastAPI-бэкенда; при его отсутствии работает локальный генератор
     const remote = await apiClient.generateGame(detectedTemplate, prompt, currentNick);
@@ -330,7 +309,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
             ? {
                 custom: /гон|машин|дрифт|трек|авто/.test(lower)
                   ? RACING_CUSTOM_CONFIG
-                  : ARCADE_CUSTOM_CONFIG,
+                  : /косм|звёзд|звезд|нло|метеор|перехват|галакт/.test(lower)
+                    ? ARCADE_CUSTOM_CONFIG
+                    : TACTICAL_CUSTOM_CONFIG,
               }
             : {}),
           ...(detectedTemplate === 'obby'

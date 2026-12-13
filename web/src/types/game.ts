@@ -309,6 +309,7 @@ export interface CustomGameConfig {
   controlsHint: string;
   touchPreset: 'racing' | 'dpad' | 'arcade' | 'pointer' | 'click';
   assetsUsed?: string[];
+  worldData?: Record<string, unknown>;
   code: string;
 }
 

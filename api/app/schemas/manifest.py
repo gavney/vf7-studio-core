@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -674,6 +674,7 @@ class CustomWorld(BaseModel):
     assets_used: list[str] = Field(
         default_factory=list, alias="assetsUsed", max_length=24
     )
+    world_data: dict[str, Any] | None = Field(default=None, alias="worldData")
     code: str = Field(min_length=20, max_length=28000)
 
     model_config = {"populate_by_name": True}

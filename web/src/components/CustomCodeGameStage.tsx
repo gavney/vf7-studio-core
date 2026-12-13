@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, Play, RotateCcw, Trophy } from 'lucide-react';
+import { Code2, Mic, Play, RotateCcw, Trophy } from 'lucide-react';
 import type { AchievementDef, CustomGameConfig } from '../types/game';
 import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
@@ -10,6 +10,7 @@ interface CustomCodeGameStageProps {
   onUnlockAchievement?: (ach: AchievementDef) => void;
   onWin?: (score: number) => void;
   onUpdateCode?: (nextCode: string) => void;
+  onVoiceEdit?: () => void;
 }
 
 const UNSAFE_PATTERNS = [
@@ -27,8 +28,13 @@ const UNSAFE_PATTERNS = [
   'https://',
 ];
 
-function buildSandboxHtml(userCode: string, origin: string): string {
+function buildSandboxHtml(
+  userCode: string,
+  origin: string,
+  worldData?: Record<string, unknown> | null
+): string {
   const safeEncodedCode = JSON.stringify(userCode);
+  const safeWorldJson = JSON.stringify(worldData ?? null);
   const urlMap: Record<string, string> = {};
   for (const item of ASSETS_CATALOG) {
     urlMap[item.id] = `${origin}${item.url}`;
@@ -75,7 +81,98 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     Shift: false,
     ' ': false,
   });
-  const mouse = { x: 400, y: 240, down: false, clicked: false, leftClicked: false };
+  const mouse = { x: 400, y: 240, worldX: 400, worldY: 240, down: false, clicked: false, leftClicked: false };
+  const WORLD_DATA = ${safeWorldJson};
+  let camX = 0, camY = 0, worldW = 800, worldH = 480, worldSpaceActive = false;
+  let activeDialogueId = null;
+  let dialogueBtnRects = [];
+  const storyFlags = Object.create(null);
+  const inventory = [];
+  const relations = Object.create(null);
+  function syncMouseWorld() {
+    mouse.worldX = mouse.x + camX;
+    mouse.worldY = mouse.y + camY;
+  }
+  function applyDialogueChoice(ch) {
+    if (!ch) { activeDialogueId = null; return; }
+    const eff = ch.effects || {};
+    if (typeof eff.setFlag === 'string' && eff.setFlag) storyFlags[eff.setFlag] = true;
+    if (Array.isArray(eff.setFlags)) eff.setFlags.forEach(function (fl) { if (fl) storyFlags[fl] = true; });
+    if (typeof eff.giveItem === 'string' && eff.giveItem && inventory.indexOf(eff.giveItem) === -1) {
+      inventory.push(eff.giveItem);
+      spawnFloatingText('+ ' + eff.giveItem, 400, 120, '#4ADE80');
+      playSound('pickup');
+    }
+    if (eff.relation && typeof eff.relation === 'object') {
+      Object.keys(eff.relation).forEach(function (k) {
+        relations[k] = (relations[k] || 0) + Number(eff.relation[k] || 0);
+      });
+    }
+    if (typeof eff.heal === 'number' && eff.heal) api.dialogueHeal = (api.dialogueHeal || 0) + Number(eff.heal);
+    if (typeof eff.rewardScore === 'number' && eff.rewardScore) api.dialogueScoreDelta = (api.dialogueScoreDelta || 0) + Number(eff.rewardScore);
+    if (eff.openZone) storyFlags['zone:' + String(eff.openZone)] = true;
+    if (eff.startLevel) api.pendingLevel = eff.startLevel;
+    api.lastDialogueEffect = eff;
+    activeDialogueId = ch.next && WORLD_DATA && WORLD_DATA.dialogues && WORLD_DATA.dialogues[ch.next] ? ch.next : null;
+    if (!activeDialogueId) playSound('pickup');
+  }
+  function drawDialogueOverlay() {
+    dialogueBtnRects = [];
+    if (!activeDialogueId || !WORLD_DATA || !WORLD_DATA.dialogues) return;
+    const node = WORLD_DATA.dialogues[activeDialogueId];
+    if (!node) { activeDialogueId = null; return; }
+    const choices = Array.isArray(node.choices) ? node.choices.slice(0, 4) : [];
+    const boxH = choices.length > 2 ? 182 : choices.length > 0 ? 150 : 122;
+    const bx = 24, by = 480 - boxH - 12, bw = 752;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 16, 13, 0.94)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, boxH, 12); ctx.fill();
+    ctx.strokeStyle = '#21A038';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#4ADE80';
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(String(node.speaker || 'Персонаж'), bx + 16, by + 24);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = '500 14px system-ui, sans-serif';
+    const words = String(node.text || '').split(/\s+/);
+    let line = '', ty = by + 46;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > bw - 34 && line) {
+        ctx.fillText(line, bx + 16, ty);
+        line = words[i];
+        ty += 19;
+      } else {
+        line = test;
+      }
+    }
+    if (line) ctx.fillText(line, bx + 16, ty);
+    if (choices.length > 0) {
+      const cols = choices.length > 2 ? 2 : choices.length;
+      const cw = (bw - 32 - (cols - 1) * 8) / cols;
+      const startY = by + boxH - (choices.length > 2 ? 72 : 42);
+      for (let idx = 0; idx < choices.length; idx++) {
+        const col = idx % cols, row = Math.floor(idx / cols);
+        const cx = bx + 16 + col * (cw + 8), cy = startY + row * 32, chH = 27;
+        const hovered = mouse.x >= cx && mouse.x <= cx + cw && mouse.y >= cy && mouse.y <= cy + chH;
+        ctx.fillStyle = hovered ? 'rgba(33, 160, 56, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+        ctx.strokeStyle = hovered ? '#4ADE80' : 'rgba(255, 255, 255, 0.2)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(cx, cy, cw, chH, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText('[' + (idx + 1) + '] ' + String(choices[idx].text || '').slice(0, 46), cx + 10, cy + 17);
+        dialogueBtnRects.push({ x: cx, y: cy, w: cw, h: chH, choice: choices[idx] });
+      }
+    } else {
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '500 11.5px system-ui, sans-serif';
+      ctx.fillText('Нажми Space / клик для продолжения', bx + 16, by + boxH - 14);
+    }
+    ctx.restore();
+  }
   function setKeyState(k, down) {
     keys[k] = down;
     const low = k.toLowerCase();
@@ -457,9 +554,71 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   const api = {
     width: 800,
     height: 480,
+    worldWidth: 800,
+    worldHeight: 480,
     time: 0,
+    world: WORLD_DATA || {},
+    storyFlags: storyFlags,
+    inventory: inventory,
+    relations: relations,
+    pendingLevel: null,
+    lastDialogueEffect: null,
+    dialogueScoreDelta: 0,
+    dialogueHeal: 0,
     keys: keys,
     mouse: mouse,
+    setCamera: function (x, y, ww, wh) {
+      if (typeof ww === 'number' && ww >= 800) { worldW = ww; api.worldWidth = ww; }
+      if (typeof wh === 'number' && wh >= 480) { worldH = wh; api.worldHeight = wh; }
+      camX = Math.max(0, Math.min(Math.max(0, worldW - 800), Number(x) || 0));
+      camY = Math.max(0, Math.min(Math.max(0, worldH - 480), Number(y) || 0));
+      syncMouseWorld();
+    },
+    followCamera: function (ent, ww, wh) {
+      if (!ent) return;
+      if (typeof ww === 'number' && ww >= 800) { worldW = ww; api.worldWidth = ww; }
+      if (typeof wh === 'number' && wh >= 480) { worldH = wh; api.worldHeight = wh; }
+      const ex = (Number(ent.x) || 0) + (Number(ent.w) || 32) / 2;
+      const ey = (Number(ent.y) || 0) + (Number(ent.h) || 32) / 2;
+      api.setCamera(ex - 400, ey - 240, worldW, worldH);
+    },
+    beginWorld: function () {
+      if (!worldSpaceActive) {
+        ctx.save();
+        ctx.translate(-camX, -camY);
+        worldSpaceActive = true;
+      }
+    },
+    endWorld: function () {
+      if (worldSpaceActive) {
+        ctx.restore();
+        worldSpaceActive = false;
+      }
+    },
+    startDialogue: function (nodeId) {
+      if (nodeId && WORLD_DATA && WORLD_DATA.dialogues && WORLD_DATA.dialogues[nodeId]) {
+        activeDialogueId = nodeId;
+        playSound('pickup');
+        return true;
+      }
+      return false;
+    },
+    isDialogueOpen: function () {
+      return Boolean(activeDialogueId);
+    },
+    closeDialogue: function () {
+      activeDialogueId = null;
+    },
+    consumeDialogueScore: function () {
+      const v = api.dialogueScoreDelta || 0;
+      api.dialogueScoreDelta = 0;
+      return v;
+    },
+    consumePendingLevel: function () {
+      const v = api.pendingLevel;
+      api.pendingLevel = null;
+      return v;
+    },
     assets: [],
     entities: [],
     removeAsset: function () {},
@@ -551,10 +710,18 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     drawTileMap: function (rows, tileSize, mapping, floorTex) {
       const ts = tileSize || 40;
       const isObjArray = Array.isArray(rows) && rows.length > 0 && typeof rows[0] === 'object' && rows[0] !== null && !Array.isArray(rows[0]);
+      let mapCols = 20, mapRows = 12;
+      if (!isObjArray && Array.isArray(rows) && rows.length > 0) {
+        mapRows = rows.length;
+        const firstRow = rows[0];
+        mapCols = Array.isArray(firstRow) ? firstRow.length : String(firstRow || '').length;
+      }
+      const fullW = Math.max(800, worldW, mapCols * ts);
+      const fullH = Math.max(480, worldH, mapRows * ts);
       if (typeof floorTex === 'string') {
-        drawTexture(floorTex, 0, 0, 800, 480, Math.max(48, ts * 2));
+        drawTexture(floorTex, 0, 0, fullW, fullH, Math.max(48, ts * 2));
       } else if (floorTex !== false && !isObjArray) {
-        drawTexture('tex-sand', 0, 0, 800, 480, Math.max(48, ts * 2));
+        drawTexture('tex-sand', 0, 0, fullW, fullH, Math.max(48, ts * 2));
       }
       if (!Array.isArray(rows)) return;
       const mapCfg = mapping || {};
@@ -632,7 +799,7 @@ function buildSandboxHtml(userCode: string, origin: string): string {
       const ew = ent.w || ent.width || 30;
       const eh = ent.h || ent.height || 30;
       const list = Array.isArray(walls) ? walls : [];
-      const bnd = bounds || { x: 0, y: 0, w: 800, h: 480 };
+      const bnd = bounds || { x: 0, y: 0, w: worldW, h: worldH };
       ent.grounded = false;
       ent.hitWall = false;
       const overlaps = (nx, ny) => {
@@ -694,7 +861,7 @@ function buildSandboxHtml(userCode: string, origin: string): string {
         b.x += bxVel * stepDt;
         b.y += byVel * stepDt;
         if (b.life != null) b.life -= stepDt;
-        if (b.x < -20 || b.x > 820 || b.y < -20 || b.y > 500 || (b.life != null && b.life <= 0)) {
+        if (b.x < -20 || b.x > worldW + 20 || b.y < -20 || b.y > worldH + 20 || (b.life != null && b.life <= 0)) {
           bullets.splice(i, 1);
           continue;
         }
@@ -875,9 +1042,10 @@ function buildSandboxHtml(userCode: string, origin: string): string {
       ctx.stroke();
       ctx.restore();
     },
-    drawMinimap: function (x, y, w, h, walls, entities, player) {
+    drawMinimap: function (x, y, w, h, walls, entities, player, mapW, mapH) {
       const mw = w || 128, mh = h || 76;
-      const sx = mw / 800, sy = mh / 480;
+      const sx = mw / Math.max(800, mapW || worldW || 800);
+      const sy = mh / Math.max(480, mapH || worldH || 480);
       ctx.save();
       ctx.fillStyle = 'rgba(10, 15, 13, 0.78)';
       ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
@@ -1124,6 +1292,20 @@ function buildSandboxHtml(userCode: string, origin: string): string {
   };
 
   window.addEventListener('keydown', function (e) {
+    if (activeDialogueId && WORLD_DATA && WORLD_DATA.dialogues && WORLD_DATA.dialogues[activeDialogueId]) {
+      const node = WORLD_DATA.dialogues[activeDialogueId];
+      const choices = Array.isArray(node.choices) ? node.choices : [];
+      if (e.key >= '1' && e.key <= '4') {
+        const idx = Number(e.key) - 1;
+        if (choices[idx]) { applyDialogueChoice(choices[idx]); e.preventDefault(); return; }
+      }
+      if (e.key === 'Escape') { activeDialogueId = null; e.preventDefault(); return; }
+      if (e.key === 'Enter' || e.code === 'Space') {
+        applyDialogueChoice(choices[0] || null);
+        e.preventDefault();
+        return;
+      }
+    }
     setKeyState(e.key, true);
     if (e.code === 'Space') setKeyState('Space', true);
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
@@ -1144,9 +1326,27 @@ function buildSandboxHtml(userCode: string, origin: string): string {
     if (!r.width || !r.height) return;
     mouse.x = ((e.clientX - r.left) / r.width) * 800;
     mouse.y = ((e.clientY - r.top) / r.height) * 480;
+    syncMouseWorld();
   }
   canvas.addEventListener('pointermove', updateMouse);
-  canvas.addEventListener('pointerdown', function (e) { updateMouse(e); mouse.down = true; mouse.clicked = true; mouse.leftClicked = true; });
+  canvas.addEventListener('pointerdown', function (e) {
+    updateMouse(e);
+    if (activeDialogueId && WORLD_DATA && WORLD_DATA.dialogues && WORLD_DATA.dialogues[activeDialogueId]) {
+      for (let i = 0; i < dialogueBtnRects.length; i++) {
+        const b = dialogueBtnRects[i];
+        if (mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h) {
+          applyDialogueChoice(b.choice);
+          return;
+        }
+      }
+      const node = WORLD_DATA.dialogues[activeDialogueId];
+      if (!Array.isArray(node.choices) || node.choices.length === 0) {
+        activeDialogueId = null;
+        return;
+      }
+    }
+    mouse.down = true; mouse.clicked = true; mouse.leftClicked = true;
+  });
   window.addEventListener('pointerup', function () { mouse.down = false; });
 
   try {
@@ -1173,9 +1373,14 @@ function buildSandboxHtml(userCode: string, origin: string): string {
           shakeMag = 0;
         }
         if (hooks.draw) hooks.draw(api, ctx);
+        if (worldSpaceActive) { ctx.restore(); worldSpaceActive = false; }
+        ctx.save();
+        if (camX || camY) ctx.translate(-camX, -camY);
         stepAndDrawParticles(dt);
         stepAndDrawFloatingTexts(dt);
         ctx.restore();
+        ctx.restore();
+        drawDialogueOverlay();
       } catch (err) {
         stopped = true;
         window.parent.postMessage({ type: 'error', payload: String(err && err.message ? err.message : err) }, '*');
@@ -1202,6 +1407,7 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
   onUnlockAchievement,
   onWin,
   onUpdateCode,
+  onVoiceEdit,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onUnlockRef = useRef(onUnlockAchievement);
@@ -1256,8 +1462,8 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
   const srcDoc = useMemo(() => {
     if (safetyViolation) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return buildSandboxHtml(codeDraft, origin);
-  }, [codeDraft, safetyViolation]);
+    return buildSandboxHtml(codeDraft, origin, config.worldData ?? null);
+  }, [codeDraft, safetyViolation, config.worldData]);
 
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
@@ -1385,6 +1591,16 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
             <span className="text-[11.5px] text-[#A7B8AE] hidden sm:inline">
               {hud.label}
             </span>
+          )}
+          {onVoiceEdit && (
+            <button
+              type="button"
+              onClick={onVoiceEdit}
+              className="h-7 px-2.5 rounded-[7px] bg-[#21A038]/20 hover:bg-[#21A038]/35 border border-[#21A038]/60 text-[11.5px] font-medium text-[#86EFAC] flex items-center gap-1 cursor-pointer"
+            >
+              <Mic className="w-3.5 h-3.5 text-[#4ADE80]" />
+              <span>Редактировать голосом</span>
+            </button>
           )}
           <button
             type="button"

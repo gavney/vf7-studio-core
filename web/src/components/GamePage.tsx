@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Info,
   Maximize2,
+  Mic,
   Minimize2,
   Plus,
   ThumbsDown,
@@ -37,6 +38,7 @@ interface GamePageProps {
   onToggleLike: (id: string) => void;
   onRemix: (game: CatalogGame) => void;
   onEdit: (game: CatalogGame) => void;
+  onVoiceEdit?: (game: CatalogGame) => void;
   onDelete?: (game: CatalogGame) => void;
   onRollbackGame: (game: CatalogGame) => void;
   onRewardCoins: (amount: number) => void;
@@ -69,6 +71,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   onToggleLike,
   onRemix,
   onEdit,
+  onVoiceEdit,
   onDelete,
   onRollbackGame,
   onRewardCoins,
@@ -163,7 +166,7 @@ export const GamePage: React.FC<GamePageProps> = ({
 
   const coverUrl = getGameCoverUrl(game.id);
   const isLiked = likedIds.includes(game.id);
-  const isAuthor = game.authorNick === currentNick;
+  const isAuthor = game.authorNick.replace(/^@/, '') === currentNick.replace(/^@/, '');
   const allowDelete = canDeleteGame(currentRole, game.authorNick, currentNick);
   const placeAchievements = getPlaceAchievements(game);
   const unlockedHereIds = new Set(
@@ -259,6 +262,17 @@ export const GamePage: React.FC<GamePageProps> = ({
           >
             {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
+
+          {isAuthor && game.template === 'custom' && onVoiceEdit && (
+            <button
+              type="button"
+              onClick={() => onVoiceEdit(game)}
+              className="flex h-7 px-2.5 rounded-[8px] bg-[#21A038]/20 hover:bg-[#21A038]/35 border border-[#21A038]/60 text-[12px] font-medium text-[#86EFAC] items-center gap-1 cursor-pointer"
+            >
+              <Mic className="w-3.5 h-3.5 text-[#4ADE80]" />
+              <span className="hidden sm:inline">Редактировать голосом</span>
+            </button>
+          )}
 
           {isAuthor && (
             <button
@@ -466,6 +480,7 @@ export const GamePage: React.FC<GamePageProps> = ({
                 achievements={placeAchievements}
                 onUnlockAchievement={handleUnlockAchievement}
                 fullscreen={fullscreen}
+                onVoiceEdit={isAuthor && game.template === 'custom' && onVoiceEdit ? () => onVoiceEdit(game) : undefined}
                 onWin={() => {
                   apiClient.recordPlay(game.id, true);
                   onRewardCoins(25);

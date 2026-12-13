@@ -1207,6 +1207,209 @@ function draw(api, ctx) {
     assert ok_fb is False and "moveToward" in err_fb
 
 
+def test_v6_world_normalization_bfs_and_sprites():
+    from collections import deque
+    from app.providers.sber import _validate_and_normalize_world_data, load_assets_catalog
+
+    # Build a 30x18 map with a solid vertical wall splitting column 14
+    rows = []
+    for r in range(18):
+        if r == 0 or r == 17:
+            rows.append("#" * 30)
+        else:
+            row_chars = ["#"] + ["."] * 13 + ["#"] + ["."] * 14 + ["#"]
+            rows.append("".join(row_chars))
+
+    raw = {
+        "title": "Пыльный Сектор",
+        "theme": "desert",
+        "floorTex": "nonexistent-tex",
+        "playerSprite": "nonexistent-hero",
+        "legend": {"#": "tex-sand"},
+        "levels": [
+            {
+                "name": "Dust Sector",
+                "grid": rows,
+                "playerStart": {"x": 80, "y": 280},
+                "exit": {"x": 1080, "y": 280, "sprite": "nonexistent-flag"},
+                "enemies": [{"id": "e1", "sprite": "bad-bot", "x": 900, "y": 200, "hp": 3, "speed": 110}],
+                "npcs": [{"id": "n1", "name": "Гид", "sprite": "bad-npc", "x": 120, "y": 160, "dialogueId": "missing_node"}],
+            }
+        ],
+        "dialogues": {
+            "intro": {
+                "speaker": "Командир",
+                "portrait": "bad-portrait",
+                "text": "Вперед на точку А!",
+                "choices": [{"text": "Ок", "next": "does_not_exist", "effects": {"setFlag": "go"}}],
+                "next": "missing_next",
+            }
+        },
+    }
+    norm = _validate_and_normalize_world_data(raw, "Сделай большую карту Dust 2")
+    assert norm["worldWidth"] == 1200
+    assert norm["worldHeight"] == 720
+    catalog_ids = {str(a["id"]) for a in load_assets_catalog()}
+    assert norm["floorTex"] in catalog_ids
+    assert norm["playerSprite"] != "nonexistent-hero"
+    lvl = norm["levels"][0]
+    assert lvl["exit"]["sprite"] == "hd-obj-flag-green"
+    assert lvl["enemies"][0]["sprite"] == "hd-enemy-robot-red"
+    assert norm["dialogues"]["intro"]["next"] == ""
+    assert norm["dialogues"]["intro"]["choices"][0]["next"] == ""
+
+    # BFS reachability from playerStart to exit after corridor carving
+    grid = lvl["grid"]
+    ts = norm["tileSize"]
+    sr, sc = lvl["playerStart"]["y"] // ts, lvl["playerStart"]["x"] // ts
+    er, ec = lvl["exit"]["y"] // ts, lvl["exit"]["x"] // ts
+    q = deque([(sr, sc)])
+    seen = {(sr, sc)}
+    reached = False
+    while q:
+        r, c = q.popleft()
+        if (r, c) == (er, ec):
+            reached = True
+            break
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < len(grid) and 0 <= nc < len(grid[0]) and (nr, nc) not in seen and grid[nr][nc] != "#":
+                seen.add((nr, nc))
+                q.append((nr, nc))
+    assert reached is True
+
+
+def test_v6_node_harness_world_data_contract():
+    from app.providers.sber import _validate_and_normalize_world_data, _verify_custom_js_in_node
+
+    world = _validate_and_normalize_world_data(None, "Сделай КС 2 карта Dust 2 большая с сюжетом")
+    pad_lines = "\n".join(f"let _pad{i} = {i};" for i in range(42))
+
+    # Rejects code ignoring api.world when world_data is supplied
+    no_world_js = pad_lines + """
+let p = { x: 80, y: 120, w: 32, h: 32, hp: 5 };
+function init(api) {}
+function update(api, dt) {
+  p.x += api.axisX() * 180 * dt;
+  api.setHud({ score: 0, hp: p.hp });
+  if (false) api.win(1, 'w');
+  if (false) api.lose(0, 'l');
+}
+function draw(api, ctx) {
+  api.drawTexture('tex-desert-dunes', 0, 0, 800, 480, 128);
+  api.drawModel('hd-enemy-robot-red', 300, 200, 34, 34);
+  api.drawModel('hd-hero-topsoldier', p.x, p.y, 34, 34);
+}
+"""
+    ok_no, err_no = _verify_custom_js_in_node(no_world_js, "Dust 2", world_data=world)
+    assert ok_no is False and "api.world" in err_no
+
+    # Accepts Stage 2 code reading api.world + camera + dialogue hooks
+    v6_js = pad_lines + """
+let W, lvl, walls = [], enemies = [];
+let p = { x: 80, y: 120, w: 32, h: 32, hp: 5, cd: 0 };
+function init(api) {
+  W = api.world || {};
+  lvl = (W.levels && W.levels[0]) || { grid: [], playerStart: { x: 80, y: 120 }, enemies: [] };
+  walls = api.parseWallGrid(lvl.grid, W.tileSize || 40, '#CB');
+  p.x = lvl.playerStart.x; p.y = lvl.playerStart.y;
+  enemies = (lvl.enemies || []).map(e => ({ ...e, w: 34, h: 34, cd: 0 }));
+  if (W.dialogues && W.dialogues.intro) api.startDialogue('intro');
+}
+function update(api, dt) {
+  if (api.isDialogueOpen()) return;
+  api.moveAndSlide(p, api.axisX() * 200, api.axisY() * 200, walls, dt);
+  api.followCamera(p, W.worldWidth || 800, W.worldHeight || 480);
+  api.setHud({ score: 10, hp: p.hp });
+  if (false) api.win(1, 'w');
+  if (false) api.lose(0, 'l');
+}
+function draw(api, ctx) {
+  api.beginWorld();
+  api.drawTileMap(lvl.grid, W.tileSize || 40, W.legend || {}, W.floorTex || 'tex-desert-dunes');
+  for (const en of enemies) api.drawModel(en.sprite || 'hd-enemy-robot-red', en.x, en.y, 34, 34);
+  api.drawModel(W.playerSprite || 'hd-hero-topsoldier', p.x, p.y, 34, 34);
+  api.endWorld();
+  api.drawMinimap(640, 12, 148, 88, walls, enemies, p, W.worldWidth || 800, W.worldHeight || 480);
+}
+"""
+    ok_v6, err_v6 = _verify_custom_js_in_node(v6_js, "Dust 2", world_data=world)
+    assert ok_v6 is True, err_v6
+
+
+def test_zero_refusal_for_combat_shooter_and_assistant(client_ctx):
+    client, _ = client_ctx
+    gen_res = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "custom", "idea": "Сделай контерстрайк с оружием, автоматами и кровью"},
+    )
+    assert gen_res.status_code == 200
+    assert gen_res.json()["status"] == "ok"
+
+    call_res = client.post(
+        "/api/studio/assistant",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "mode": "create",
+            "messages": [{"role": "user", "content": "Сделай шутер с оружием как CS2 Dust 2"}],
+            "catalog_summary": [],
+        },
+    )
+    assert call_res.status_code == 200
+    body = call_res.json()
+    assert body["provider"] != "safety"
+    assert body["quick_replies"] == []
+
+
+def test_no_meteor_fallback_and_voice_edit_custom_endpoint(client_ctx):
+    from app.providers.mock import MockLlmProvider
+    from app.providers.sber import _build_world_fallback_js, _validate_and_normalize_world_data, _verify_custom_js_in_node
+
+    client, _ = client_ctx
+    # 1. MockLlmProvider for non-space prompt must NOT return space asteroid shooter
+    mock = MockLlmProvider()
+    m_hotline = mock.generate_game("custom", "Сделай игру хотлайн маями")
+    assert m_hotline.custom is not None
+    assert "enemy-asteroid" not in m_hotline.custom.code
+    assert "api.drawTileMap" in m_hotline.custom.code
+
+    # 2. _build_world_fallback_js passes Node verification cleanly with Stage 1 worldData
+    wd = _validate_and_normalize_world_data(None, "Сделай игру про рыцаря и замок с диалогами")
+    wf_js = _build_world_fallback_js(wd)
+    ok_wf, err_wf = _verify_custom_js_in_node(wf_js, "рыцарь", world_data=wd)
+    assert ok_wf is True, err_wf
+
+    # 3. POST /api/studio/edit-custom updates an existing JS game & preserves validity
+    edit_res = client.post(
+        "/api/studio/edit-custom",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "manifest": m_hotline.model_dump(by_alias=True),
+            "instruction": "Добавь аптечки и босса-охранника",
+        },
+    )
+    assert edit_res.status_code == 200
+    ep = edit_res.json()
+    assert ep["status"] == "ok"
+    assert "аптечки" in ep["manifest"]["custom"]["description"]
+
+    # 4. Safe assistant edit mode supported
+    ed_call = client.post(
+        "/api/studio/assistant",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "mode": "edit",
+            "messages": [{"role": "user", "content": "Добавь двойной прыжок и щит"}],
+            "catalog_summary": [],
+        },
+    )
+    assert ed_call.status_code == 200
+    assert ed_call.json()["ready_to_build"] is True
+
+
+
+
 
 
 

@@ -50,11 +50,6 @@ FORBIDDEN_KEYWORDS = (
     "ставк",
     "рулетк",
     "покер",
-    "оружи",
-    "автомат",
-    "убий",
-    "кров",
-    "насил",
     "наркот",
     "алкогол",
     "водк",
@@ -462,7 +457,12 @@ function draw(api, ctx) {
                     rules=[RuleBlock(when="reach:goal", then="win")],
                 )
 
-            shooter_code = """
+            is_space_idea = any(
+                k in lower
+                for k in ("косм", "звёзд", "звезд", "галакт", "метеор", "перехват", "нло", "планет", "астероид")
+            )
+            if is_space_idea:
+                shooter_code = """
 let ship = { x: 400, y: 410, hp: 5, score: 0, cooldown: 0 };
 let bullets = [];
 let enemies = [];
@@ -491,7 +491,7 @@ function update(api, dt) {
   waveTimer += dt;
   if (waveTimer > 1.15 && enemies.length < 10) {
     waveTimer = 0;
-    const models = ['enemy-drone', 'enemy-flyer', 'enemy-asteroid', 'meme-67'];
+    const models = ['enemy-drone', 'enemy-flyer', 'enemy-asteroid'];
     enemies.push({
       x: 60 + Math.random() * 680,
       y: -36,
@@ -550,34 +550,119 @@ function update(api, dt) {
 }
 
 function draw(api, ctx) {
-  ctx.fillStyle = '#0B1220';
-  ctx.fillRect(0, 0, api.width, api.height);
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
-  for (let i = 0; i < 28; i++) {
-    const sy = ((i * 53 + api.time * 75) % api.height);
-    const sx = (i * 97) % api.width;
-    ctx.fillRect(sx, sy, 2, 2);
-  }
+  api.drawTexture('tex-space-stars', 0, 0, 800, 480, 240);
   for (const d of drops) api.drawModel(d.kind, d.x - 14, d.y - 14, 28, 28);
   for (const b of bullets) api.drawModel('bullet-laser', b.x - 6, b.y - 16, 12, 32);
   for (const e of enemies) api.drawModel(e.model, e.x - 22, e.y - 22, 44, 44);
   api.drawModel('hero-ship', ship.x - 24, ship.y - 24, 48, 48);
 }
 """.strip()
+                return GameManifest(
+                    schema=1,
+                    template="custom",
+                    title=clean_title,
+                    theme=theme,
+                    hero=HeroSlot(skin="sber-bot", name="Пилот Сбер"),
+                    custom=CustomWorld(
+                        description="Космическая аркада на SberScript JS со спрайтами и волнами целей.",
+                        controlsHint="A/D или мышь — движение, Space или клик — огонь",
+                        touchPreset="arcade",
+                        assetsUsed=["hero-ship", "enemy-drone", "enemy-flyer", "enemy-asteroid", "bullet-laser", "item-coin"],
+                        code=shooter_code,
+                    ),
+                    rules=[RuleBlock(when="reach:score360", then="win")],
+                )
+
+            hero_spr = "hero-knight" if theme == "castle" else ("hd-hero-hitman" if any(k in lower for k in ("хотлайн", "маями", "неон", "кибер")) else "hd-hero-topsoldier")
+            floor_tex = "tex-dungeon-stone" if theme == "castle" else ("tex-parquet-floor" if any(k in lower for k in ("хотлайн", "маями", "особняк")) else "tex-grass")
+            wall_tex = "tex-brick-castle" if theme == "castle" else "hd-decor-crate-metal"
+            arena_code = f"""
+const MAP = [
+  '####################',
+  '#........C.........#',
+  '#..####.....####...#',
+  '#........C.........#',
+  '#...C..........C...#',
+  '#......######......#',
+  '#..................#',
+  '#...C..........C...#',
+  '#........C.........#',
+  '#..####.....####...#',
+  '#..................#',
+  '####################'
+];
+let walls = [], player = {{ x: 80, y: 220, w: 34, h: 34, hp: 6, maxHp: 6, cd: 0, invuln: 0 }}, enemies = [], bullets = [], enemyBullets = [], pickups = [], score = 0;
+
+function init(api) {{
+  walls = api.parseWallGrid(MAP, 40, '#C');
+  player = {{ x: 80, y: 220, w: 34, h: 34, hp: 6, maxHp: 6, cd: 0, invuln: 0 }};
+  enemies = [
+    {{ x: 520, y: 120, w: 34, h: 34, hp: 3, maxHp: 3, cd: 0.6, speed: 105, sprite: 'hd-enemy-robot-red' }},
+    {{ x: 640, y: 320, w: 34, h: 34, hp: 3, maxHp: 3, cd: 1.0, speed: 115, sprite: 'hd-fantasy-ninja' }},
+    {{ x: 420, y: 360, w: 34, h: 34, hp: 4, maxHp: 4, cd: 0.8, speed: 110, sprite: 'hd-enemy-robot-red' }}
+  ];
+  pickups = [{{ x: 240, y: 120, w: 26, h: 26, kind: 'coin' }}, {{ x: 240, y: 360, w: 26, h: 26, kind: 'medkit' }}, {{ x: 680, y: 120, w: 26, h: 26, kind: 'coin' }}];
+  bullets = []; enemyBullets = []; score = 0;
+}}
+
+function update(api, dt) {{
+  if (player.cd > 0) player.cd -= dt;
+  if (player.invuln > 0) player.invuln -= dt;
+  const spd = api.keys.Shift ? 300 : 200;
+  api.moveAndSlide(player, api.axisX() * spd, api.axisY() * spd, walls, dt);
+  if ((api.mouse.down || api.mouse.clicked || api.keys.Space) && (player.cd || 0) <= 0) {{
+    player.cd = 0.22;
+    const ang = api.angleTo(player.x + 17, player.y + 17, api.mouse.x, api.mouse.y);
+    bullets.push({{ x: player.x + 17, y: player.y + 17, vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460, r: 5 }});
+    api.playSound('shoot');
+  }}
+  api.stepBullets(bullets, enemies, walls, dt, (idx, en) => {{
+    en.hp -= 1;
+    api.emitParticles(en.x + 17, en.y + 17, '#4ADE80', 8);
+    if (en.hp <= 0) {{ enemies.splice(idx, 1); score += 50; api.playSound('pickup'); }}
+  }});
+  api.stepBullets(enemyBullets, [player], walls, dt, () => {{
+    if (player.invuln <= 0) {{ player.hp -= 1; player.invuln = 0.8; api.shake(5); api.playSound('hit'); }}
+  }});
+  for (const en of enemies) api.stepBotAI(en, player, walls, dt, {{ aggroRange: 360, fireCd: 1.25 }}, enemyBullets);
+  for (let i = pickups.length - 1; i >= 0; i--) {{
+    if (api.hitBox(player, pickups[i])) {{
+      const it = pickups[i];
+      if (it.kind === 'medkit') player.hp = Math.min(player.maxHp, player.hp + 2);
+      else score += 25;
+      pickups.splice(i, 1); api.playSound('pickup'); continue;
+    }}
+  }}
+  api.setHud({{ score, hp: player.hp, progress: Math.round(((3 - enemies.length) / 3) * 100), label: 'Осталось врагов: ' + enemies.length }});
+  if (player.hp <= 0) return api.lose(score, 'Попробуй ещё раз!');
+  if (enemies.length === 0) return api.win(score + 100, 'Сектор успешно пройден!');
+}}
+
+function draw(api, ctx) {{
+  api.drawTileMap(MAP, 40, {{ '#': '{wall_tex}', 'C': 'hd-decor-crate-metal' }}, '{floor_tex}');
+  for (const it of pickups) api.drawModel(it.kind === 'medkit' ? 'item-medkit' : 'hd-item-coin-gold', it.x, it.y, 26, 26);
+  for (const en of enemies) {{ api.drawShadow(en.x + 17, en.y + 30, 14); api.drawModel(en.sprite, en.x, en.y, 34, 34); }}
+  api.drawShadow(player.x + 17, player.y + 30, 14);
+  api.drawModel('{hero_spr}', player.x, player.y, 34, 34, api.angleTo(player.x + 17, player.y + 17, api.mouse.x, api.mouse.y));
+  for (const b of bullets) api.drawNeonGlowLine(b.x, b.y, b.x - b.vx * 0.03, b.y - b.vy * 0.03, '#4ADE80', 3);
+  for (const b of enemyBullets) api.drawNeonGlowLine(b.x, b.y, b.x - b.vx * 0.03, b.y - b.vy * 0.03, '#F87171', 3);
+  api.drawCrosshair(api.mouse.x, api.mouse.y, '#4ADE80', 7);
+}}
+""".strip()
             return GameManifest(
                 schema=1,
                 template="custom",
                 title=clean_title,
                 theme=theme,
-                hero=HeroSlot(skin="sber-bot", name="Агент ГигаЧата"),
+                hero=HeroSlot(skin="sber-bot", name="Герой Сбера"),
                 custom=CustomWorld(
-                    description="Динамичная кастомная аркада на SberScript JS со спрайтами и волнами целей.",
-                    controlsHint="A/D или мышь — движение, Space или клик — огонь",
+                    description="Динамичная 2D-игра на карте с видом сверху, укрытиями и прицеливанием мышкой.",
+                    controlsHint="WASD / Стрелки — движение, Shift — рывок, мышь — прицел и выстрел",
                     touchPreset="arcade",
-                    assetsUsed=["hero-ship", "enemy-drone", "enemy-flyer", "enemy-asteroid", "bullet-laser", "item-coin", "meme-67"],
-                    code=shooter_code,
+                    assetsUsed=[hero_spr, "hd-enemy-robot-red", "hd-fantasy-ninja", wall_tex, floor_tex, "item-medkit"],
+                    code=arena_code,
                 ),
-                rules=[RuleBlock(when="reach:score360", then="win")],
+                rules=[RuleBlock(when="reach:goal", then="win")],
             )
 
         if template == "arcade":
@@ -1116,6 +1201,18 @@ function draw(api, ctx) {
                 RuleBlock(when="choice:finish", ifCond=f"has:{artifact}", then="win"),
             ],
         )
+
+    def edit_custom_game(self, manifest: GameManifest, instruction: str) -> GameManifest:
+        if not manifest.custom:
+            return manifest
+        note = instruction.strip()[:140]
+        updated_custom = manifest.custom.model_copy(
+            update={
+                "description": f"{manifest.custom.description} · Добавлено: {note}"[:200],
+                "code": f"// Voice-edit: {note}\n" + manifest.custom.code,
+            }
+        )
+        return manifest.model_copy(update={"custom": updated_custom})
 
 
 class MockImageProvider:

@@ -29,6 +29,7 @@ interface PlayableGameStageProps {
   compact?: boolean;
   fullscreen?: boolean;
   onWin?: () => void;
+  onVoiceEdit?: () => void;
 }
 
 export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
@@ -39,6 +40,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
   compact = false,
   fullscreen = false,
   onWin,
+  onVoiceEdit,
 }) => {
   const { manifest } = game;
   const obbyData = manifest.obby;
@@ -261,6 +263,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         achievements={placeAchievements}
         onUnlockAchievement={onUnlockAchievement}
         onWin={() => handleWin()}
+        onVoiceEdit={onVoiceEdit}
       />
     );
   }
