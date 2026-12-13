@@ -1076,6 +1076,139 @@ def test_per_account_place_achievements(client_ctx):
     assert k_other["achievements"] == []
 
 
+def test_sberscript_v52_quality_guards():
+    from app.providers.sber import _pick_genre_blueprint, _verify_custom_js_in_node
+
+    # "Неоновый паркур" должен попадать в blueprint паркура, а не комнат Hotline Miami
+    bp_parkour = _pick_genre_blueprint("Неоновый паркур как Geometry Dash с прыжками через шипы")
+    assert "GEOMETRY DASH" in bp_parkour
+    assert "HOTLINE MIAMI" not in bp_parkour
+
+    # В Football и Brawl blueprint'ах не должно быть несуществующего hd-hero-red
+    assert "hd-hero-red" not in _pick_genre_blueprint("Футбол 2 на 2 на стадионе")
+    assert "hd-hero-red" not in _pick_genre_blueprint("Бравл Старс арена захват кристаллов")
+
+    pad_lines = "\n".join(f"let pad{i} = {i};" for i in range(42))
+
+    # 1. Двойной * dt перед moveAndSlide должен отклоняться
+    double_dt_js = pad_lines + """
+let p = { x: 100, y: 100, w: 32, h: 32, hp: 5 };
+function init(api) {}
+function update(api, dt) {
+  let dx = api.axisX() * 180 * dt;
+  let dy = api.axisY() * 180 * dt;
+  api.moveAndSlide(p, dx, dy, [], dt);
+  api.setHud({ score: 0, hp: p.hp });
+  if (p.hp <= 0) api.lose(0, 'lose');
+  if (p.hp > 99) api.win(10, 'win');
+}
+function draw(api, ctx) {
+  api.drawTexture('tex-parquet-floor', 0, 0, 800, 480, 96);
+  api.drawModel('hd-hero-hitman', p.x, p.y, 32, 32);
+}
+"""
+    ok_dt, err_dt = _verify_custom_js_in_node(double_dt_js, "хотлайн маями")
+    assert ok_dt is False and "двойного dt" in err_dt
+
+    # 2. Несуществующий ID hd-hero-red внутри массива должен отклоняться
+    bad_asset_js = double_dt_js.replace("let dx = api.axisX() * 180 * dt;\n  let dy = api.axisY() * 180 * dt;\n  api.moveAndSlide(p, dx, dy, [], dt);", "api.moveAndSlide(p, api.axisX() * 180, api.axisY() * 180, [], dt);").replace("hd-hero-hitman", "hd-hero-red")
+    ok_id, err_id = _verify_custom_js_in_node(bad_asset_js, "футбол")
+    assert ok_id is False and "hd-hero-red" in err_id
+
+    # 3. Ненормализованный (tx - ex) * speed * dt в Tower Defense должен отклоняться
+    bad_td_js = pad_lines + """
+let enemies = [{ x: 100, y: 200, pathIdx: 1, speed: 90, hp: 3 }];
+function init(api) {}
+function update(api, dt) {
+  enemies.forEach((e) => { e.x += (700 - e.x) * e.speed * dt; });
+  if (api.dist(enemies[0].x, enemies[0].y, 700, 200) < 5) {}
+  api.setHud({ score: 100, hp: 10 });
+  if (false) api.win(1, 'w');
+  if (false) api.lose(0, 'l');
+}
+function draw(api, ctx) {
+  api.drawTexture('tex-grass', 0, 0, 800, 480, 96);
+  api.drawBuildPad(200, 100, 46, false, true, 0, 40);
+  api.drawBuildPad(360, 100, 46, false, true, 0, 40);
+  api.drawModel('hd-enemy-robot-red', enemies[0].x, enemies[0].y, 32, 32);
+}
+"""
+    ok_td, err_td = _verify_custom_js_in_node(bad_td_js, "Tower Defense защита базы башнями")
+    assert ok_td is False and ("нормализован" in err_td or "api.moveToward" in err_td)
+
+    # 4. Minecraft с <60 блоками должен отклоняться
+    tiny_mc_js = pad_lines + """
+let walls = [{ x: 0, y: 160, w: 40, h: 40, id: 'tex-grass' }];
+let p = { x: 80, y: 112, w: 28, h: 36, vy: 0, hp: 5 };
+function init(api) {}
+function update(api, dt) {
+  api.moveAndSlide(p, api.axisX() * 160, 120, walls, dt);
+  api.setHud({ score: 0, hp: p.hp });
+  if (false) api.win(1, 'w');
+  if (false) api.lose(0, 'l');
+}
+function draw(api, ctx) {
+  api.drawSkyBackdrop('#0EA5E9', '#BAE6FD');
+  api.drawTileMap(walls, 40, {}, false);
+  api.drawModel('hd-hero-topsoldier', p.x, p.y, 28, 36);
+}
+"""
+    ok_mc, err_mc = _verify_custom_js_in_node(tiny_mc_js, "Майнкрафт 2D с добычей руды")
+    assert ok_mc is False and "60" in err_mc
+
+    # 5. Новые проверки v5.3: worldX -=, setInterval, api.hitTest, splice без continue, телепорт ботов
+    ok_wx, err_wx = _verify_custom_js_in_node(pad_lines + "\nlet worldX = 0;\nfunction update(api, dt) { worldX -= 200 * dt; }\nfunction draw(){}", "паркур")
+    assert ok_wx is False and "worldX" in err_wx
+
+    ok_iv, err_iv = _verify_custom_js_in_node(pad_lines + "\nfunction init(){ setInterval(()=>{}, 500); }\nfunction update(){}\nfunction draw(){}", "гонки")
+    assert ok_iv is False and "setInterval" in err_iv
+
+    ok_ht, err_ht = _verify_custom_js_in_node(pad_lines + "\nfunction update(api){ api.hitTest(0,0,10,10,5,5,10,10); }\nfunction draw(){}", "гонки")
+    assert ok_ht is False and "hitTest" in err_ht
+
+    ok_sp, err_sp = _verify_custom_js_in_node(pad_lines + "\nfunction update(api){ for(let g=gems.length-1;g>=0;g--){ if(cond){ gems.splice(g, 1); } if(gems[g].x>0){} } }\nfunction draw(){}", "бравл")
+    assert ok_sp is False and "continue" in err_sp
+
+    # Защитный continue после playSound не должен ложно отклоняться (как в drops.splice)
+    safe_drops_js = pad_lines + """
+let ship = { x: 400, y: 410, hp: 5 }, drops = [{ x: 100, y: 100 }];
+function init(api) {}
+function update(api, dt) {
+  ship.x += api.axisX() * 200 * dt;
+  for (let i = drops.length - 1; i >= 0; i--) {
+    if (api.hitBox(drops[i], ship)) {
+      drops.splice(i, 1);
+      api.playSound('pickup');
+      continue;
+    }
+    if (drops[i].y > 510) drops.splice(i, 1);
+  }
+  api.setHud({ score: 1, hp: ship.hp });
+  if (false) api.win(1, 'w');
+  if (false) api.lose(0, 'l');
+}
+function draw(api, ctx) {
+  api.drawTexture('tex-space-stars', 0, 0, 800, 480, 240);
+  api.drawModel('enemy-drone', 200, 100, 36, 36);
+  api.drawModel('hero-ship', ship.x, ship.y, 40, 40);
+}
+"""
+    ok_drops, err_drops = _verify_custom_js_in_node(safe_drops_js, "космос")
+    assert ok_drops is True, err_drops
+
+    # !hero.cd и заглушка // TODO должны отклоняться
+    ok_cd, err_cd = _verify_custom_js_in_node(pad_lines + "\nfunction update(api){ if(!hero.cd){} }\nfunction draw(){}", "космос")
+    assert ok_cd is False and "<= 0" in err_cd
+
+    ok_todo, err_todo = _verify_custom_js_in_node(pad_lines + "\nfunction checkCollisions(){ // Реализуйте здесь }\nfunction update(){}\nfunction draw(){}", "космос")
+    assert ok_todo is False and "заглушк" in err_todo.lower()
+
+    ok_fb, err_fb = _verify_custom_js_in_node(pad_lines + "\nfunction update(api, dt){ let dx = ball.x - pl.x; api.moveAndSlide(pl, dx * 100, 0, [], dt); }\nfunction draw(){}", "футбол")
+    assert ok_fb is False and "moveToward" in err_fb
+
+
+
+
 
 
 
