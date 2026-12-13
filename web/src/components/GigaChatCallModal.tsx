@@ -8,7 +8,6 @@ import {
   Mic,
   MicOff,
   Play,
-  Plus,
   Rocket,
   RotateCcw,
   Search,
@@ -58,20 +57,6 @@ interface SpeechRecLike {
   onerror: (() => void) | null;
   onend: (() => void) | null;
 }
-
-const QUICK_IDEAS_CREATE = [
-  'Напиши гонки по ночному городу с дрифтом и нитро (JS)',
-  'Аркада про БПЛА и кибер-боссов',
-  'Ферма с урожаем и мемами как Hay Day',
-  'Своя игра: космический шутер со спрайтами и мемом 67 (JS)',
-];
-
-const QUICK_IDEAS_PICK = [
-  'Посоветуй ферму как Hay Day с сохранением',
-  'Хочу гонки и сборку машин',
-  'Найди игры про врачей или дантиста',
-  'Где больше всего мемов и переписок?',
-];
 
 function matchGamesFromCatalog(query: string, games: CatalogGame[]): CatalogGame[] {
   const q = query.toLowerCase();
@@ -188,10 +173,8 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   const [inputVal, setInputVal] = useState('');
   const [listening, setListening] = useState(false);
   const [voiceReplyOn, setVoiceReplyOn] = useState(true);
-  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [orbPulse, setOrbPulse] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('speaking');
   const [assistantSpeech, setAssistantSpeech] = useState('');
-  const [dynamicChips, setDynamicChips] = useState<string[] | null>(null);
   const [chatHistory, setChatHistory] = useState<ChatEntry[]>([]);
   const [sessionMessages, setSessionMessages] = useState<
     Array<{ role: 'user' | 'assistant'; content: string }>
@@ -256,8 +239,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     setPaceAnswer('');
     setDetailsAnswer('');
     setInputVal('');
-    setPlusMenuOpen(false);
-    setDynamicChips(null);
     setSessionMessages([]);
     setPickedGames([]);
     setCreatedGame(null);
@@ -345,7 +326,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     setIdeaText('');
     setPaceAnswer('');
     setDetailsAnswer('');
-    setDynamicChips(null);
     setSessionMessages([]);
     setPickedGames([]);
     setCreatedGame(null);
@@ -705,7 +685,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     if (!text || assistantBusy || step === 'building') return;
     soundFx.click();
     setInputVal('');
-    setPlusMenuOpen(false);
     setListening(false);
     setOrbPulse('thinking');
     setAssistantBusy(true);
@@ -760,11 +739,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
         { role: 'assistant', content: remoteReply.reply },
       ]);
       appendHistory([{ role: 'assistant', content: remoteReply.reply }]);
-      setDynamicChips(
-        remoteReply.quick_replies && remoteReply.quick_replies.length > 0
-          ? remoteReply.quick_replies
-          : null
-      );
 
       if (mode === 'pick') {
         const recGames = (remoteReply.recommended_ids ?? [])
@@ -843,23 +817,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
     await launchDevelopment(currentIdea, paceAnswer, text);
   };
 
-  const quickChips = useMemo(() => {
-    if (dynamicChips && dynamicChips.length > 0) return dynamicChips;
-    if (mode === 'pick') {
-      return step === 'ask_idea'
-        ? QUICK_IDEAS_PICK
-        : ['Хочу побольше мемов', 'Больше экшена и стрельбы', 'Спокойная игра с сохранением'];
-    }
-    if (step === 'ask_idea') return QUICK_IDEAS_CREATE;
-    if (step === 'clarify_1') {
-      return ['Динамичный экшен с боссами', 'Спокойная ферма или кликер', 'Гонки и тюнинг машин'];
-    }
-    if (step === 'clarify_2') {
-      return ['Да, с мемами и управлением под телефон!', 'Без мемов, классический стиль', 'Максимум уровней и прокачки'];
-    }
-    return [];
-  }, [dynamicChips, mode, step]);
-
   const filteredAssets = useMemo(() => {
     const q = assetQuery.trim().toLowerCase();
     const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
@@ -877,6 +834,8 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
   );
 
   if (!open) return null;
+
+  const compactOrb = chatHistory.length > 1;
 
   return (
     <div
@@ -1036,7 +995,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
       </aside>
 
       {/* Основная правая зона */}
-      <div className="flex-1 flex flex-col justify-between p-3 sm:p-5 overflow-y-auto">
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col justify-between p-3 sm:p-5 overflow-y-auto">
         {/* Верхняя панель статуса и мобильные вкладки */}
         <div className="w-full max-w-[920px] mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center p-1 rounded-full bg-[#131915] border border-white/10">
@@ -1220,9 +1179,9 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
             </div>
           </div>
         ) : (
-          <div className="my-auto py-3 flex flex-col items-center justify-center gap-4 max-w-[820px] mx-auto w-full">
+          <div className="flex-1 min-h-0 py-2 flex flex-col items-center gap-3 max-w-[980px] mx-auto w-full">
             {/* БОЛЬШОЙ интерактивный кружочек цвета Сбера — нажатие активирует микрофон! */}
-            <div className="relative flex flex-col items-center justify-center gap-2">
+            <div className={`relative shrink-0 flex flex-col items-center justify-center gap-2 transition-transform ${compactOrb ? 'scale-[0.55] origin-top -mb-24' : ''}`}>
               <div className="relative flex items-center justify-center">
                 <div
                   className={`absolute rounded-full transition-all duration-700 pointer-events-none ${
@@ -1273,7 +1232,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
             </div>
 
             {/* Реплика ГигаЧата */}
-            <div className="text-center space-y-1.5 max-w-[660px]">
+            <div className={`${chatHistory.length > 0 ? 'hidden ' : ''}text-center space-y-1.5 max-w-[660px]`}>
               <p className="text-[15px] sm:text-[17px] font-medium text-[#F1F5F9] leading-relaxed">
                 {assistantSpeech}
               </p>
@@ -1288,7 +1247,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
 
             {/* История чата с ГигаЧатом */}
             {chatHistory.length > 0 && (
-              <div className="w-full max-w-[700px] rounded-[14px] bg-[#101411]/95 border border-white/10 p-3 max-h-40 overflow-y-auto space-y-2 text-left">
+              <div className="w-full flex-1 min-h-[220px] rounded-[14px] bg-[#101411]/95 border border-white/10 p-4 overflow-y-auto space-y-3 text-left">
                 <div className="flex items-center justify-between text-[10.5px] font-mono-num uppercase tracking-wider text-[#64748B]">
                   <span>История диалога ({chatHistory.length})</span>
                   <span>{mode === 'create' ? 'Создание плейса' : 'Подбор игр'}</span>
@@ -1301,7 +1260,7 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
                     }`}
                   >
                     <div
-                      className={`max-w-[85%] px-3 py-1.5 rounded-[12px] text-[12.5px] leading-snug ${
+                      className={`max-w-[80%] px-4 py-2.5 rounded-[14px] text-[14.5px] leading-relaxed whitespace-pre-wrap ${
                         item.role === 'user'
                           ? 'bg-[#1E3A5F] border border-[#3B82F6]/35 text-[#F8FAFC]'
                           : 'bg-[#171F1A] border border-white/10 text-[#E2E8F0]'
@@ -1370,19 +1329,9 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
               </div>
             )}
 
-            {/* Быстрые варианты ответа + кнопка мгновенного старта сборки */}
+            {/* Кнопка мгновенного старта сборки */}
             {step !== 'building' && step !== 'done' && (
-              <div className="flex flex-wrap items-center justify-center gap-2 max-w-[700px]">
-                {quickChips.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => void handleSubmitPrompt(chip)}
-                    className="px-3.5 py-1.5 rounded-full bg-[#141A16] hover:bg-[#1E2721] border border-white/15 hover:border-[#21A038] text-[12.5px] text-[#E2E8F0] transition-colors cursor-pointer"
-                  >
-                    {chip}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center justify-center gap-2 max-w-[700px] shrink-0">
                 {mode === 'create' && (ideaText || inputVal.trim()) && (
                   <button
                     type="button"
@@ -1472,24 +1421,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
 
         {/* Нижняя панель ввода в стиле ChatGPT (+ | Спросить ГигаЧат | Ассеты | Mic | Отправить) */}
         <div className="w-full max-w-[820px] mx-auto relative pt-2">
-          {plusMenuOpen && (
-            <div className="absolute bottom-16 left-2 w-72 rounded-[16px] bg-[#141A16] border border-white/15 p-2 shadow-2xl space-y-1 z-20">
-              <div className="px-2.5 py-1 text-[10.5px] font-mono-num uppercase text-[#94A3B8]">
-                Быстрые подсказки
-              </div>
-              {(mode === 'create' ? QUICK_IDEAS_CREATE : QUICK_IDEAS_PICK).map((idea) => (
-                <button
-                  key={idea}
-                  type="button"
-                  onClick={() => void handleSubmitPrompt(idea)}
-                  className="w-full px-3 py-2 rounded-[10px] hover:bg-white/10 text-left text-[12.5px] text-[#E2E8F0] cursor-pointer"
-                >
-                  {idea}
-                </button>
-              ))}
-            </div>
-          )}
-
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1497,15 +1428,6 @@ export const GigaChatCallModal: React.FC<GigaChatCallModalProps> = ({
             }}
             className="w-full h-[54px] rounded-full bg-[#151B17] border border-white/12 focus-within:border-[#21A038] px-2.5 flex items-center gap-2 shadow-2xl"
           >
-            <button
-              type="button"
-              title="Быстрые идеи"
-              onClick={() => setPlusMenuOpen((v) => !v)}
-              className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-[#CBD5E1] cursor-pointer shrink-0"
-            >
-              <Plus className="w-5 h-5" />
-            </button>
-
             <input
               type="text"
               value={inputVal}
