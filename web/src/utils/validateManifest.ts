@@ -22,6 +22,7 @@ const FALLBACK_SCHEMA = {
         'construct',
         'clinic',
         'arcade',
+        'game3d',
         'custom',
       ],
     },

@@ -5,11 +5,11 @@ services:
       - path: .env
         required: false
     environment:
-      - PROVIDER_LLM=${PROVIDER_LLM:-mock}
+      - PROVIDER_LLM=${PROVIDER_LLM:-gigachat}
       - PROVIDER_IMAGE=${PROVIDER_IMAGE:-mock}
       - PROVIDER_STT=${PROVIDER_STT:-mock}
       - PROVIDER_TTS=${PROVIDER_TTS:-mock}
-      - PROVIDER_MODERATION=${PROVIDER_MODERATION:-mock}
+      - PROVIDER_MODERATION=${PROVIDER_MODERATION:-sber}
       - MOCK_FAILURE_RATE=${MOCK_FAILURE_RATE:-0.0}
       - DAILY_AI_LIMIT=${DAILY_AI_LIMIT:-5}
     ports:

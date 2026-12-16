@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Mic, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, SlidersHorizontal, Sparkles, Wand2 } from 'lucide-react';
 import type { CatalogGame, CategoryId, NavTab, UserRole } from '../types/game';
 import type { CuratedCollectionItem } from '../api/client';
 import type { GigaChatCallMode } from './GigaChatCallModal';
@@ -24,6 +24,7 @@ interface CatalogViewProps {
   currentRole?: UserRole;
   currentNick?: string;
   onNavigate: (tab: NavTab) => void;
+  onOpenManualEditor?: () => void;
   onOpenCoinsModal?: () => void;
   onOpenGigaChat?: (mode: GigaChatCallMode) => void;
 }
@@ -44,6 +45,7 @@ const CATEGORY_TITLES: Record<CategoryId, string> = {
   match: 'Поиск пар',
   dressup: 'Стилизация',
   builder: 'Стройка',
+  game3d: '3D Игры (Three.js)',
   custom: 'ГигаКод JS: кастомные игры',
   space: 'Космос',
   favorites: 'Избранные игры',
@@ -63,6 +65,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   currentRole = 'child_senior',
   currentNick = 'kosmokot',
   onNavigate,
+  onOpenManualEditor,
   onOpenCoinsModal,
   onOpenGigaChat,
 }) => {
@@ -84,6 +87,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     match: games.filter((g) => g.template === 'match').length,
     dressup: games.filter((g) => g.template === 'dressup').length,
     builder: games.filter((g) => g.template === 'builder').length,
+    game3d: games.filter((g) => g.template === 'game3d').length,
     custom: games.filter((g) => g.template === 'custom').length,
     space: games.filter((g) => g.theme === 'space').length,
     favorites: likedIds.length,
@@ -111,6 +115,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       activeCategory === 'construct' ||
       activeCategory === 'clinic' ||
       activeCategory === 'arcade' ||
+      activeCategory === 'game3d' ||
       activeCategory === 'custom'
     ) {
       return g.template === activeCategory;
@@ -144,15 +149,27 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     },
     {
       id: 'studio',
-      tag: 'Новое',
+      tag: 'ИИ-генерация',
       tagColor: 'bg-[#F5C431] text-[#142119]',
-      title: 'Конструктор 2D и ИИ-студия',
-      subtitle: 'Соберите собственную игру из 189 ассетов с физикой, врагами и скриптами',
-      cta: 'Создать игру',
+      title: 'Создай 2D или 3D игру с ИИ',
+      subtitle: 'Опишите идею голосом или текстом — нейросеть соберёт мир, анимации и физику из 1600+ ассетов',
+      cta: 'Создать игру с ИИ',
       bg: 'from-[#167E35] via-[#1B933E] to-[#21A038]',
       image: '/assets/covers/construct-robot-school.jpg',
       icon: '/assets/icons/ui-studio.svg',
-      action: () => onNavigate('editor'),
+      action: () => (onOpenGigaChat ? onOpenGigaChat('create') : onNavigate('editor')),
+    },
+    {
+      id: 'courses',
+      tag: 'Сбер Курсы',
+      tagColor: 'bg-[#F5C431] text-[#142119]',
+      title: 'Курсы по созданию игр для детей',
+      subtitle: 'Пошаговые уроки с теорией, тестами и конструктором курсов в стиле Stepik — учись и получай сберкоины!',
+      cta: 'Открыть Сбер Курсы',
+      bg: 'from-[#15803D] via-[#21A038] to-[#0284C7]',
+      image: '/assets/covers/construct-robot-school.jpg',
+      icon: '/assets/icons/ui-studio.svg',
+      action: () => onNavigate('courses'),
     },
     {
       id: 'arcade',
@@ -372,29 +389,30 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <>
                 <button
                   type="button"
-                  onClick={() => onOpenGigaChat('pick')}
-                  className="h-9 px-3.5 rounded-full bg-[#21A038] hover:bg-[#198B2E] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  onClick={() => onOpenGigaChat('create')}
+                  className="h-9 px-4 rounded-full bg-gradient-to-r from-[#21A038] to-[#0D9488] hover:brightness-105 text-white text-[12.5px] font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Спросить у ГигаЧата</span>
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Создать игру с ИИ</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenGigaChat('create')}
-                  className="h-9 px-3.5 rounded-full bg-[#141418] hover:bg-[#23232A] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  onClick={() => onOpenGigaChat('pick')}
+                  className="h-9 px-3.5 rounded-full bg-[#141A16] hover:bg-[#1E2922] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
-                  <Mic className="w-3.5 h-3.5 text-[#60A5FA]" />
-                  <span>Создать голосом (звонок)</span>
+                  <Sparkles className="w-3.5 h-3.5 text-[#4ADE80]" />
+                  <span>Подобрать с ГигаЧатом</span>
                 </button>
               </>
             )}
             <button
               type="button"
-              onClick={() => onNavigate('editor')}
-              className="h-9 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#21A038] text-[12.5px] font-semibold text-[#21A038] flex items-center gap-1.5 cursor-pointer"
+              onClick={() => (onOpenManualEditor ? onOpenManualEditor() : onNavigate('editor'))}
+              title="Открыть ручной редактор уровней, спрайтов и блоков"
+              className="h-9 px-3.5 rounded-full bg-white border border-[var(--border-subtle)] hover:border-[#21A038] text-[12px] font-medium text-[#475569] hover:text-[#141A16] flex items-center gap-1.5 cursor-pointer"
             >
-              <img src="/assets/icons/ui-studio.svg" alt="" className="w-3.5 h-3.5 object-contain" />
-              <span>Создать свою игру</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#64748B]" />
+              <span>Для продвинутых: вручную</span>
             </button>
           </div>
         </div>

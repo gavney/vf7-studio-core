@@ -1,20 +1,30 @@
 import React, { useState } from 'react';
 import {
+  Bell,
   ChevronDown,
-  ChevronRight,
-  Info,
+  Compass,
+  GraduationCap,
+  Home,
+  Lock,
+  LogIn,
+  LogOut,
   Menu,
   Plus,
   Search,
   Shield,
+  ShoppingBag,
+  SlidersHorizontal,
+  Smile,
   Sparkles,
+  UserPlus,
   Volume2,
   VolumeX,
+  Wand2,
+  type LucideIcon,
 } from 'lucide-react';
 import type { AgeMode, CatalogGame, HeroSkin, NavTab, UserRole } from '../types/game';
 import type { GigaChatCallMode } from './GigaChatCallModal';
 import { soundFx } from '../utils/soundFx';
-import { getGameCoverUrl } from '../utils/coverArt';
 import { ROLE_META, isStaffRole } from '../utils/roles';
 
 interface HeaderProps {
@@ -22,31 +32,37 @@ interface HeaderProps {
   onTabChange: (tab: NavTab) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  recentGames: CatalogGame[];
-  onPlayGame: (game: CatalogGame) => void;
+  recentGames?: CatalogGame[];
+  onPlayGame?: (game: CatalogGame) => void;
   coins: number;
-  aiQuotaLeft: number;
-  aiQuotaMax: number;
+  aiQuotaLeft?: number;
+  aiQuotaMax?: number;
   onOpenCoinsModal: () => void;
   onOpenParentModal: () => void;
   ageMode: AgeMode;
   onToggleAgeMode: () => void;
+  isAuthenticated: boolean;
   currentNick: string;
   currentRole: UserRole;
   onSwitchNick: (nick: string) => void;
   onOpenAuthModal: () => void;
+  onOpenRegisterModal?: () => void;
+  onLogout?: () => void;
   onOpenModerationModal: () => void;
   activeSkin: HeroSkin;
   notificationsCount: number;
   onOpenNotifications: () => void;
   onOpenGigaChat?: (mode: GigaChatCallMode) => void;
+  onOpenManualEditor?: () => void;
+  onSwitchToKidsMode?: () => void;
 }
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: string }> = [
-  { id: 'catalog', label: 'Главная', icon: '/assets/icons/ui-home.svg' },
-  { id: 'feed', label: 'Лента', icon: '/assets/icons/ui-feed.svg' },
-  { id: 'shop', label: 'Магазин', icon: '/assets/icons/ui-shop.svg' },
-  { id: 'editor', label: 'Создать', icon: '/assets/icons/ui-studio.svg' },
+const NAV_ITEMS: Array<{ id: NavTab; label: string; Icon: LucideIcon }> = [
+  { id: 'catalog', label: 'Главная', Icon: Home },
+  { id: 'feed', label: 'Лента', Icon: Compass },
+  { id: 'courses', label: 'Курсы', Icon: GraduationCap },
+  { id: 'shop', label: 'Магазин', Icon: ShoppingBag },
+  { id: 'editor', label: 'Создать', Icon: Wand2 },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -54,28 +70,28 @@ export const Header: React.FC<HeaderProps> = ({
   onTabChange,
   searchQuery,
   onSearchChange,
-  recentGames,
-  onPlayGame,
   coins,
-  aiQuotaLeft,
-  aiQuotaMax,
   onOpenCoinsModal,
   onOpenParentModal,
   ageMode,
   onToggleAgeMode,
+  isAuthenticated,
   currentNick,
   currentRole,
   onOpenAuthModal,
+  onOpenRegisterModal,
+  onLogout,
   onOpenModerationModal,
   notificationsCount,
   onOpenNotifications,
   onOpenGigaChat,
+  onOpenManualEditor,
+  onSwitchToKidsMode,
 }) => {
   const [muted, setMuted] = useState(() => soundFx.isMuted());
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const featuredQuickGame = recentGames[0] ?? null;
   const roleMeta = ROLE_META[currentRole];
   const staff = isStaffRole(currentRole);
   const initials = (currentNick.replace(/[^a-zA-Zа-яА-Я0-9]/g, '').slice(0, 2) || 'СБ').toUpperCase();
@@ -87,110 +103,88 @@ export const Header: React.FC<HeaderProps> = ({
         background: 'linear-gradient(180deg, #D9F7E4 0%, #EBFBF1 68%, #FFFFFF 100%)',
       }}
     >
-      <div className="w-full px-3 sm:px-4 h-[60px] flex items-center justify-between gap-2 sm:gap-3 relative">
-        {/* Левая группа в стиле Сбера: градиентный лого-бейдж Сбер Игр + белый блок Меню + вкладки */}
-        <div className="flex items-center gap-2 min-w-0 shrink-0">
-          <div className="flex items-center bg-white/95 border border-[#CBE7D5] rounded-[14px] p-1 shadow-[0_2px_10px_rgba(20,60,35,0.06)] gap-1">
+      <div className="w-full px-3 sm:px-5 h-[64px] flex items-center justify-between gap-2 sm:gap-4 relative">
+        {/* Левая группа: крупный бренд Сбер Игры + Меню + 4 лаконичные вкладки */}
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+          <div className="flex items-center bg-white/95 border border-[#CBE7D5] rounded-[16px] p-1 shadow-[0_3px_12px_rgba(20,60,35,0.07)] gap-1">
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
                 onTabChange('catalog');
               }}
-              className="h-8 px-2.5 rounded-[10px] text-white font-bold text-[13px] flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
-              style={{
-                background: 'linear-gradient(135deg, #21A038 0%, #1DB56B 55%, #00A8B5 100%)',
-              }}
+              className="h-9 px-2.5 rounded-[12px] hover:bg-[#F1FAF4] transition-colors flex items-center gap-2.5 cursor-pointer shrink-0"
               title="На главную Сбер Игр"
             >
               <img
                 src="/assets/sber-games-logo.png"
                 alt="Сбер Игры"
-                className="w-5 h-5 rounded-full object-cover bg-white/90"
+                className="w-8 h-8 rounded-[10px] object-cover shadow-[0_3px_10px_rgba(33,160,56,0.28)] ring-1 ring-[#21A038]/20 shrink-0"
               />
-              <span className="tracking-tight whitespace-nowrap hidden xs:inline sm:inline">Сбер Игры</span>
-              <span className="tracking-tight whitespace-nowrap sm:hidden">Сбер</span>
+              <span
+                style={{ fontFamily: 'var(--font-display)' }}
+                className="hidden sm:inline-flex items-baseline gap-1 font-extrabold text-[18px] tracking-[-0.03em] leading-none whitespace-nowrap"
+              >
+                <span className="text-[#141A16]">Сбер</span>
+                <span className="bg-gradient-to-r from-[#16A34A] via-[#059669] to-[#0891B2] bg-clip-text text-transparent">
+                  Игры
+                </span>
+              </span>
+              <span
+                style={{ fontFamily: 'var(--font-display)' }}
+                className="sm:hidden font-extrabold text-[15px] tracking-[-0.02em] text-[#141A16] whitespace-nowrap"
+              >
+                Сбер
+              </span>
             </button>
+
+            <div className="w-px h-5 bg-[#DCEEE2]" />
 
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-expanded={menuOpen}
-              className="relative h-8 px-2.5 rounded-[10px] hover:bg-[#F1F8F3] text-[#1A241E] text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="relative h-9 px-2.5 rounded-[12px] hover:bg-[#F1F8F3] text-[#1A241E] text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
             >
-              <Menu className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Меню</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-[#21A038]" />
+              <Menu className="w-4 h-4 stroke-[2]" />
+              <span className="hidden xl:inline">Меню</span>
             </button>
           </div>
 
           <nav aria-label="Основные разделы" className="hidden lg:flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
-              const isActive =
-                item.id === 'editor'
-                  ? activeTab === 'editor' || activeTab === 'studio'
-                  : activeTab === item.id;
+              const isCreateTab = item.id === 'editor';
+              const isActive = isCreateTab
+                ? activeTab === 'editor' || activeTab === 'studio'
+                : activeTab === item.id;
+              const Icon = item.Icon;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onTabChange(item.id)}
-                  className={`h-9 px-3 rounded-full text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'bg-white text-[#21A038] font-semibold border border-[#BFE6CB] shadow-xs'
-                      : 'text-[#1D2D23] hover:bg-white/75'
+                  title={isCreateTab ? 'Создать игру с нейросетью ГигаЧат' : item.label}
+                  className={`h-9 px-3 rounded-full text-[13px] font-medium flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    isCreateTab
+                      ? 'bg-[#E6F7EC] hover:bg-[#D2F2DD] text-[#146B24] font-semibold border border-[#A7DFB9] shadow-xs'
+                      : isActive
+                        ? 'bg-white text-[#141A16] font-semibold border border-[#BFE6CB] shadow-xs'
+                        : 'text-[#3F4E44] hover:bg-white/75 hover:text-[#141A16]'
                   }`}
                 >
-                  <img src={item.icon} alt="" className="w-3.5 h-3.5 object-contain shrink-0" />
+                  <Icon className={`w-4 h-4 stroke-[2] shrink-0 ${isCreateTab ? 'text-[#21A038]' : ''}`} />
                   <span>{item.label}</span>
+                  {isCreateTab && !isAuthenticated && <Lock className="w-3 h-3 text-[#146B24]/75" />}
                 </button>
               );
             })}
           </nav>
-
-          {recentGames.length > 0 && (
-            <div className="hidden 2xl:flex items-center gap-1 pl-1">
-              {recentGames.slice(0, 3).map((rg) => {
-                const url = getGameCoverUrl(rg.id);
-                return (
-                  <button
-                    key={rg.id}
-                    type="button"
-                    onClick={() => onPlayGame(rg)}
-                    title={rg.title}
-                    className="w-8 h-8 rounded-[9px] overflow-hidden border border-white hover:border-[#21A038] transition-transform hover:-translate-y-0.5 cursor-pointer shrink-0 bg-[#E9F7EC] shadow-xs"
-                  >
-                    {url ? (
-                      <img src={url} alt={rg.title} className="w-full h-full object-cover" />
-                    ) : (
-                      <img src="/assets/icons/ui-gamepad.svg" alt={rg.title} className="w-full h-full p-1 object-contain" />
-                    )}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => onTabChange('catalog')}
-                aria-label="Все недавние"
-                className="w-6 h-8 rounded-[6px] hover:bg-white/70 flex items-center justify-center text-[#3D5245] cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
         </div>
 
-        {/* Центральная сберовская капсула: Поиск + Спросите ГигаЧат */}
-        <div className="hidden md:flex items-center gap-1.5 flex-1 max-w-[360px] 2xl:max-w-[440px] mx-1 min-w-0">
-          <div className="w-full h-10 rounded-full bg-white border border-[#BFE6CB] focus-within:border-[#21A038] shadow-[0_4px_18px_rgba(33,160,56,0.12)] px-2.5 flex items-center gap-2 transition-colors">
-            <button
-              type="button"
-              onClick={() => onOpenGigaChat && onOpenGigaChat('pick')}
-              title="Помощник ГигаЧат"
-              className="w-6 h-6 rounded-full text-[#7C8C82] hover:text-[#21A038] flex items-center justify-center shrink-0 cursor-pointer"
-            >
-              <Info className="w-4 h-4" />
-            </button>
+        {/* Центральная сберовская капсула: Поиск + выделенная кнопка ГигаЧат */}
+        <div className="hidden md:flex items-center gap-2 flex-1 max-w-[460px] mx-1 min-w-0">
+          <div className="w-full h-11 rounded-full bg-white border border-[#BFE6CB] focus-within:border-[#21A038] shadow-[0_4px_18px_rgba(33,160,56,0.12)] pl-3.5 pr-1.5 flex items-center gap-2 transition-colors">
+            <Search className="w-4 h-4 text-[#7C8C82] shrink-0" />
 
             <input
               type="text"
@@ -201,7 +195,7 @@ export const Header: React.FC<HeaderProps> = ({
                   onTabChange('catalog');
                 }
               }}
-              placeholder="Найти игру или спросить ГигаЧат..."
+              placeholder="Найти игру или идею..."
               className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[#7E8D83] focus:outline-none"
             />
 
@@ -219,16 +213,19 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenGigaChat('pick')}
-                className="h-7 px-2.5 rounded-full bg-[#F1F8F3] hover:bg-[#E2F4E7] border border-[#CBE7D5] text-[#177A2C] text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                className="h-8 px-3.5 rounded-full text-white text-[12.5px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0 shadow-[0_4px_14px_rgba(14,165,122,0.38)] hover:brightness-110 active:scale-[0.98] transition-all"
+                style={{
+                  background: 'linear-gradient(135deg, #16A34A 0%, #059669 52%, #0284C7 100%)',
+                }}
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#21A038]" />
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>Спросите ГигаЧат</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Правая панель: быстрый старт, баланс, ИИ, звук, уведомления и сбер-капсула профиля/роли */}
+        {/* Правая разгруженная панель: баланс монет, звук, уведомления и профиль */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -239,22 +236,6 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Search className="w-4 h-4" />
           </button>
-
-          {featuredQuickGame && (
-            <button
-              type="button"
-              onClick={() => onPlayGame(featuredQuickGame)}
-              title={`Быстрый старт: ${featuredQuickGame.title}`}
-              className="hidden 2xl:flex items-center gap-1.5 h-9 pl-2.5 pr-1 rounded-full bg-white/95 border border-[#CBE7D5] hover:border-[#21A038] transition-colors cursor-pointer"
-            >
-              <span className="text-[11.5px] font-semibold text-[var(--text-primary)] max-w-[96px] truncate">
-                {featuredQuickGame.title}
-              </span>
-              <span className="w-6 h-6 rounded-full bg-[#F5C431] flex items-center justify-center shrink-0">
-                <img src="/assets/icons/ui-flag.svg" alt="" className="w-3.5 h-3.5 object-contain" />
-              </span>
-            </button>
-          )}
 
           <div className="flex items-center h-9 pl-2.5 pr-1 rounded-full bg-white/95 border border-[#CBE7D5] gap-1.5">
             <img src="/assets/icons/ui-coin.svg" alt="" className="w-4 h-4 object-contain shrink-0" />
@@ -274,25 +255,13 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
-            onClick={onOpenParentModal}
-            title="Лимит ИИ-генераций на сегодня"
-            className="hidden 2xl:flex items-center gap-1 h-9 px-2.5 rounded-full bg-white/95 border border-[#CBE7D5] hover:border-[#21A038] text-[11.5px] text-[var(--text-secondary)] cursor-pointer"
-          >
-            <img src="/assets/icons/ui-sparkles.svg" alt="" className="w-3.5 h-3.5 object-contain" />
-            <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-              {String(aiQuotaLeft).padStart(2, '0')}/{String(aiQuotaMax).padStart(2, '0')}
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => {
               const next = !muted;
               soundFx.setMuted(next);
               setMuted(next);
             }}
             title={muted ? 'Включить звук' : 'Выключить звук'}
-            className="hidden sm:flex w-8 h-8 rounded-full bg-white/95 border border-[#CBE7D5] hover:border-[#21A038] items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+            className="hidden sm:flex w-8 h-8 rounded-full bg-white/95 border border-[#CBE7D5] hover:border-[#21A038] items-center justify-center text-[#3F4E44] cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -301,77 +270,128 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenNotifications}
             title="Уведомления"
-            className="hidden sm:flex relative w-8 h-8 rounded-full bg-white/95 border border-[#CBE7D5] hover:border-[#21A038] items-center justify-center cursor-pointer"
+            className="hidden sm:flex relative w-8 h-8 rounded-full bg-white/95 border border-[#CBE7D5] hover:border-[#21A038] items-center justify-center text-[#3F4E44] cursor-pointer"
           >
-            <img src="/assets/icons/ui-bell.svg" alt="" className="w-4 h-4 object-contain" />
+            <Bell className="w-4 h-4 stroke-[1.9]" />
             {notificationsCount > 0 && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#21A038]" />
             )}
           </button>
 
-          {staff && (
+          {onSwitchToKidsMode && (
             <button
               type="button"
-              onClick={onOpenModerationModal}
-              title="Панель модерации и администрирования"
-              className="hidden sm:flex items-center gap-1 h-9 px-2.5 rounded-[12px] bg-[#FCE8E6] hover:bg-[#F7D7D4] border border-[#F2C3BE] text-[#A5281B] text-[12px] font-semibold cursor-pointer"
+              onClick={onSwitchToKidsMode}
+              title="Переключить на простой детский интерфейс с большой кнопкой голоса"
+              className="h-9 px-3 rounded-full bg-[#FEF9C3] hover:bg-[#FEF08A] border border-[#FDE047] text-[#854D0E] text-[12px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
             >
-              <Shield className="w-3.5 h-3.5" />
-              <span>{currentRole === 'admin' ? 'Админка' : 'Модерация'}</span>
+              <Smile className="w-4 h-4 shrink-0" />
+              <span className="hidden xl:inline">Для детей</span>
             </button>
           )}
 
-          {/* Правый сдвоенный сбер-блок (инициалы + градиентная кнопка роли/профиля) */}
-          <div className="flex items-center bg-white/95 border border-[#CBE7D5] rounded-[14px] p-1 shadow-[0_2px_10px_rgba(20,60,35,0.06)] gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => onTabChange('profile')}
-              title={`Профиль @${currentNick}`}
-              className="hidden sm:flex w-8 h-8 rounded-[10px] bg-[#F3F6F4] hover:bg-[#E7F6EC] text-[#1A241E] font-mono-num text-[11.5px] font-bold items-center justify-center cursor-pointer"
-            >
-              {initials}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAuthModal}
-              title="Аккаунт и переключение роли"
-              className="h-8 px-2.5 rounded-[10px] text-white text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
-              style={{
-                background: 'linear-gradient(135deg, #21A038 0%, #10B981 58%, #0EA5A4 100%)',
-              }}
-            >
-              <span className="font-mono-num hidden 2xl:inline">@{currentNick}</span>
-              <span className="hidden 2xl:inline">·</span>
-              <span className="sm:hidden font-mono-num">{initials}</span>
-              <span className="hidden sm:inline">{roleMeta.shortLabel}</span>
-              <ChevronDown className="w-3 h-3 opacity-85" />
-            </button>
-          </div>
+          {/* Блок профиля/входа/регистрации/выхода */}
+          {isAuthenticated ? (
+            <div className="flex items-center bg-white/95 border border-[#CBE7D5] rounded-[14px] p-1 shadow-[0_2px_10px_rgba(20,60,35,0.06)] gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onTabChange('profile')}
+                title={`Профиль @${currentNick}`}
+                className="hidden sm:flex w-7 h-7 rounded-[9px] bg-[#F3F6F4] hover:bg-[#E7F6EC] text-[#1A241E] font-mono-num text-[11px] font-bold items-center justify-center cursor-pointer"
+              >
+                {initials}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAuthModal}
+                title="Аккаунт и переключение роли"
+                className="h-7 px-2.5 rounded-[9px] bg-[#18181B] hover:bg-[#27272A] text-white text-[12px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <span className="sm:hidden font-mono-num">{initials}</span>
+                <span className="hidden sm:inline">{roleMeta.shortLabel}</span>
+                <ChevronDown className="w-3 h-3 opacity-80" />
+              </button>
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  title="Выйти из аккаунта"
+                  aria-label="Выйти из аккаунта"
+                  className="h-7 px-2 rounded-[9px] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Выйти</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenAuthModal}
+                className="h-9 px-3 rounded-full bg-[#21A038] hover:bg-[#19872E] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Войти</span>
+              </button>
+              {onOpenRegisterModal && (
+                <button
+                  type="button"
+                  onClick={onOpenRegisterModal}
+                  className="hidden sm:inline-flex h-9 px-3 rounded-full bg-white hover:bg-[#F2FBF5] border border-[#CBE7D5] text-[#146B24] text-[12.5px] font-bold items-center gap-1.5 cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Регистрация</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Выпадающее «Меню» Сбер Игр */}
+        {/* Выпадающее «Меню» Сбер Игр (сюда перенесена и админка/модерация) */}
         {menuOpen && (
           <div
-            className="absolute top-[62px] left-3 w-72 rounded-[14px] bg-white border border-[#CBE7D5] shadow-xl p-2.5 space-y-1 z-50"
+            className="absolute top-[64px] left-3 w-72 rounded-[14px] bg-white border border-[#CBE7D5] shadow-xl p-2.5 space-y-1 z-50"
             onMouseLeave={() => setMenuOpen(false)}
           >
             <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Разделы Сбер Игр
             </div>
-            {NAV_ITEMS.map((item) => (
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.Icon;
+              return (
+                <button
+                  key={`menu-${item.id}`}
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onTabChange(item.id);
+                  }}
+                  className="w-full h-9 px-2.5 rounded-[9px] hover:bg-[#EEF8F0] flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)] cursor-pointer text-left"
+                >
+                  <Icon className={`w-4 h-4 stroke-[1.9] ${item.id === 'editor' ? 'text-[#21A038]' : 'text-[#27272A]'}`} />
+                  <span>{item.id === 'editor' ? 'Создать с ИИ (ГигаЧат)' : item.label}</span>
+                </button>
+              );
+            })}
+            {onOpenManualEditor && (
               <button
-                key={`menu-${item.id}`}
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
-                  onTabChange(item.id);
+                  onOpenManualEditor();
                 }}
-                className="w-full h-9 px-2.5 rounded-[9px] hover:bg-[#EEF8F0] flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)] cursor-pointer text-left"
+                className="w-full h-9 px-2.5 rounded-[9px] hover:bg-[#F3F4F6] flex items-center justify-between text-[12.5px] text-[#475569] cursor-pointer text-left"
               >
-                <img src={item.icon} alt="" className="w-4 h-4 object-contain" />
-                <span>{item.label}</span>
+                <span className="flex items-center gap-2">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#64748B]" />
+                  <span>Конструктор вручную</span>
+                </span>
+                <span className="text-[10.5px] font-medium px-1.5 py-0.5 rounded bg-[#E2E8F0] text-[#334155]">
+                  Про
+                </span>
               </button>
-            ))}
+            )}
             <button
               type="button"
               onClick={() => {
@@ -396,6 +416,19 @@ export const Header: React.FC<HeaderProps> = ({
               <span>Родительский контроль</span>
               <span className="text-[11px] text-[var(--text-muted)]">PIN 1234</span>
             </button>
+            {onSwitchToKidsMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSwitchToKidsMode();
+                }}
+                className="w-full h-9 px-2.5 rounded-[9px] bg-[#FEF9C3] hover:bg-[#FEF08A] flex items-center justify-between text-[12.5px] font-bold text-[#854D0E] cursor-pointer"
+              >
+                <span>Детский интерфейс (простой)</span>
+                <Smile className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -404,9 +437,24 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               className="w-full h-9 px-2.5 rounded-[9px] bg-[#E9F7EC] hover:bg-[#DBF2E0] flex items-center justify-between text-[12.5px] font-semibold text-[#146B24] cursor-pointer"
             >
-              <span>Сменить аккаунт / 7 ролей</span>
-              <span className="font-mono-num text-[11px]">@{currentNick}</span>
+              <span>{isAuthenticated ? 'Аккаунт / Сменить роль' : 'Войти / Регистрация'}</span>
+              <span className="font-mono-num text-[11px]">
+                {isAuthenticated ? `@${currentNick}` : 'Гость'}
+              </span>
             </button>
+            {isAuthenticated && onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full h-9 px-2.5 rounded-[9px] bg-[#FEF2F2] hover:bg-[#FEE2E2] flex items-center justify-between text-[12.5px] font-semibold text-[#B91C1C] cursor-pointer"
+              >
+                <span>Выйти из аккаунта</span>
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            )}
             {staff && (
               <button
                 type="button"
@@ -416,7 +464,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }}
                 className="w-full h-9 px-2.5 rounded-[9px] bg-[#FCE8E6] hover:bg-[#F7D7D4] flex items-center justify-between text-[12.5px] font-semibold text-[#A5281B] cursor-pointer"
               >
-                <span>Панель админа и модерации</span>
+                <span>{currentRole === 'admin' ? 'Админка и модерация' : 'Панель модерации'}</span>
                 <Shield className="w-3.5 h-3.5" />
               </button>
             )}
@@ -424,36 +472,42 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* Мобильная панель разделов и поиска */}
+      {/* Мобильная панель разделов и выделенный ГигаЧат */}
       <div className="lg:hidden px-3 pb-2 space-y-1.5 border-t border-[#CBE7D5]/70 pt-1.5 bg-white/90">
         {onOpenGigaChat && (
           <button
             type="button"
             onClick={() => onOpenGigaChat('pick')}
-            className="w-full h-8 rounded-full bg-white border border-[#BFE6CB] text-[#177A2C] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+            className="w-full h-9 rounded-full text-white text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_4px_12px_rgba(14,165,122,0.32)]"
+            style={{
+              background: 'linear-gradient(135deg, #16A34A 0%, #059669 52%, #0284C7 100%)',
+            }}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#21A038]" />
+            <Sparkles className="w-4 h-4" />
             <span>Спросите ГигаЧат — подобрать или создать игру</span>
           </button>
         )}
-        <nav aria-label="Мобильная навигация" className="grid grid-cols-4 gap-1">
+        <nav aria-label="Мобильная навигация" className="grid grid-cols-5 gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive =
               item.id === 'editor'
                 ? activeTab === 'editor' || activeTab === 'studio'
                 : activeTab === item.id;
+            const Icon = item.Icon;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
                 className={`h-8 rounded-full text-[11.5px] font-medium flex items-center justify-center gap-1 truncate cursor-pointer ${
-                  isActive
-                    ? 'bg-[#E9F7EC] text-[#21A038] font-semibold'
-                    : 'text-[var(--text-secondary)] bg-[#F5F5F5]'
+                  item.id === 'editor'
+                    ? 'bg-[#E6F7EC] text-[#146B24] border border-[#A7DFB9] font-semibold'
+                    : isActive
+                      ? 'bg-[#18181B] text-white font-semibold'
+                      : 'text-[#27272A] bg-[#F5F5F5]'
                 }`}
               >
-                <img src={item.icon} alt="" className="w-3.5 h-3.5 object-contain shrink-0" />
+                <Icon className="w-3.5 h-3.5 stroke-[1.9] shrink-0" />
                 <span>{item.label}</span>
               </button>
             );

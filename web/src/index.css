@@ -128,6 +128,37 @@ h3,
   scrollbar-width: none;
 }
 
+.dark-scrollbar,
+.dark-scrollbar * {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #2f3b33 #0c100d;
+}
+
+.dark-scrollbar::-webkit-scrollbar,
+.dark-scrollbar *::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-track,
+.dark-scrollbar *::-webkit-scrollbar-track {
+  background: #0c100d;
+  border-radius: 9999px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb,
+.dark-scrollbar *::-webkit-scrollbar-thumb {
+  background: #2f3b33;
+  border-radius: 9999px;
+  border: 1px solid #0c100d;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb:hover,
+.dark-scrollbar *::-webkit-scrollbar-thumb:hover {
+  background: #42594a;
+}
+
 .checker-bg {
   background-color: #161816;
   background-image:

@@ -115,13 +115,16 @@ function draw(api, ctx) {
   }
 
   for (const c of coins) api.drawModel(c.kind, c.x - 16, c.y - 16, 32, 32);
-  for (const r of rivals) api.drawModel(r.model, r.x - 22, r.y - 34, 44, 68);
-  api.drawModel('car-green', car.x - 23, car.y - 36, 46, 72, car.angle);
+  for (const r of rivals) {
+    if (r.model === 'cone-road') api.drawSpriteCentered(r.model, r.x, r.y, 34, 34, 0);
+    else api.drawSpriteCentered(r.model, r.x, r.y, 68, 42, -Math.PI / 2);
+  }
+  api.drawSpriteCentered('car-green', car.x, car.y, 72, 44, car.angle - Math.PI / 2);
 }`,
 };
 
 export const ARCADE_CUSTOM_CONFIG: CustomGameConfig = {
-  description: 'Кастомная JS-аркада: сбивай волны БПЛА и собирай бонусы.',
+  description: 'Кастомная JS-аркада: останавливай космических роботов и собирай звёздные бонусы.',
   controlsHint: 'A/D или мышь — движение, Space или клик — лазер',
   touchPreset: 'arcade',
   assetsUsed: ['hero-ship', 'enemy-drone', 'enemy-flyer', 'enemy-asteroid', 'bullet-laser', 'item-coin', 'meme-67'],
@@ -711,4 +714,372 @@ function draw(api, ctx) {
   api.drawText(ultCd > 0 ? 'СУПЕР ЗАРЯД...' : 'СУПЕР ГОТОВ (SPACE)', 16, 38, 10.5, '#E2E8F0');
 }`,
 };
+
+export const FAIRY_ATELIER_CUSTOM_CONFIG: CustomGameConfig = {
+  description:
+    'Спокойная творческая студия стилиста без спешки: выбирай феечек, крылья, платья, причёски и стильные сумочки!',
+  controlsHint:
+    'Мышь / тап — выбор феи, категории и наряда • R — случайный образ • Фотосессия без таймера',
+  mapDescription:
+    'Сказочный подиум Алфеи с меняющимся фоном (Звёздный сад, Закатный бал, Кристальный зал) и интерактивной витриной гардероба справа.',
+  uiDescription:
+    'Слева — фея на подиуме с анимированными крыльями и сумочкой в руке; справа — вкладки категорий, палитра образов и кнопки случайного подбора и показа.',
+  touchPreset: 'arcade',
+  assetsUsed: ['hd-hero-girl-pink', 'hd-item-gem-pink', 'hd-item-coin-gold'],
+  code: `const FAIRIES = [
+  { name: 'Аврора (Огонь)', skin: '#FDE2C8', eye: '#0EA5E9', baseHair: '#E11D48' },
+  { name: 'Селена (Солнце)', skin: '#FCE0C1', eye: '#F59E0B', baseHair: '#FACC15' },
+  { name: 'Флория (Цветы)', skin: '#F5D0B5', eye: '#10B981', baseHair: '#92400E' },
+  { name: 'Лира (Музыка)', skin: '#FFE4D6', eye: '#6366F1', baseHair: '#1E293B' },
+];
+const TABS = [
+  { id: 'fairy', label: 'Фея' },
+  { id: 'dress', label: 'Платье' },
+  { id: 'wings', label: 'Крылья' },
+  { id: 'bag', label: 'Сумочка' },
+  { id: 'hair', label: 'Причёска' },
+  { id: 'bg', label: 'Сцена' },
+];
+const DRESSES = [
+  { name: 'Звёздный шёлк', c1: '#EC4899', c2: '#BE185D', style: 'flare' },
+  { name: 'Солнечный неон', c1: '#F97316', c2: '#FACC15', style: 'mini' },
+  { name: 'Лепесток лотоса', c1: '#10B981', c2: '#F472B6', style: 'petal' },
+  { name: 'Галактика', c1: '#6366F1', c2: '#38BDF8', style: 'flare' },
+  { name: 'Аметист бала', c1: '#A855F7', c2: '#E879F9', style: 'petal' },
+  { name: 'Снежный бархат', c1: '#38BDF8', c2: '#E0F2FE', style: 'mini' },
+];
+const WINGS = [
+  { name: 'Кристалл феи', c1: '#38BDF8', c2: '#A5F3FC', shape: 'classic' },
+  { name: 'Золотая пыльца', c1: '#FBBF24', c2: '#FEF08A', shape: 'butterfly' },
+  { name: 'Весенний лепесток', c1: '#F472B6', c2: '#BBF7D0', shape: 'petal' },
+  { name: 'Сумеречная звёзда', c1: '#8B5CF6', c2: '#F0ABFC', shape: 'star' },
+];
+const BAGS = [
+  { name: 'Клатч-сердечко', c1: '#EC4899', c2: '#FDE047', kind: 'heart' },
+  { name: 'Сумка-цепочка', c1: '#A855F7', c2: '#F8FAFC', kind: 'tote' },
+  { name: 'Звёздная кросс-боди', c1: '#38BDF8', c2: '#FBBF24', kind: 'star' },
+  { name: 'Мини-рюкзак бантик', c1: '#FB7185', c2: '#FFF1F2', kind: 'bow' },
+  { name: 'Изумрудный багет', c1: '#10B981', c2: '#FDE68A', kind: 'tote' },
+  { name: 'Без сумочки', c1: '#64748B', c2: '#94A3B8', kind: 'none' },
+];
+const HAIRS = [
+  { name: 'Длинные волны', color: '#E11D48', cut: 'long' },
+  { name: 'Солнечные локоны', color: '#FACC15', cut: 'long' },
+  { name: 'Высокие хвостики', color: '#1E293B', cut: 'tails' },
+  { name: 'Каскад с челкой', color: '#92400E', cut: 'bob' },
+  { name: 'Лавандовый шлейф', color: '#C084FC', cut: 'tails' },
+];
+const BGS = [
+  { name: 'Звёздный сад', top: '#1E1B4B', bot: '#4C1D95', floor: '#312E81' },
+  { name: 'Закат Алфеи', top: '#4C0519', bot: '#BE185D', floor: '#831843' },
+  { name: 'Хрустальный зал', top: '#0F172A', bot: '#0369A1', floor: '#164E63' },
+];
+
+let tab = 'bag';
+let state = { fairy: 0, dress: 0, wings: 0, bag: 0, hair: 0, bg: 0 };
+let looksSaved = 0;
+let flashMsg = 'Выбирай наряды и сумочки спокойно!';
+let flashT = 3.0;
+let rLock = false;
+let doneOnce = false;
+
+function hitRect(mx, my, x, y, w, h) {
+  return mx >= x && mx <= x + w && my >= y && my <= y + h;
+}
+
+function randomizeLook(api) {
+  state.dress = Math.floor(Math.random() * DRESSES.length);
+  state.wings = Math.floor(Math.random() * WINGS.length);
+  state.bag = Math.floor(Math.random() * (BAGS.length - 1));
+  state.hair = Math.floor(Math.random() * HAIRS.length);
+  api.emitParticles(210, 220, DRESSES[state.dress].c1, 20);
+  api.playSound('coin');
+  flashMsg = 'Подобран волшебный образ!';
+  flashT = 2.4;
+}
+
+function init(api) {
+  api.setHud({ score: 0, hp: 5, progress: 0, label: 'Студия без спешки' });
+}
+
+function update(api, dt) {
+  if (flashT > 0) flashT -= dt;
+  if (api.keys.r || api.keys.R) {
+    if (!rLock) { rLock = true; randomizeLook(api); }
+  } else {
+    rLock = false;
+  }
+
+  if (api.mouse.clicked) {
+    const mx = api.mouse.x, my = api.mouse.y;
+    // Вкладки категорий
+    for (let i = 0; i < TABS.length; i++) {
+      const tx = 415 + (i % 3) * 124;
+      const ty = 22 + Math.floor(i / 3) * 34;
+      if (hitRect(mx, my, tx, ty, 116, 28)) {
+        tab = TABS[i].id;
+        api.playSound('pickup');
+        return;
+      }
+    }
+    // Список вариантов текущей вкладки
+    const items = tab === 'fairy' ? FAIRIES : tab === 'dress' ? DRESSES : tab === 'wings' ? WINGS : tab === 'bag' ? BAGS : tab === 'hair' ? HAIRS : BGS;
+    for (let i = 0; i < items.length; i++) {
+      const ix = 415 + (i % 2) * 184;
+      const iy = 104 + Math.floor(i / 2) * 84;
+      if (hitRect(mx, my, ix, iy, 174, 72)) {
+        state[tab] = i;
+        api.emitParticles(210, 235, '#F9A8D4', 18);
+        api.playSound('coin');
+        flashMsg = 'Выбрано: ' + items[i].name;
+        flashT = 2.2;
+        return;
+      }
+    }
+    // Нижние кнопки
+    if (hitRect(mx, my, 415, 412, 114, 44)) {
+      randomizeLook(api);
+      return;
+    }
+    if (hitRect(mx, my, 537, 412, 114, 44)) {
+      state = { fairy: 0, dress: 0, wings: 0, bag: 0, hair: 0, bg: 0 };
+      api.playSound('pickup');
+      flashMsg = 'Образ сброшен к начальному';
+      flashT = 2.0;
+      return;
+    }
+    if (hitRect(mx, my, 659, 412, 122, 44)) {
+      looksSaved++;
+      api.emitParticles(210, 180, '#FDE047', 28);
+      api.playSound('coin');
+      flashMsg = 'Фотосессия #' + looksSaved + ' сохранена! Продолжай творить!';
+      flashT = 3.0;
+      api.setHud({ score: looksSaved * 100, hp: 5, progress: Math.min(100, looksSaved * 25), label: 'Образов: ' + looksSaved });
+      if (looksSaved >= 4 && !doneOnce) {
+        doneOnce = true;
+        api.win(looksSaved * 100, 'Великолепная коллекция из 4 сказочных образов!');
+      }
+    }
+  }
+}
+
+function drawBag(ctx, x, y, bag) {
+  if (bag.kind === 'none') return;
+  ctx.save();
+  ctx.translate(x, y);
+  // Ручка
+  ctx.strokeStyle = bag.c2;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, -14, 11, Math.PI, 0);
+  ctx.stroke();
+  // Тело сумочки
+  ctx.fillStyle = bag.c1;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 1.8;
+  if (bag.kind === 'heart') {
+    ctx.beginPath();
+    ctx.moveTo(0, 16);
+    ctx.bezierCurveTo(-20, 2, -18, -14, 0, -6);
+    ctx.bezierCurveTo(18, -14, 20, 2, 0, 16);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(-16, -10, 32, 24, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = bag.c2;
+    ctx.fillRect(-5, -2, 10, 5);
+  }
+  ctx.restore();
+}
+
+function drawFairy(api, ctx, cx, cy) {
+  const f = FAIRIES[state.fairy];
+  const d = DRESSES[state.dress];
+  const w = WINGS[state.wings];
+  const h = HAIRS[state.hair];
+  const b = BAGS[state.bag];
+  const flap = Math.sin(api.time * 4.2) * 0.14;
+  const hover = Math.sin(api.time * 2.2) * 4;
+  const y = cy + hover;
+
+  // Тень на подиуме
+  api.drawShadow(cx - 46, cy + 132, 92, 18);
+
+  // Крылья
+  [-1, 1].forEach((dir) => {
+    ctx.save();
+    ctx.translate(cx + dir * 10, y - 22);
+    ctx.rotate(dir * (0.18 + flap));
+    const grad = ctx.createLinearGradient(0, -60, dir * 110, 40);
+    grad.addColorStop(0, w.c1 + 'DD');
+    grad.addColorStop(1, w.c2 + '99');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(dir * 75, -88, dir * 124, -40, dir * 108, 12);
+    ctx.bezierCurveTo(dir * 90, 48, dir * 40, 30, 0, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Длинные волосы сзади
+  ctx.fillStyle = h.color;
+  if (h.cut === 'long') {
+    ctx.beginPath();
+    ctx.ellipse(cx, y - 42, 34, 62, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (h.cut === 'tails') {
+    ctx.beginPath();
+    ctx.ellipse(cx - 28, y - 40, 14, 52, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(cx + 28, y - 40, 14, 52, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ноги и туфельки
+  ctx.fillStyle = f.skin;
+  ctx.fillRect(cx - 14, y + 48, 9, 64);
+  ctx.fillRect(cx + 5, y + 48, 9, 64);
+  ctx.fillStyle = d.c2;
+  ctx.beginPath();
+  ctx.roundRect(cx - 17, y + 108, 15, 14, 5);
+  ctx.roundRect(cx + 3, y + 108, 15, 14, 5);
+  ctx.fill();
+
+  // Платье
+  const dGrad = ctx.createLinearGradient(cx, y - 35, cx, y + 65);
+  dGrad.addColorStop(0, d.c1);
+  dGrad.addColorStop(1, d.c2);
+  ctx.fillStyle = dGrad;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 16, y - 34);
+  ctx.lineTo(cx + 16, y - 34);
+  const skirtW = d.style === 'flare' ? 44 : d.style === 'petal' ? 38 : 28;
+  ctx.lineTo(cx + skirtW, y + 54);
+  ctx.quadraticCurveTo(cx, y + 66, cx - skirtW, y + 54);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Руки
+  ctx.strokeStyle = f.skin;
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 16, y - 28);
+  ctx.lineTo(cx - 38, y + 18);
+  ctx.moveTo(cx + 16, y - 28);
+  ctx.lineTo(cx + 42, y + 14);
+  ctx.stroke();
+
+  // Сумочка в правой руке!
+  drawBag(ctx, cx + 44, y + 28, b);
+
+  // Голова и лицо
+  ctx.fillStyle = f.skin;
+  ctx.beginPath();
+  ctx.arc(cx, y - 62, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = h.color;
+  ctx.beginPath();
+  ctx.arc(cx, y - 68, 23, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.fill();
+  ctx.fillStyle = f.eye;
+  ctx.beginPath();
+  ctx.arc(cx - 8, y - 60, 3.2, 0, Math.PI * 2);
+  ctx.arc(cx + 8, y - 60, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#E11D48';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, y - 51, 5, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+}
+
+function draw(api, ctx) {
+  const bg = BGS[state.bg];
+  api.drawSkyBackdrop(bg.top, bg.bot);
+
+  // Подиум
+  ctx.fillStyle = bg.floor;
+  ctx.beginPath();
+  ctx.ellipse(210, 398, 155, 36, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#F9A8D4';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  drawFairy(api, ctx, 210, 248);
+
+  // Панель гардероба справа
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.beginPath();
+  ctx.roundRect(402, 12, 386, 456, 16);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Вкладки
+  for (let i = 0; i < TABS.length; i++) {
+    const t = TABS[i];
+    const tx = 415 + (i % 3) * 124;
+    const ty = 22 + Math.floor(i / 3) * 34;
+    const act = tab === t.id;
+    ctx.fillStyle = act ? '#EC4899' : '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, 116, 28, 8);
+    ctx.fill();
+    api.drawText(t.label, tx + 58, ty + 18, 12, '#FFFFFF', 'center');
+  }
+
+  // Карточки выбора
+  const items = tab === 'fairy' ? FAIRIES : tab === 'dress' ? DRESSES : tab === 'wings' ? WINGS : tab === 'bag' ? BAGS : tab === 'hair' ? HAIRS : BGS;
+  const activeIdx = state[tab];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const ix = 415 + (i % 2) * 184;
+    const iy = 104 + Math.floor(i / 2) * 84;
+    const sel = activeIdx === i;
+    ctx.fillStyle = sel ? 'rgba(236, 72, 153, 0.25)' : '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(ix, iy, 174, 72, 12);
+    ctx.fill();
+    ctx.strokeStyle = sel ? '#F472B6' : '#334155';
+    ctx.lineWidth = sel ? 2.5 : 1;
+    ctx.stroke();
+    const c1 = it.c1 || it.color || it.top || it.eye || '#EC4899';
+    const c2 = it.c2 || it.bot || it.baseHair || '#FFFFFF';
+    api.drawCircle(ix + 26, iy + 36, 13, c1, c2, 2);
+    api.drawText(it.name, ix + 48, iy + 40, 12, '#F8FAFC', 'left');
+  }
+
+  // Кнопки управления снизу
+  const btns = [
+    { x: 415, w: 114, col: '#6366F1', txt: 'Случайный (R)' },
+    { x: 537, w: 114, col: '#475569', txt: 'Сброс' },
+    { x: 659, w: 122, col: '#10B981', txt: 'Фотосессия!' },
+  ];
+  btns.forEach((b) => {
+    ctx.fillStyle = b.col;
+    ctx.beginPath();
+    ctx.roundRect(b.x, 412, b.w, 44, 10);
+    ctx.fill();
+    api.drawText(b.txt, b.x + b.w / 2, 439, 12, '#FFFFFF', 'center');
+  });
+
+  if (flashT > 0) {
+    api.drawText(flashMsg, 210, 36, 13.5, '#FDE047', 'center');
+  }
+}`,
+};
+
 

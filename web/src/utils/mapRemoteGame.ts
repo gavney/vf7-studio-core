@@ -24,6 +24,7 @@ const TEMPLATE_MOTIFS: Partial<Record<GameTemplate, CoverMotif>> = {
   construct: 'construct',
   clinic: 'clinic',
   arcade: 'gears',
+  game3d: 'world3d',
 };
 
 export function mapRemoteGameToCatalog(r: RemoteGameRecord): CatalogGame {

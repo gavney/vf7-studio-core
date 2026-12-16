@@ -878,7 +878,7 @@ export const EXTRA_SPRITE_PRESETS: ArcadeSprite[] = [
   },
   {
     id: 'item-bomb',
-    name: 'Бомба-заряд',
+    name: 'Искрящийся таймер',
     fps: 4,
     palette: { K: '#1E293B', G: '#64748B', R: '#EF4444', Y: '#FACC15' },
     frames: [
@@ -1432,7 +1432,7 @@ export const EXTRA_SPRITE_PRESETS: ArcadeSprite[] = [
   },
   {
     id: 'bullet-rocket',
-    name: 'Боевая ракета',
+    name: 'Турбо-импульс',
     fps: 6,
     palette: { W: '#F8FAFC', R: '#EF4444', O: '#F97316', Y: '#FACC15', G: '#64748B' },
     frames: [

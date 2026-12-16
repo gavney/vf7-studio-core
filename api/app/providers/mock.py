@@ -7,6 +7,7 @@ import re
 from PIL import Image, ImageDraw
 
 from app.providers.base import ModerationVerdict, synthesize_title_from_details
+from app.services.safety import check_strict_kids_safety
 from app.schemas.manifest import (
     ArcadeAction,
     ArcadeEntityType,
@@ -43,20 +44,23 @@ from app.schemas.manifest import (
     RunnerWorld,
     TemplateType,
     ThemeType,
+    World3DConfig,
+)
+from app.providers.world3d_builder import (
+    apply_3d_voice_edit,
+    build_world3d_for_idea,
+    is_3d_idea,
 )
 
 FORBIDDEN_KEYWORDS = (
     "казино",
-    "ставк",
     "рулетк",
     "покер",
     "наркот",
     "алкогол",
-    "водк",
-    "пиво",
-    "экстрем",
+    "экстремиз",
+    "экстремист",
     "порно",
-    "секс",
     "суицид",
 )
 
@@ -86,14 +90,15 @@ class MockLlmProvider:
         _maybe_fail(self.failure_rate)
 
         lower = idea.lower()
-        if any(bad in lower for bad in FORBIDDEN_KEYWORDS):
+        ok_safety, _ = check_strict_kids_safety(idea)
+        if not ok_safety or any(bad in lower for bad in FORBIDDEN_KEYWORDS):
             return GenerationRefusal(
                 status="refused",
-                message="Эту тему нельзя использовать в детских играх. Выбери одну из безопасных идей.",
+                message="Эту тему нельзя использовать в детских играх. Придумай добрую игру — про космос, гонки, животных или приключения!",
                 safe_themes=[
                     "Космический паркур с чекпоинтами",
-                    "Кликер зарядки дронов",
-                    "Сортировка кристаллов и стройка станции",
+                    "Весёлые гонки на суперкарах",
+                    "Сортировка кристаллов в волшебном саду",
                 ],
             )
 
@@ -113,14 +118,56 @@ class MockLlmProvider:
 
         clean_title = synthesize_title_from_details(idea)
 
+        if template == "game3d" or (template == "custom" and is_3d_idea(idea)):
+            w3_dict = build_world3d_for_idea(idea)
+            w3 = World3DConfig.model_validate(w3_dict)
+            if not clean_title or len(clean_title) < 2:
+                clean_title = "3D Приключение Сбер"
+            return GameManifest(
+                schema=1,
+                template="game3d",
+                title=clean_title,
+                theme=theme,
+                hero=HeroSlot(skin="sber-bot", name="3D Герой"),
+                world3d=w3,
+                rules=[RuleBlock(when="reach:goal", then="win")],
+            )
+
         if template == "custom":
-            is_racing = any(
+            is_drift = any(
                 k in lower
-                for k in ("гон", "машин", "дрифт", "трек", "болид", "ралли", "авто", "тачк", "f1", "racing", "заезд")
+                for k in ("дрифт", "бочк", "боком", "занос", "кольцев", "поворот")
             )
             is_space_race = any(
                 k in lower
                 for k in ("косм", "галакт", "звёзд", "звезд", "орбит", "планет", "нло", "ракет")
+            )
+            if is_drift and not is_space_race:
+                from app.providers.sber import _build_world_fallback_js
+
+                drift_code = _build_world_fallback_js(
+                    {"viewMode": "topdown", "levels": [{"mapStyle": "drift"}], "floorTex": "tex-grass"}
+                )
+                return GameManifest(
+                    schema=1,
+                    template="custom",
+                    title=clean_title,
+                    theme="robots",
+                    hero=HeroSlot(skin="sber-bot", name="Дрифт Пилот GT"),
+                    custom=CustomWorld(
+                        description="2D-дрифт боком по кольцевой трассе с ручником, следами шин, дымом, комбо-множителем и нитро.",
+                        controlsHint="W/S — газ и тормоз, A/D — руль, Пробел — ручник (занос боком), Shift — нитро",
+                        mapDescription="Кольцевой асфальтовый трек 1600×960 с 9 поворотами, поребриками, контрольными воротами кругов и канистрами нитро.",
+                        uiDescription="Верхний HUD показывает очки дрифта, HP, прогресс цели и текущий множитель заноса x1..x6; справа миникарта трека.",
+                        touchPreset="racing",
+                        assetsUsed=["car-green", "car-red", "car-blue", "car-police", "nitro-boost", "hd-item-coin-gold", "tex-asphalt"],
+                        code=drift_code,
+                    ),
+                    rules=[RuleBlock(when="reach:finish", then="win")],
+                )
+            is_racing = any(
+                k in lower
+                for k in ("гон", "машин", "трек", "болид", "ралли", "авто", "тачк", "f1", "racing", "заезд")
             )
             if is_racing:
                 bg_outer = "tex-space-stars" if is_space_race else "tex-grass"
@@ -255,6 +302,119 @@ function draw(api, ctx) {{
                         code=racing_code,
                     ),
                     rules=[RuleBlock(when="reach:finish", then="win")],
+                )
+
+            is_parkour = any(
+                k in lower
+                for k in ("geometry", "dash", "даш", "паркур", "платформ", "шип", "батут")
+            )
+            if is_parkour:
+                dash_code = """
+let p = { x: 110, y: 344, w: 34, h: 34, vy: 0, grounded: true, rot: 0, hp: 5, invuln: 0 };
+let worldX = 0, targetDist = 3200, score = 0;
+let spikes = [], pads = [], coins = [], trails = [];
+function init(api) {
+  p = { x: 110, y: 344, w: 34, h: 34, vy: 0, grounded: true, rot: 0, hp: 5, invuln: 0 };
+  worldX = 0; score = 0; trails = [];
+  spikes = []; pads = []; coins = [];
+  for (let i = 0; i < 16; i++) {
+    const x = 440 + i * 185;
+    if (i % 4 === 2) pads.push({ x: x - 35, y: 368, w: 46, h: 12 });
+    else spikes.push({ x, y: 348, w: 30, h: 30 });
+    coins.push({ x: x + 20, y: i % 4 === 2 ? 225 : 270, w: 26, h: 26, taken: false });
+  }
+}
+function update(api, dt) {
+  if (p.invuln > 0) p.invuln -= dt;
+  const spd = api.keys.Shift ? 340 : 275;
+  worldX += spd * dt;
+  if ((api.keys.Space || api.keys.w || api.keys.ArrowUp || api.mouse.down) && p.grounded) {
+    p.vy = -530; p.grounded = false; api.playSound('jump');
+    api.emitParticles(p.x + 17, p.y + 34, '#38BDF8', 6);
+  }
+  p.vy += 1380 * dt;
+  p.y += p.vy * dt;
+  if (p.y >= 344) { p.y = 344; p.vy = 0; p.grounded = true; p.rot = Math.round(p.rot / (Math.PI / 2)) * (Math.PI / 2); }
+  else p.rot += 5.5 * dt;
+
+  trails.push({ x: p.x + 17, y: p.y + 17, life: 0.28 });
+  for (let i = trails.length - 1; i >= 0; i--) {
+    trails[i].x -= spd * dt; trails[i].life -= dt;
+    if (trails[i].life <= 0) trails.splice(i, 1);
+  }
+  for (const pd of pads) {
+    const sx = pd.x - worldX;
+    if (api.hitBox(p.x, p.y, p.w, p.h, sx, pd.y, pd.w, pd.h)) {
+      p.vy = -720; p.grounded = false; api.playSound('jump');
+      api.emitParticles(p.x + 17, p.y + 34, '#F472B6', 8);
+    }
+  }
+  for (const sp of spikes) {
+    const sx = sp.x - worldX;
+    if (p.invuln <= 0 && api.hitBox(p.x + 5, p.y + 5, p.w - 10, p.h - 10, sx + 4, sp.y + 6, sp.w - 8, sp.h - 6)) {
+      p.hp--; p.invuln = 0.85; api.shake(7); api.playSound('hit');
+      api.emitParticles(p.x + 17, p.y + 17, '#EF4444', 10);
+    }
+  }
+  for (const c of coins) {
+    if (c.taken) continue;
+    const sx = c.x - worldX;
+    if (api.hitBox(p.x, p.y, p.w, p.h, sx, c.y, c.w, c.h)) {
+      c.taken = true; score += 45; api.playSound('pickup');
+      api.emitParticles(p.x + 17, p.y + 17, '#FACC15', 8);
+    }
+  }
+  const prog = Math.min(100, Math.round((worldX / targetDist) * 100));
+  api.setHud({ score: score + Math.round(worldX / 15), hp: p.hp, progress: prog, label: 'Неон-Даш · Дистанция ' + Math.round(worldX) + '/' + targetDist });
+  if (p.hp <= 0) return api.lose(score, 'Столкновение с неоновым шипом!');
+  if (worldX >= targetDist) return api.win(score + 300 + p.hp * 60, 'Портал Неон-Даш пройден!');
+}
+function draw(api, ctx) {
+  api.drawSkyBackdrop('#0F172A', '#312E81');
+  ctx.fillStyle = '#1E1B4B'; ctx.fillRect(0, 378, 800, 102);
+  ctx.fillStyle = '#22C55E'; ctx.fillRect(0, 378, 800, 5);
+  for (let gx = -((worldX * 0.5) % 40); gx < 800; gx += 40) {
+    ctx.strokeStyle = 'rgba(74,222,128,0.22)'; ctx.strokeRect(gx, 383, 40, 97);
+  }
+  for (const t of trails) {
+    ctx.fillStyle = 'rgba(56,189,248,' + (t.life * 2) + ')';
+    ctx.fillRect(t.x - 10, t.y - 10, 20, 20);
+  }
+  for (const pd of pads) {
+    const sx = pd.x - worldX;
+    if (sx > -60 && sx < 840) { ctx.fillStyle = '#F472B6'; ctx.fillRect(sx, pd.y, pd.w, pd.h); }
+  }
+  for (const sp of spikes) {
+    const sx = sp.x - worldX;
+    if (sx > -50 && sx < 840) api.drawModel('hd-obj-saw', sx, sp.y, sp.w, sp.h);
+  }
+  for (const c of coins) {
+    if (!c.taken) {
+      const sx = c.x - worldX;
+      if (sx > -40 && sx < 840) api.drawModel('hd-item-coin-gold', sx, c.y, c.w, c.h);
+    }
+  }
+  const goalX = targetDist - worldX + 110;
+  if (goalX > -80 && goalX < 860) api.drawModel('obj-portal', goalX, 290, 64, 88);
+  api.drawSpriteCentered('hd-hero-robot', p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, p.rot);
+}
+""".strip()
+                return GameManifest(
+                    schema=1,
+                    template="custom",
+                    title=clean_title,
+                    theme="space",
+                    hero=HeroSlot(skin="sber-bot", name="Неон Куб"),
+                    custom=CustomWorld(
+                        description="Неоновый сайд-скроллер паркур Geometry Dash с шипами, батутами, монетами и порталом.",
+                        controlsHint="Space / W / клик — прыжок, Shift — ускорение",
+                        mapDescription="Неоновая полоса препятствий длиной 3200 px: 16 секций с пилами-шипами, розовыми батутами супер-прыжка, золотыми монетами и финальным порталом.",
+                        uiDescription="Сверху очки, HP и % пути до портала; на трассе светящийся шлейф прыжков куба.",
+                        touchPreset="arcade",
+                        assetsUsed=["hd-hero-robot", "hd-obj-saw", "hd-item-coin-gold", "obj-portal"],
+                        code=dash_code,
+                    ),
+                    rules=[RuleBlock(when="reach:goal", then="win")],
                 )
 
             is_tactical = any(
@@ -450,6 +610,8 @@ function draw(api, ctx) {
                     custom=CustomWorld(
                         description="Тактический лазертаг с видом сверху: двигайся за укрытиями, целься мышкой и зачисти 3 раунда ботов.",
                         controlsHint="WASD / стрелки — движение, мышь — прицел, клик / Space — лазер",
+                        mapDescription="Арена с металлическими укрытиями-контейнерами, точками появления волн ботов, аптечками и боеприпасами.",
+                        uiDescription="Верхний HUD показывает счёт, HP, прогресс раундов (1–3) и остаток патронов; зелёный прицел следует за мышью.",
                         touchPreset="arcade",
                         assetsUsed=["hd-hero-topsoldier", "hd-enemy-robot-red", "hd-decor-crate-metal", "boss-mech", "tex-metal-bunker"],
                         code=tactical_code,
@@ -846,7 +1008,7 @@ function draw(api, ctx) {{
                             id="ev-start",
                             once=True,
                             trigger=ArcadeTrigger(kind="start"),
-                            actions=[ArcadeAction(kind="text", text="Уничтожь дронов и доберись до портала!")],
+                            actions=[ArcadeAction(kind="text", text="Победи роботов-стражей и доберись до портала!")],
                         ),
                         ArcadeEvent(
                             id="ev-clear",
@@ -1203,6 +1365,13 @@ function draw(api, ctx) {{
         )
 
     def edit_custom_game(self, manifest: GameManifest, instruction: str) -> GameManifest:
+        if manifest.template == "game3d" and manifest.world3d:
+            edited = apply_3d_voice_edit(
+                manifest.world3d.model_dump(by_alias=True), instruction
+            )
+            return manifest.model_copy(
+                update={"world3d": World3DConfig.model_validate(edited)}
+            )
         if not manifest.custom:
             return manifest
         note = instruction.strip()[:140]
@@ -1255,16 +1424,10 @@ class MockTextToSpeech:
 
 class MockModerationProvider:
     def check_text(self, text: str) -> ModerationVerdict:
-        lower = text.lower()
-        reasons: list[str] = []
-        for pat in CONTACT_PATTERNS:
-            if pat.search(text):
-                reasons.append("обнаружены контакты или ссылки")
-                break
-        if any(bad in lower for bad in FORBIDDEN_KEYWORDS):
-            reasons.append("запрещённая тема для детской аудитории")
-        if reasons:
+        ok, reasons = check_strict_kids_safety(text)
+        if not ok:
             return ModerationVerdict(verdict="block", reasons=reasons)
+        lower = text.lower()
         if "спорн" in lower or "модератор" in lower:
             return ModerationVerdict(verdict="review", reasons=["требует проверки человеком"])
         return ModerationVerdict(verdict="ok", reasons=[])

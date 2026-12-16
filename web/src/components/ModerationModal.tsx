@@ -3,13 +3,14 @@ import { Eye, EyeOff, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react'
 import {
   apiClient,
   type AdminOverviewData,
+  type AdminUserRecord,
   type CuratedCollectionItem,
   type ModerationGameItem,
   type ModerationQueueItem,
   type ModerationReportItem,
 } from '../api/client';
 import type { CatalogGame, UserRole } from '../types/game';
-import { DEFAULT_BANNED_WORDS, ROLE_META } from '../utils/roles';
+import { DEFAULT_BANNED_WORDS, DEMO_ACCOUNTS, ROLE_META } from '../utils/roles';
 
 interface ModerationModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ interface ModerationModalProps {
 }
 
 type RoleTab = 'moderator' | 'senior' | 'curator' | 'admin';
+type AdminSubTab = 'tokens' | 'users' | 'games';
 
 function defaultTabForRole(role: UserRole): RoleTab {
   if (role === 'admin') return 'admin';
@@ -50,6 +52,8 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
   onCollectionsChanged,
 }) => {
   const [tab, setTab] = useState<RoleTab>(defaultTabForRole(currentRole));
+  const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>('tokens');
+  const [userSearch, setUserSearch] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [assets, setAssets] = useState<ModerationQueueItem[]>([]);
   const [reports, setReports] = useState<ModerationReportItem[]>([]);
@@ -63,11 +67,14 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
   const [colDesc, setColDesc] = useState('');
   const [colTheme, setColTheme] = useState('space');
   const [adminData, setAdminData] = useState<AdminOverviewData | null>(null);
-  const [adminUsers, setAdminUsers] = useState<
-    Array<{ nickname: string; role: UserRole; coins: number }>
-  >([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
+  const [tokenDrafts, setTokenDrafts] = useState<Record<string, number>>({});
+  const [aiLimitDrafts, setAiLimitDrafts] = useState<Record<string, number>>({});
   const [failureRate, setFailureRate] = useState(0);
   const [aiLimit, setAiLimit] = useState(5);
+  const [defaultTokenLimit, setDefaultTokenLimit] = useState(25000);
+  const [maxTokensPerReq, setMaxTokensPerReq] = useState(6000);
+  const [applyTokenToAll, setApplyTokenToAll] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -76,7 +83,7 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
       apiClient.fetchModerationQueue(currentNick || 'mod_demo'),
       apiClient.fetchBannedWords(),
       apiClient.fetchCollections(),
-      apiClient.fetchAdminOverview(),
+      currentRole === 'admin' ? apiClient.fetchAdminOverview(currentNick) : Promise.resolve(null),
       currentRole === 'admin' ? apiClient.fetchAdminUsers(currentNick) : Promise.resolve(null),
     ]);
     if (q) {
@@ -90,9 +97,17 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
       setAdminData(a);
       setFailureRate(a.mock_failure_rate);
       setAiLimit(a.daily_ai_limit);
+      setDefaultTokenLimit(a.default_daily_token_limit ?? 25000);
+      setMaxTokensPerReq(a.max_tokens_per_request ?? 6000);
     }
     if (users) {
       setAdminUsers(users);
+      setTokenDrafts(
+        Object.fromEntries(users.map((u) => [u.nickname, u.daily_token_limit]))
+      );
+      setAiLimitDrafts(
+        Object.fromEntries(users.map((u) => [u.nickname, u.daily_ai_limit]))
+      );
     }
   };
 
@@ -106,6 +121,25 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
     } else {
       const merged = Array.from(new Set([...DEFAULT_BANNED_WORDS, ...localBannedWords]));
       setBannedWords(merged.map((w) => ({ word: w, added_by: 'system' })));
+      if (currentRole === 'admin') {
+        const localDemoUsers: AdminUserRecord[] = DEMO_ACCOUNTS.map((acc) => ({
+          nickname: acc.nickname,
+          role: acc.role,
+          coins: acc.coins,
+          daily_ai_used: 0,
+          daily_ai_limit: 20,
+          daily_token_used: 0,
+          daily_token_limit: 25000,
+          uploads_allowed: true,
+        }));
+        setAdminUsers(localDemoUsers);
+        setTokenDrafts(
+          Object.fromEntries(localDemoUsers.map((u) => [u.nickname, u.daily_token_limit]))
+        );
+        setAiLimitDrafts(
+          Object.fromEntries(localDemoUsers.map((u) => [u.nickname, u.daily_ai_limit]))
+        );
+      }
     }
   }, [open, apiConnected, currentRole]);
 
@@ -274,7 +308,7 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">
-                Панель модерации и администрирования
+                Панель управления
               </h2>
               <span
                 className="px-2 py-0.5 rounded-[6px] text-[11px] font-semibold"
@@ -286,10 +320,6 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
                 {ROLE_META[currentRole].shortLabel} · @{currentNick}
               </span>
             </div>
-            <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">
-              Проверка публикаций, удаление нарушающих игр, стоп-лист и управление правами
-              {!apiConnected ? ' · Локальный режим каталога' : ' · Синхронизация с API'}
-            </p>
           </div>
           <button
             type="button"
@@ -303,10 +333,10 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
         <div className="flex flex-wrap gap-1 bg-[var(--bg-recessed)] p-1 rounded-[8px] border border-[var(--border-subtle)]">
           {(
             [
-              { id: 'moderator', label: 'Модератор (Удаление / Скрытие)' },
-              { id: 'senior', label: 'Ст. модератор (Стоп-лист)' },
-              { id: 'curator', label: 'Куратор (Подборки)' },
-              { id: 'admin', label: 'Администратор' },
+              { id: 'moderator', label: 'Модерация' },
+              { id: 'senior', label: 'Стоп-лист' },
+              { id: 'curator', label: 'Подборки' },
+              { id: 'admin', label: 'Админ' },
             ] as const
           ).map((t) => (
             <button
@@ -581,147 +611,304 @@ export const ModerationModal: React.FC<ModerationModalProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div className="p-2.5 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                <div className="text-[11px] text-[var(--text-muted)]">Активных игр</div>
-                <div className="font-mono-num text-[16px] font-semibold">
-                  {adminData?.metrics?.total_games ?? catalogGames.length}
-                </div>
+            {/* Компактная сводка + 3 простые вкладки админки */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-1.5">
+                {(
+                  [
+                    { id: 'tokens', label: 'Токены' },
+                    { id: 'users', label: `Роли (${adminUsers.length})` },
+                    { id: 'games', label: `Игры (${catalogGames.length})` },
+                  ] as const
+                ).map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setAdminSubTab(sub.id)}
+                    className={`h-8 px-3 rounded-[8px] text-[12px] font-semibold border cursor-pointer transition-colors ${
+                      adminSubTab === sub.id
+                        ? 'bg-[#18181B] text-white border-[#18181B]'
+                        : 'bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-recessed)]'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
               </div>
-              <div className="p-2.5 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                <div className="text-[11px] text-[var(--text-muted)]">Скрыто модератором</div>
-                <div className="font-mono-num text-[16px] font-semibold">
-                  {hiddenGameIds.length}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                <div className="text-[11px] text-[var(--text-muted)]">Запусков</div>
-                <div className="font-mono-num text-[16px] font-semibold">
-                  {adminData?.metrics?.total_plays ??
-                    catalogGames.reduce((acc, g) => acc + g.plays, 0)}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-                <div className="text-[11px] text-[var(--text-muted)]">Слов в стоп-листе</div>
-                <div className="font-mono-num text-[16px] font-semibold text-[var(--accent)]">
-                  {displayedBannedWords.length}
-                </div>
+
+              <div className="flex items-center gap-3 font-mono-num text-[11.5px] text-[var(--text-secondary)]">
+                <span>Игр: {adminData?.metrics?.total_games ?? catalogGames.length}</span>
+                <span>
+                  Токенов: {(adminData?.metrics?.total_tokens_used ?? 0).toLocaleString('ru-RU')}
+                </span>
               </div>
             </div>
 
-            {renderGameModerationList(false)}
+            {adminSubTab === 'tokens' && (
+              <div className="space-y-3">
+                {/* Глобальный лимит в 1 простую строку */}
+                <div className="p-3 rounded-[10px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex flex-wrap items-end gap-2.5">
+                  <label className="space-y-1 text-[12px]">
+                    <span className="font-semibold text-[var(--text-primary)] block">
+                      Лимит токенов/день
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000000}
+                      step={500}
+                      value={defaultTokenLimit}
+                      onChange={(e) => setDefaultTokenLimit(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-32 h-8 px-2.5 rounded-[7px] bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono-num text-[12.5px]"
+                    />
+                  </label>
 
-            {apiConnected && adminUsers.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[11.5px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                  Пользователи и роли ({adminUsers.length})
+                  <label className="space-y-1 text-[12px]">
+                    <span className="font-semibold text-[var(--text-primary)] block">
+                      Макс. на 1 запрос
+                    </span>
+                    <input
+                      type="number"
+                      min={200}
+                      max={20000}
+                      step={200}
+                      value={maxTokensPerReq}
+                      onChange={(e) => setMaxTokensPerReq(Math.max(200, Number(e.target.value) || 200))}
+                      className="w-28 h-8 px-2.5 rounded-[7px] bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono-num text-[12.5px]"
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-1.5 h-8 text-[12px] text-[var(--text-secondary)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={applyTokenToAll}
+                      onChange={(e) => setApplyTokenToAll(e.target.checked)}
+                      className="w-4 h-4 accent-[var(--accent)]"
+                    />
+                    <span>Для всех</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (apiConnected) {
+                        await apiClient.updateAdminSettings(
+                          failureRate,
+                          aiLimit,
+                          {
+                            default_daily_token_limit: defaultTokenLimit,
+                            max_tokens_per_request: maxTokensPerReq,
+                            apply_token_limit_to_all: applyTokenToAll,
+                          },
+                          currentNick
+                        );
+                        if (applyTokenToAll) {
+                          const refreshed = await apiClient.fetchAdminUsers(currentNick);
+                          if (refreshed) {
+                            setAdminUsers(refreshed);
+                            setTokenDrafts(
+                              Object.fromEntries(refreshed.map((u) => [u.nickname, u.daily_token_limit]))
+                            );
+                          }
+                        }
+                      } else if (applyTokenToAll) {
+                        setAdminUsers((prev) =>
+                          prev.map((u) => ({ ...u, daily_token_limit: defaultTokenLimit }))
+                        );
+                        setTokenDrafts((prev) => {
+                          const next = { ...prev };
+                          for (const k of Object.keys(next)) next[k] = defaultTokenLimit;
+                          return next;
+                        });
+                      }
+                      setNote('Лимиты токенов сохранены.');
+                    }}
+                    className="h-8 px-3.5 rounded-[7px] bg-[#21A038] hover:bg-[#19872E] text-white text-[12px] font-semibold cursor-pointer ml-auto"
+                  >
+                    Применить
+                  </button>
                 </div>
-                <div className="max-h-36 overflow-y-auto space-y-1">
-                  {adminUsers.map((u) => (
-                    <div
-                      key={u.nickname}
-                      className="p-2 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[12px]"
-                    >
-                      <span className="font-mono-num font-semibold">@{u.nickname}</span>
-                      <select
-                        value={u.role}
-                        onChange={async (e) => {
-                          const nextRole = e.target.value as UserRole;
-                          const ok = await apiClient.updateUserRoleByAdmin(
-                            u.nickname,
-                            nextRole,
-                            currentNick
-                          );
-                          if (ok) {
+
+                {/* Список пользователей с лимитами */}
+                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                  {adminUsers.map((u) => {
+                    const draftTok = tokenDrafts[u.nickname] ?? u.daily_token_limit;
+                    const draftAi = aiLimitDrafts[u.nickname] ?? u.daily_ai_limit;
+                    return (
+                      <div
+                        key={u.nickname}
+                        className="p-2.5 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[12px]"
+                      >
+                        <div className="min-w-[165px]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                              @{u.nickname}
+                            </span>
+                            <span className="px-1.5 py-px rounded bg-[#E7F6EC] text-[#146B24] text-[10px] font-bold uppercase">
+                              {u.subscription_tier ?? 'free'}
+                            </span>
+                          </div>
+                          <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                            {u.daily_token_used} / {u.daily_token_limit}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            max={1000000}
+                            step={500}
+                            value={draftTok}
+                            onChange={(e) =>
+                              setTokenDrafts((prev) => ({
+                                ...prev,
+                                [u.nickname]: Math.max(0, Number(e.target.value) || 0),
+                              }))
+                            }
+                            aria-label={`Лимит токенов для ${u.nickname}`}
+                            className="w-24 h-7 px-2 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono-num text-[12px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (apiConnected) {
+                                const upd = await apiClient.updateUserLimitsByAdmin(
+                                  {
+                                    nickname: u.nickname,
+                                    daily_token_limit: draftTok,
+                                    daily_ai_limit: draftAi,
+                                  },
+                                  currentNick
+                                );
+                                if (!upd) return;
+                              }
+                              setAdminUsers((prev) =>
+                                prev.map((x) =>
+                                  x.nickname === u.nickname
+                                    ? { ...x, daily_token_limit: draftTok }
+                                    : x
+                                )
+                              );
+                              setNote(`@${u.nickname}: лимит ${draftTok} ток/день.`);
+                            }}
+                            className="h-7 px-2.5 rounded-[6px] bg-[#21A038] hover:bg-[#19872E] text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Сохранить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (apiConnected) {
+                                const upd = await apiClient.updateUserLimitsByAdmin(
+                                  {
+                                    nickname: u.nickname,
+                                    daily_token_limit: draftTok,
+                                    daily_ai_limit: draftAi,
+                                    reset_usage: true,
+                                  },
+                                  currentNick
+                                );
+                                if (!upd) return;
+                              }
+                              setAdminUsers((prev) =>
+                                prev.map((x) =>
+                                  x.nickname === u.nickname
+                                    ? { ...x, daily_token_used: 0, daily_token_limit: draftTok }
+                                    : x
+                                )
+                              );
+                              setNote(`Расход @${u.nickname} сброшен.`);
+                            }}
+                            className="h-7 px-2 rounded-[6px] bg-[var(--bg-panel)] hover:bg-[var(--bg-recessed)] border border-[var(--border-subtle)] text-[11px] cursor-pointer"
+                          >
+                            Сбросить
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {adminSubTab === 'users' && (
+              <div className="space-y-2.5">
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Найти пользователя по логину..."
+                  className="w-full h-8 px-3 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[12px]"
+                />
+                <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                  {adminUsers
+                    .filter(
+                      (u) =>
+                        !userSearch.trim() ||
+                        u.nickname.toLowerCase().includes(userSearch.trim().toLowerCase())
+                    )
+                    .map((u) => (
+                      <div
+                        key={u.nickname}
+                        className="p-2 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[12px]"
+                      >
+                        <span className="font-mono-num font-semibold">@{u.nickname}</span>
+                        <select
+                          value={u.role}
+                          onChange={async (e) => {
+                            const nextRole = e.target.value as UserRole;
+                            if (apiConnected) {
+                              const ok = await apiClient.updateUserRoleByAdmin(
+                                u.nickname,
+                                nextRole,
+                                currentNick
+                              );
+                              if (!ok) return;
+                            }
                             setAdminUsers((prev) =>
                               prev.map((x) =>
                                 x.nickname === u.nickname ? { ...x, role: nextRole } : x
                               )
                             );
-                            setNote(`Роль @${u.nickname} обновлена на ${nextRole}.`);
-                          }
-                        }}
-                        className="h-7 px-2 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[11.5px]"
-                      >
-                        {(Object.keys(ROLE_META) as UserRole[]).map((rk) => (
-                          <option key={rk} value={rk}>
-                            {ROLE_META[rk].label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
+                            setNote(`Роль @${u.nickname}: ${ROLE_META[nextRole].shortLabel}.`);
+                          }}
+                          className="h-7 px-2 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[11.5px]"
+                        >
+                          {(Object.keys(ROLE_META) as UserRole[]).map((rk) => (
+                            <option key={rk} value={rk}>
+                              {ROLE_META[rk].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
                 </div>
               </div>
             )}
 
-            {adminData && (
-              <>
-                <div className="p-3 rounded-[8px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-3">
-                  <div className="text-[12px] font-medium">
-                    Провайдеры ИИ:{' '}
-                    <span className="font-mono-num text-[var(--accent)]">
-                      {Object.entries(adminData.providers)
-                        .map(([k, v]) => `${k}=${v}`)
-                        .join(' · ')}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-                    <label className="space-y-1">
-                      <span>Имитация сбоев (MOCK_FAILURE_RATE): {failureRate}</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.25}
-                        value={failureRate}
-                        onChange={(e) => setFailureRate(Number(e.target.value))}
-                        className="w-full accent-[var(--accent)]"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span>Дневной лимит ИИ: {aiLimit}</span>
-                      <input
-                        type="range"
-                        min={1}
-                        max={20}
-                        value={aiLimit}
-                        onChange={(e) => setAiLimit(Number(e.target.value))}
-                        className="w-full accent-[var(--accent)]"
-                      />
-                    </label>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await apiClient.updateAdminSettings(failureRate, aiLimit);
-                      setNote('Параметры платформы обновлены.');
-                    }}
-                    className="btn-primary h-8 px-3 text-[12px] cursor-pointer"
-                  >
-                    Применить настройки
-                  </button>
-                </div>
-
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  <div className="text-[11.5px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                    Журнал проверок (без ПДн)
-                  </div>
-                  {adminData.logs.map((l) => (
-                    <div
-                      key={l.id}
-                      className="p-2 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-between text-[11.5px]"
-                    >
-                      <span>
-                        [{l.target_type}] {l.reason}
-                      </span>
-                      <span className="font-mono-num text-[var(--text-muted)]">
-                        {l.verdict}
-                      </span>
+            {adminSubTab === 'games' && (
+              <div className="space-y-3">
+                {renderGameModerationList(false)}
+                {adminData && adminData.logs.length > 0 && (
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      Журнал
                     </div>
-                  ))}
-                </div>
-              </>
+                    {adminData.logs.slice(0, 10).map((l) => (
+                      <div
+                        key={l.id}
+                        className="p-1.5 rounded-[5px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-between text-[11px]"
+                      >
+                        <span className="truncate">[{l.target_type}] {l.reason}</span>
+                        <span className="font-mono-num text-[var(--text-muted)] ml-2 shrink-0">
+                          {l.verdict}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}

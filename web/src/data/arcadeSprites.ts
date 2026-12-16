@@ -191,7 +191,7 @@ const BASE_SPRITE_PRESETS: ArcadeSprite[] = [
   },
   {
     id: 'enemy-drone',
-    name: 'Дрон-стрелок',
+    name: 'Летающий сканер',
     fps: 6,
     palette: {
       D: '#334155',
@@ -668,7 +668,7 @@ const BASE_SPRITE_PRESETS: ArcadeSprite[] = [
   },
   {
     id: 'item-weapon',
-    name: 'Модуль оружия',
+    name: 'Энерго-усилитель',
     fps: 5,
     palette: {
       D: '#1E293B',

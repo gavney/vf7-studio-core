@@ -1,8 +1,8 @@
-import type { GameManifest, GameTemplate, UserRole } from '../types/game';
+import type { GameManifest, GameTemplate, SubscriptionTier, UserRole } from '../types/game';
 
 const API_BASE =
   (import.meta as unknown as { env?: Record<string, string> }).env
-    ?.VITE_API_URL ?? 'http://localhost:8000/api';
+    ?.VITE_API_URL ?? '/api';
 
 export interface BackendHealth {
   status: string;
@@ -69,16 +69,43 @@ export interface AdminOverviewData {
     total_games: number;
     total_plays: number;
     total_completions: number;
+    total_tokens_used?: number;
     estimated_cost_per_game_rub: number;
   };
   mock_failure_rate: number;
   daily_ai_limit: number;
+  default_daily_token_limit?: number;
+  max_tokens_per_request?: number;
   logs: Array<{
     id: number;
     target_type: string;
     verdict: string;
     reason: string;
   }>;
+}
+
+export interface SubscriptionPlan {
+  id: SubscriptionTier;
+  title: string;
+  badge: string;
+  price_rub: number;
+  price_coins: number;
+  bonus_coins: number;
+  daily_token_limit: number;
+  daily_ai_limit: number;
+  features: string[];
+}
+
+export interface AdminUserRecord {
+  nickname: string;
+  role: UserRole;
+  coins: number;
+  daily_ai_used: number;
+  daily_ai_limit: number;
+  daily_token_used: number;
+  daily_token_limit: number;
+  subscription_tier?: SubscriptionTier;
+  uploads_allowed: boolean;
 }
 
 export interface LineageData {
@@ -96,21 +123,97 @@ export interface VersionRecord {
   title: string;
 }
 
+const AUTH_TOKEN_STORAGE_KEY = 'sber_auth_token_v1';
+
+export function getStoredAuthToken(): string | null {
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAuthToken(token: string | null): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface AuthUserPayload {
+  nickname: string;
+  role: UserRole;
+  coins: number;
+  daily_ai_used?: number;
+  daily_ai_limit?: number;
+  daily_token_used?: number;
+  daily_token_limit?: number;
+  subscription_tier?: SubscriptionTier;
+  subscription_expires_at?: string | null;
+  uploads_allowed?: boolean;
+  token?: string;
+}
+
+export interface AuthActionResult {
+  ok: boolean;
+  user?: AuthUserPayload;
+  error?: string;
+  offline?: boolean;
+}
+
+export interface RegisterAccountPayload {
+  nickname: string;
+  password: string;
+  role: UserRole;
+  pin?: string;
+  parent_nickname?: string;
+  parent_password?: string;
+  new_parent_nickname?: string;
+  new_parent_password?: string;
+  new_parent_pin?: string;
+}
+
+export interface ParentChildSummary {
+  nickname: string;
+  role: UserRole;
+  coins: number;
+  daily_ai_used: number;
+  daily_ai_limit: number;
+  uploads_allowed: boolean;
+}
+
+function parseErrorDetail(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as { detail?: string };
+    if (parsed?.detail) return parsed.detail;
+  } catch {
+    // ignore
+  }
+  return raw || 'Ошибка запроса';
+}
+
 async function requestJson<T>(
   path: string,
   options?: RequestInit,
-  nick = 'kosmokot',
+  nick = '',
   timeoutMs = 3500
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const token = getStoredAuthToken();
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
-        'X-User-Nick': nick,
+        ...(nick && nick !== 'guest' ? { 'X-User-Nick': nick } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options?.headers ?? {}),
       },
     });
@@ -130,33 +233,156 @@ export const apiClient = {
   async login(
     nickname: string,
     role: UserRole = 'child_senior',
+    pin?: string,
+    password?: string
+  ): Promise<AuthUserPayload | null> {
+    const res = await this.loginWithPassword(nickname, password, role, pin);
+    return res.ok ? (res.user ?? null) : null;
+  },
+
+  async loginWithPassword(
+    nickname: string,
+    password?: string,
+    role: UserRole = 'child_senior',
     pin?: string
-  ): Promise<{
-    nickname: string;
-    role: UserRole;
-    coins: number;
-    daily_ai_used?: number;
-    daily_ai_limit?: number;
-    uploads_allowed?: boolean;
-  } | null> {
+  ): Promise<AuthActionResult> {
     try {
-      return await requestJson<{
-        nickname: string;
-        role: UserRole;
-        coins: number;
-        daily_ai_used?: number;
-        daily_ai_limit?: number;
-        uploads_allowed?: boolean;
-      }>(
-        '/auth/login',
-        {
-          method: 'POST',
-          body: JSON.stringify({ nickname, role, pin }),
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Nick': nickname,
         },
-        nickname
+        body: JSON.stringify({ nickname, password, role, pin }),
+      });
+      if (!res.ok) {
+        const raw = await res.text();
+        return { ok: false, error: parseErrorDetail(raw) };
+      }
+      const user = (await res.json()) as AuthUserPayload;
+      if (user.token) setStoredAuthToken(user.token);
+      return { ok: true, user };
+    } catch {
+      return { ok: false, offline: true, error: 'Сервер недоступен' };
+    }
+  },
+
+  async registerAccount(
+    payload: RegisterAccountPayload
+  ): Promise<AuthActionResult> {
+    try {
+      const token = getStoredAuthToken();
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const raw = await res.text();
+        return { ok: false, error: parseErrorDetail(raw) };
+      }
+      const user = (await res.json()) as AuthUserPayload;
+      if (user.token) setStoredAuthToken(user.token);
+      return { ok: true, user };
+    } catch {
+      return { ok: false, offline: true, error: 'Сервер недоступен' };
+    }
+  },
+
+  async fetchParentChildren(parentNick: string): Promise<ParentChildSummary[] | null> {
+    try {
+      const res = await requestJson<{ parent_nick: string; children: ParentChildSummary[] }>(
+        '/parent/children',
+        undefined,
+        parentNick
       );
+      return res.children;
     } catch {
       return null;
+    }
+  },
+
+  async parentRegisterChild(
+    parentNick: string,
+    payload: {
+      child_nickname: string;
+      child_password: string;
+      child_role: 'child_junior' | 'child_senior';
+      daily_ai_limit?: number;
+      uploads_allowed?: boolean;
+    }
+  ): Promise<{ ok: boolean; child?: AuthUserPayload; error?: string; offline?: boolean }> {
+    try {
+      const token = getStoredAuthToken();
+      const res = await fetch(`${API_BASE}/parent/register-child`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(parentNick ? { 'X-User-Nick': parentNick } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const raw = await res.text();
+        return { ok: false, error: parseErrorDetail(raw) };
+      }
+      const child = (await res.json()) as AuthUserPayload;
+      return { ok: true, child };
+    } catch {
+      return { ok: false, offline: true, error: 'Сервер недоступен' };
+    }
+  },
+
+  async fetchAuthMe(nick: string): Promise<AuthUserPayload | null> {
+    try {
+      return await requestJson<AuthUserPayload>('/auth/me', undefined, nick);
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchShopPlans(): Promise<SubscriptionPlan[] | null> {
+    try {
+      const res = await requestJson<{ plans: SubscriptionPlan[] }>('/shop/plans');
+      return res.plans;
+    } catch {
+      return null;
+    }
+  },
+
+  async subscribePlan(
+    tier: SubscriptionTier,
+    paymentMethod: 'demo_card' | 'coins',
+    nick: string,
+    parentPin?: string
+  ): Promise<{ ok: boolean; user?: AuthUserPayload; error?: string; offline?: boolean }> {
+    try {
+      const token = getStoredAuthToken();
+      const res = await fetch(`${API_BASE}/shop/subscribe`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(nick && nick !== 'guest' ? { 'X-User-Nick': nick } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          tier,
+          payment_method: paymentMethod,
+          parent_pin: parentPin,
+        }),
+      });
+      if (!res.ok) {
+        const raw = await res.text();
+        return { ok: false, error: parseErrorDetail(raw) };
+      }
+      const data = (await res.json()) as { user: AuthUserPayload };
+      return { ok: true, user: data.user };
+    } catch {
+      return { ok: false, offline: true, error: 'Сервер недоступен' };
     }
   },
 
@@ -173,28 +399,43 @@ export const apiClient = {
     }
   },
 
-  async fetchAdminUsers(nick = 'admin_demo'): Promise<
-    Array<{
-      nickname: string;
-      role: UserRole;
-      coins: number;
-      daily_ai_used: number;
-      daily_ai_limit: number;
-      uploads_allowed: boolean;
-    }> | null
-  > {
+  async fetchAdminUsers(nick = 'admin_demo'): Promise<AdminUserRecord[] | null> {
     try {
-      const res = await requestJson<{
-        users: Array<{
-          nickname: string;
-          role: UserRole;
-          coins: number;
-          daily_ai_used: number;
-          daily_ai_limit: number;
-          uploads_allowed: boolean;
-        }>;
-      }>('/admin/users', undefined, nick);
+      const res = await requestJson<{ users: AdminUserRecord[] }>(
+        '/admin/users',
+        undefined,
+        nick
+      );
       return res.users;
+    } catch {
+      return null;
+    }
+  },
+
+  async updateUserLimitsByAdmin(
+    payload: {
+      nickname: string;
+      daily_token_limit: number;
+      daily_ai_limit?: number;
+      reset_usage?: boolean;
+    },
+    adminNick = 'admin_demo'
+  ): Promise<{
+    nickname: string;
+    daily_token_used: number;
+    daily_token_limit: number;
+    daily_ai_used: number;
+    daily_ai_limit: number;
+  } | null> {
+    try {
+      return await requestJson(
+        '/admin/users/limits',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+        adminNick
+      );
     } catch {
       return null;
     }
@@ -387,7 +628,7 @@ export const apiClient = {
           body: JSON.stringify({ template, idea }),
         },
         nick,
-        180000
+        360000
       );
     } catch {
       return null;
@@ -407,7 +648,7 @@ export const apiClient = {
           body: JSON.stringify({ manifest, instruction }),
         },
         nick,
-        150000
+        240000
       );
     } catch {
       return null;
@@ -605,12 +846,12 @@ export const apiClient = {
     }
   },
 
-  async fetchAdminOverview(): Promise<AdminOverviewData | null> {
+  async fetchAdminOverview(nick = 'admin_demo'): Promise<AdminOverviewData | null> {
     try {
       return await requestJson<AdminOverviewData>(
         '/admin/overview',
         undefined,
-        'admin_demo'
+        nick
       );
     } catch {
       return null;
@@ -619,7 +860,13 @@ export const apiClient = {
 
   async updateAdminSettings(
     mockFailureRate: number,
-    dailyAiLimit: number
+    dailyAiLimit: number,
+    options?: {
+      default_daily_token_limit?: number;
+      max_tokens_per_request?: number;
+      apply_token_limit_to_all?: boolean;
+    },
+    adminNick = 'admin_demo'
   ): Promise<boolean> {
     try {
       await requestJson(
@@ -629,9 +876,10 @@ export const apiClient = {
           body: JSON.stringify({
             mock_failure_rate: mockFailureRate,
             daily_ai_limit: dailyAiLimit,
+            ...(options ?? {}),
           }),
         },
-        'admin_demo'
+        adminNick
       );
       return true;
     } catch {

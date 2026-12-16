@@ -13,6 +13,7 @@ from app.db.models import BannedWord, CuratedCollection, Game, GameVersion, User
 from app.db.session import SessionLocal, init_db
 from app.providers.mock import MockLlmProvider
 from app.routers.platform import router as platform_router
+from app.services.auth import hash_password
 from app.storage.files import LocalHashStorage
 
 
@@ -20,29 +21,44 @@ def seed_demo_data() -> None:
     db = SessionLocal()
     try:
         demo_users = [
-            ("kosmokot", "child_senior", 350),
-            ("masha_09", "child_junior", 180),
-            ("parent_demo", "parent", 0),
-            ("mod_demo", "moderator", 0),
-            ("senior_mod", "senior_moderator", 0),
-            ("curator_demo", "curator", 0),
-            ("admin_demo", "admin", 0),
+            ("kosmokot", "child_senior", 350, "123456"),
+            ("masha_09", "child_junior", 180, "123456"),
+            ("parent_demo", "parent", 0, "1234"),
+            ("mod_demo", "moderator", 0, "123456"),
+            ("senior_mod", "senior_moderator", 0, "123456"),
+            ("curator_demo", "curator", 0, "123456"),
+            ("admin_demo", "admin", 0, "123456"),
         ]
         changed_users = False
-        for nick, role, coins in demo_users:
+        for nick, role, coins, demo_pw in demo_users:
             existing = db.scalar(select(User).where(User.nickname == nick))
             if not existing:
-                db.add(User(nickname=nick, role=role, coins=coins))
+                db.add(
+                    User(
+                        nickname=nick,
+                        role=role,
+                        coins=coins,
+                        password_hash=hash_password(demo_pw),
+                        parent_nick="parent_demo" if role in ("child_junior", "child_senior") else None,
+                    )
+                )
                 changed_users = True
-            elif existing.role != role and nick in (
-                "parent_demo",
-                "mod_demo",
-                "senior_mod",
-                "curator_demo",
-                "admin_demo",
-            ):
-                existing.role = role
-                changed_users = True
+            else:
+                if not existing.password_hash:
+                    existing.password_hash = hash_password(demo_pw)
+                    changed_users = True
+                if role in ("child_junior", "child_senior") and not existing.parent_nick:
+                    existing.parent_nick = "parent_demo"
+                    changed_users = True
+                if existing.role != role and nick in (
+                    "parent_demo",
+                    "mod_demo",
+                    "senior_mod",
+                    "curator_demo",
+                    "admin_demo",
+                ):
+                    existing.role = role
+                    changed_users = True
         if changed_users:
             db.commit()
 
@@ -78,13 +94,10 @@ def seed_demo_data() -> None:
         if not existing_games:
             llm = MockLlmProvider()
             samples = [
-                ("g-starmap", "lisa_art", "quest", "Потерянная звёздная карта в космосе", 1124, 289, 89),
-                ("g-greenhouse", "masha_09", "merge", "Синтез образцов в оранжерее", 963, 315, 94),
-                ("g-clicker-drone", "timur_k", "clicker", "Зарядка орбитальных дронов", 1310, 390, 95),
-                ("g-runner-rails", "egor_rostov", "runner", "Сбор батарей на монорельсе", 870, 210, 88),
-                ("g-match-pairs", "sonya_11", "match", "Сортировка модулей связи", 640, 175, 90),
-                ("g-dressup-orbit", "anya.m", "dressup", "Экипировка команды на вылет", 520, 148, 86),
-                ("g-builder-outpost", "nikita.b", "builder", "Аванпост на границе леса", 790, 232, 91),
+                ("g-custom-drift", "sber_pro", "custom", "Ночной дрифт боком по трассе с заносом", 1124, 289, 95),
+                ("g-custom-tactical", "admin_demo", "custom", "Тактический лазертаг спецагентов на большой карте", 1310, 390, 96),
+                ("g-3d-parkour", "lisa_art", "game3d", "Космический 3D паркур с платформами и прыжками", 963, 315, 94),
+                ("g-3d-drift", "timur_k", "game3d", "Ночная 3D гонка с дрифтом и нитро", 870, 240, 93),
             ]
             for gid, author, tpl, idea, plays, likes, rating in samples:
                 manifest = llm.generate_game(tpl, idea)  # type: ignore[arg-type]

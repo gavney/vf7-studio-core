@@ -12,7 +12,72 @@ interface GameCoverArtProps {
 export const GameCoverArt: React.FC<GameCoverArtProps> = ({
   motif,
   tone,
+  title = '',
 }) => {
+  if (motif === 'world3d') {
+    const low = title.toLowerCase();
+    const isDriftOrRace = /дрифт|гон|форсаж|гран-при|трасс/.test(low);
+    const isShooter = /кс|cs|dust|даст|лазер|шутер|спецоперац/.test(low);
+    const isCraft = /крафт|майнкрафт|шахт|куб/.test(low);
+
+    const bgGrad = isDriftOrRace
+      ? 'from-[#1B122E] via-[#0F1E3A] to-[#0A2E20]'
+      : isShooter
+        ? 'from-[#362213] via-[#51341B] to-[#1D2421]'
+        : isCraft
+          ? 'from-[#163626] via-[#1B4D3E] to-[#1E3A5F]'
+          : 'from-[#0F241B] via-[#134E2E] to-[#0C273A]';
+    const badgeLabel = isDriftOrRace
+      ? '3D RACING · GLB'
+      : isShooter
+        ? '3D FPS · THREE.JS'
+        : isCraft
+          ? '3D VOXEL CRAFT'
+          : '3D THREE.JS';
+
+    return (
+      <div className={`w-full h-full relative overflow-hidden select-none bg-gradient-to-br ${bgGrad} flex items-center justify-center`}>
+        <div
+          className="absolute inset-0"
+          style={{
+            background: isDriftOrRace
+              ? 'radial-gradient(circle at 50% 42%, rgba(250,204,21,0.32), transparent 62%)'
+              : isShooter
+                ? 'radial-gradient(circle at 50% 42%, rgba(251,146,60,0.34), transparent 62%)'
+                : 'radial-gradient(circle at 50% 38%, rgba(74,222,128,0.34), transparent 62%)',
+          }}
+        />
+        <div
+          className="absolute inset-x-0 bottom-0 h-14 opacity-35"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,255,255,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.22) 1px, transparent 1px)',
+            backgroundSize: '20px 14px',
+            transform: 'perspective(160px) rotateX(48deg)',
+            transformOrigin: 'bottom',
+          }}
+        />
+        {isDriftOrRace ? (
+          <img src="/assets/hd/hd-hero-car-red.png" alt="" className="w-16 h-16 object-contain opacity-95 drop-shadow-xl -rotate-12 z-0" />
+        ) : isShooter ? (
+          <img src="/assets/hd/hd-hero-topsoldier.png" alt="" className="w-16 h-16 object-contain opacity-95 drop-shadow-xl z-0" />
+        ) : isCraft ? (
+          <img src="/assets/hd/hd-item-gem-blue.png" alt="" className="w-14 h-14 object-contain opacity-95 drop-shadow-xl z-0" />
+        ) : (
+          <img src="/assets/hd/hd-hero-ship-green.png" alt="" className="w-16 h-16 object-contain opacity-95 drop-shadow-xl z-0" />
+        )}
+        <div className="relative z-0 flex flex-col items-center gap-1 ml-2">
+          <div className="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#4ADE80] via-[#21A038] to-[#0EA5E9] shadow-[0_8px_20px_rgba(33,160,56,0.45)] border border-white/30 flex items-center justify-center text-white font-black text-[15px] tracking-tight">
+            3D
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-black/50 border border-white/15 text-[9.5px] font-bold text-[#E2E8F0] tracking-wider">
+            {badgeLabel}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (motif === 'firestone') {
     return (
       <div className="w-full h-full relative overflow-hidden select-none bg-gradient-to-br from-[#132A4A] via-[#2A1747] to-[#3B182C] flex items-center justify-between px-2">

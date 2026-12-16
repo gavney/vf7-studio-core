@@ -414,7 +414,6 @@ export default function ProArcadeEditor({
   activeSkin,
   editSource,
   presets = [],
-  aiQuotaLeft = 5,
   onConsumeAiQuota,
   onPublishGame,
   onUpdateGame,
@@ -1082,7 +1081,7 @@ export default function ProArcadeEditor({
                   : 'bg-[var(--accent-soft)] text-[#1E823A] border-[var(--accent-border)] hover:bg-[#DCF0E2]'
               }`}
             >
-              Создать нейронкой ({aiQuotaLeft})
+              Создать нейронкой
             </button>
             <button
               type="button"

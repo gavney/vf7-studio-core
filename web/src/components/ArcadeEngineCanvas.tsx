@@ -2236,11 +2236,28 @@ export default function ArcadeEngineCanvas({
           }
 
           const flipX = e.dir < 0 && isActor && world.mode !== 'shmup' ? -1 : 1;
+          let shmupRot = 0;
+          if (world.mode === 'shmup' && uploadedImg) {
+            if (t.kind === 'player' && /ship|rocket|jet|plane/i.test(t.sprite)) {
+              shmupRot = -Math.PI / 2;
+            } else if (t.kind === 'enemy' && /ship|rocket|jet|plane/i.test(t.sprite)) {
+              shmupRot = Math.PI / 2;
+            } else if (t.kind === 'bullet') {
+              shmupRot = Math.atan2(e.vy || 0, e.vx || 0);
+            }
+          }
           ctx.save();
-          ctx.translate(Math.round(e.x + e.w / 2), Math.round(drawY + e.h + animY));
-          ctx.rotate(tilt);
-          ctx.scale(flipX * scaleX, scaleY);
-          ctx.drawImage(sprSource, -e.w / 2, -e.h, e.w, e.h);
+          if (shmupRot !== 0) {
+            ctx.translate(Math.round(e.x + e.w / 2), Math.round(drawY + e.h / 2 + animY));
+            ctx.rotate(shmupRot);
+            ctx.scale(flipX * scaleX, scaleY);
+            ctx.drawImage(sprSource, -e.w / 2, -e.h / 2, e.w, e.h);
+          } else {
+            ctx.translate(Math.round(e.x + e.w / 2), Math.round(drawY + e.h + animY));
+            ctx.rotate(tilt);
+            ctx.scale(flipX * scaleX, scaleY);
+            ctx.drawImage(sprSource, -e.w / 2, -e.h, e.w, e.h);
+          }
           ctx.restore();
         }
 

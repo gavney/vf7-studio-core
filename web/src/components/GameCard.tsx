@@ -129,7 +129,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           {game.rating}
         </span>
 
-        {/* Кнопка удаления для админа / модератора / автора */}
+        {/* Кнопка удаления для админа / модератора / автора — поверх hover-слоя (z-30) */}
         {canDelete && onDelete && (
           <button
             type="button"
@@ -139,7 +139,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             }}
             title="Удалить игру"
             aria-label={`Удалить игру ${game.title}`}
-            className="absolute top-2 right-2 z-10 h-7 px-2 rounded-[7px] bg-[#C62828]/95 hover:bg-[#A61D1D] text-white text-[11px] font-semibold opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 shadow cursor-pointer"
+            className="absolute top-2 right-2 z-30 h-7 px-2.5 rounded-[7px] bg-[#C62828] hover:bg-[#A61D1D] text-white text-[11px] font-semibold opacity-95 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 shadow-md cursor-pointer"
           >
             <Trash2 className="w-3 h-3" />
             Удалить
@@ -147,7 +147,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         )}
 
         {/* Ховер-действия в духе Яндекс Игр */}
-        <div className="absolute inset-0 bg-[#1A1A1A]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+        <div className="absolute inset-0 z-20 bg-[#1A1A1A]/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <span className="h-8 px-3.5 rounded-full bg-white text-[#262626] text-[12px] font-semibold flex items-center gap-1.5 shadow">
             <Play className="w-3.5 h-3.5 fill-current text-[#21A038]" />
             Играть
@@ -191,21 +191,37 @@ export const GameCard: React.FC<GameCardProps> = ({
         <button
           type="button"
           onClick={() => onPlay(game)}
-          className="text-[13px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] truncate text-left cursor-pointer"
+          className="text-[13px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] truncate text-left cursor-pointer flex-1 min-w-0"
         >
           {game.title}
         </button>
-        <button
-          type="button"
-          onClick={() => onToggleLike(game.id)}
-          aria-label="В избранное"
-          className={`shrink-0 flex items-center gap-1 font-mono-num text-[11px] cursor-pointer ${
-            isLiked ? 'text-[#21A038] font-semibold' : 'text-[var(--text-muted)] hover:text-[#21A038]'
-          }`}
-        >
-          <Heart className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`} />
-          <span>{game.likes + (isLiked ? 1 : 0)}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {canDelete && onDelete && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(game);
+              }}
+              title="Удалить игру"
+              aria-label={`Удалить игру ${game.title}`}
+              className="p-1 rounded hover:bg-[#FCE8E6] text-[#94A3B8] hover:text-[#C62828] cursor-pointer transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleLike(game.id)}
+            aria-label="В избранное"
+            className={`shrink-0 flex items-center gap-1 font-mono-num text-[11px] cursor-pointer ${
+              isLiked ? 'text-[#21A038] font-semibold' : 'text-[var(--text-muted)] hover:text-[#21A038]'
+            }`}
+          >
+            <Heart className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`} />
+            <span>{game.likes + (isLiked ? 1 : 0)}</span>
+          </button>
+        </div>
       </div>
     </article>
   );

@@ -16,6 +16,7 @@ TemplateType = Literal[
     "construct",
     "clinic",
     "arcade",
+    "game3d",
     "custom",
 ]
 ThemeType = Literal["space", "forest", "castle", "winter", "robots"]
@@ -664,9 +665,15 @@ class ManifestLimits(BaseModel):
 
 
 class CustomWorld(BaseModel):
-    description: str = Field(default="Кастомная игра от ГигаЧата", max_length=240)
+    description: str = Field(default="Кастомная игра от ГигаЧата", max_length=400)
     controls_hint: str = Field(
-        default="Стрелки / W A S D и мышь", alias="controlsHint", max_length=160
+        default="Стрелки / W A S D и мышь", alias="controlsHint", max_length=280
+    )
+    map_description: str | None = Field(
+        default=None, alias="mapDescription", max_length=600
+    )
+    ui_description: str | None = Field(
+        default=None, alias="uiDescription", max_length=600
     )
     touch_preset: Literal["racing", "dpad", "arcade", "pointer", "click"] = Field(
         default="dpad", alias="touchPreset"
@@ -675,7 +682,138 @@ class CustomWorld(BaseModel):
         default_factory=list, alias="assetsUsed", max_length=24
     )
     world_data: dict[str, Any] | None = Field(default=None, alias="worldData")
-    code: str = Field(min_length=20, max_length=28000)
+    code: str = Field(min_length=20, max_length=40000)
+
+    model_config = {"populate_by_name": True}
+
+
+World3DGenre = Literal[
+    "obby3d",
+    "racing3d",
+    "shooter3d",
+    "runner3d",
+    "craft3d",
+    "space3d",
+]
+World3DSkyPreset = Literal[
+    "day",
+    "sunset",
+    "night",
+    "space",
+    "cyber",
+    "winter",
+    "lava",
+]
+
+
+class World3DPhysics(BaseModel):
+    gravity: float = Field(default=24.0, ge=0.0, le=60.0)
+    jump_force: float = Field(default=10.5, alias="jumpForce", ge=4.0, le=30.0)
+    move_speed: float = Field(default=8.5, alias="moveSpeed", ge=2.0, le=30.0)
+    player_hp: int = Field(default=5, alias="playerHp", ge=1, le=25)
+
+    model_config = {"populate_by_name": True}
+
+
+class World3DPlatform(BaseModel):
+    x: float = Field(ge=-3000, le=3000)
+    y: float = Field(ge=-40, le=120)
+    z: float = Field(ge=-3000, le=3000)
+    w: float = Field(default=4.0, ge=0.5, le=120.0)
+    h: float = Field(default=1.0, ge=0.2, le=40.0)
+    d: float = Field(default=4.0, ge=0.5, le=120.0)
+    kind: Literal["solid", "moving", "bounce", "hazard", "checkpoint", "goal"] = "solid"
+    tex: str | None = Field(default=None, max_length=64)
+    move_axis: Literal["x", "y", "z"] | None = Field(default=None, alias="moveAxis")
+    move_range: float | None = Field(default=None, alias="moveRange", ge=0, le=40)
+    move_speed: float | None = Field(default=None, alias="moveSpeed", ge=0.1, le=12)
+
+    model_config = {"populate_by_name": True}
+
+
+class World3DCollectible(BaseModel):
+    x: float = Field(ge=-3000, le=3000)
+    y: float = Field(default=1.0, ge=-40, le=120)
+    z: float = Field(ge=-3000, le=3000)
+    kind: Literal["coin", "star", "jewel", "medkit", "nitro", "key"] = "coin"
+    value: int = Field(default=25, ge=1, le=500)
+    model: str | None = Field(default=None, max_length=64)
+
+
+class World3DEnemy(BaseModel):
+    x: float = Field(ge=-3000, le=3000)
+    y: float = Field(default=0.0, ge=-40, le=120)
+    z: float = Field(ge=-3000, le=3000)
+    hp: int = Field(default=3, ge=1, le=200)
+    speed: float = Field(default=4.5, ge=0.5, le=24.0)
+    behavior: Literal["patrol", "chase", "shooter", "turret"] = "chase"
+    model: str | None = Field(default=None, max_length=64)
+    boss: bool = False
+    name: str | None = Field(default=None, max_length=48)
+
+
+class World3DObstacle(BaseModel):
+    x: float = Field(ge=-3000, le=3000)
+    y: float = Field(default=0.0, ge=-40, le=120)
+    z: float = Field(ge=-3000, le=3000)
+    w: float | None = Field(default=None, ge=0.3, le=60.0)
+    h: float | None = Field(default=None, ge=0.3, le=60.0)
+    d: float | None = Field(default=None, ge=0.3, le=60.0)
+    kind: Literal["wall", "crate", "tree", "rock", "building", "hazard", "ramp", "ring"] = "crate"
+    model: str | None = Field(default=None, max_length=64)
+    tex: str | None = Field(default=None, max_length=64)
+
+
+class World3DDialogue(BaseModel):
+    trigger: Literal["start", "mid", "boss", "win"] = "start"
+    speaker: str = Field(default="Навигатор 3D", max_length=48)
+    text: str = Field(min_length=1, max_length=220)
+
+
+class World3DConfig(BaseModel):
+    genre: World3DGenre = "obby3d"
+    subtitle: str = Field(default="Трёхмерный игровой мир на Three.js", max_length=280)
+    controls_hint: str = Field(
+        default="WASD / Стрелки — движение, Пробел — прыжок/действие, мышь — обзор/огонь, V — вид 1P/3P",
+        alias="controlsHint",
+        max_length=280,
+    )
+    map_description: str | None = Field(
+        default=None, alias="mapDescription", max_length=600
+    )
+    ui_description: str | None = Field(
+        default=None, alias="uiDescription", max_length=600
+    )
+    code3d: str | None = Field(default=None, alias="code3d", max_length=40000)
+    camera_mode: Literal["third_person", "first_person", "chase", "orbit"] = Field(
+        default="third_person", alias="cameraMode"
+    )
+    sky_preset: World3DSkyPreset = Field(default="day", alias="skyPreset")
+    fog_color: str | None = Field(default=None, alias="fogColor", max_length=24)
+    ground_texture: str = Field(default="tex-grass", alias="groundTexture", max_length=64)
+    wall_texture: str = Field(default="tex-brick-castle", alias="wallTexture", max_length=64)
+    hero_model: str = Field(default="m3d-hero-platformer", alias="heroModel", max_length=64)
+    enemy_model: str = Field(default="m3d-enemy-flying", alias="enemyModel", max_length=64)
+    boss_model: str = Field(default="m3d-enemy-orc", alias="bossModel", max_length=64)
+    collectible_model: str = Field(default="m3d-coin", alias="collectibleModel", max_length=64)
+    goal_model: str = Field(default="m3d-flag", alias="goalModel", max_length=64)
+    prop_models: list[str] = Field(default_factory=list, alias="propModels", max_length=16)
+    physics: World3DPhysics = Field(default_factory=World3DPhysics)
+    goal_type: Literal[
+        "reach_goal",
+        "collect_all",
+        "defeat_all",
+        "finish_race",
+        "survive_waves",
+        "mine_target",
+    ] = Field(default="reach_goal", alias="goalType")
+    target_score: int = Field(default=150, alias="targetScore", ge=10, le=10000)
+    target_distance: int = Field(default=260, alias="targetDistance", ge=40, le=3000)
+    platforms: list[World3DPlatform] = Field(default_factory=list, max_length=96)
+    collectibles: list[World3DCollectible] = Field(default_factory=list, max_length=96)
+    enemies: list[World3DEnemy] = Field(default_factory=list, max_length=48)
+    obstacles: list[World3DObstacle] = Field(default_factory=list, max_length=160)
+    dialogues: list[World3DDialogue] = Field(default_factory=list, max_length=8)
 
     model_config = {"populate_by_name": True}
 
@@ -714,6 +852,7 @@ class GameManifest(BaseModel):
     idle_rpg: IdleRpgWorld | None = Field(default=None, alias="idleRpg")
     chat_sim: ChatSimWorld | None = Field(default=None, alias="chatSim")
     meme_arena: MemeArenaWorld | None = Field(default=None, alias="memeArena")
+    world3d: World3DConfig | None = Field(default=None, alias="world3d")
     custom: CustomWorld | None = None
     achievements: list[AchievementDef] = Field(default_factory=list, max_length=16)
     rules: list[RuleBlock] = Field(default_factory=list, max_length=24)

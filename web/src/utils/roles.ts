@@ -70,6 +70,7 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
 
 export interface DemoAccountPreset {
   nickname: string;
+  password: string;
   role: UserRole;
   coins: number;
   note: string;
@@ -79,50 +80,209 @@ export interface DemoAccountPreset {
 export const DEMO_ACCOUNTS: DemoAccountPreset[] = [
   {
     nickname: 'kosmokot',
+    password: '123456',
     role: 'child_senior',
     coins: 350,
-    note: 'Игры, студия, ремиксы',
+    note: 'Игры, студия, ремиксы · Пароль: 123456',
   },
   {
     nickname: 'masha_09',
+    password: '123456',
     role: 'child_junior',
     coins: 180,
-    note: 'Публикация с PIN родителя (1234)',
+    note: 'Детский режим · Пароль: 123456',
   },
   {
     nickname: 'parent_demo',
+    password: '1234',
     role: 'parent',
     coins: 0,
-    note: 'Родительский контроль (PIN: 1234)',
+    note: 'Родительский контроль · Пароль/PIN: 1234',
     requiresPin: true,
   },
   {
     nickname: 'mod_demo',
+    password: '123456',
     role: 'moderator',
     coins: 0,
-    note: 'Модерация очереди и удаление игр',
+    note: 'Модерация очереди · Пароль: 123456',
   },
   {
     nickname: 'senior_mod',
+    password: '123456',
     role: 'senior_moderator',
     coins: 0,
-    note: 'Стоп-лист и спорные жалобы',
+    note: 'Стоп-лист и жалобы · Пароль: 123456',
   },
   {
     nickname: 'curator_demo',
+    password: '123456',
     role: 'curator',
     coins: 0,
-    note: 'Тематические подборки',
+    note: 'Тематические подборки · Пароль: 123456',
   },
   {
     nickname: 'admin_demo',
+    password: '123456',
     role: 'admin',
     coins: 0,
-    note: 'Управление платформой и удаление любых игр',
+    note: 'Управление платформой · Пароль: 123456',
   },
 ];
 
-export const DEFAULT_BANNED_WORDS = ['казино', 'ставки', 'оружие', 'рулетка'];
+export const DEFAULT_BANNED_WORDS = [
+  'казино',
+  'ставки',
+  'рулетка',
+  'покер',
+  'оружие',
+  'бпла',
+  'кишки',
+  'мясо',
+  'смерть',
+  'кровь',
+  'убийство',
+  'труп',
+  'пытки',
+  'суицид',
+  'наркотики',
+  'порно',
+];
+
+const STRICT_KIDS_SUBSTRINGS = [
+  // Жестокость, кровь, внутренности, смерть (только уникальные корни без ложных совпадений)
+  'кишк',
+  'кишок',
+  'фарш',
+  'потрох',
+  'внутренност',
+  'расчлен',
+  'отрубл',
+  'обезглав',
+  'труп',
+  'мертвец',
+  'покойник',
+  'смерт',
+  'пытк',
+  'пытать',
+  'истяза',
+  'насил',
+  'жесток',
+  'кровав',
+  'кровопр',
+  'кровожад',
+  'резня',
+  'маньяк',
+  'расстрел',
+  'ножев',
+  'душить',
+  'задуши',
+  'каннибал',
+  'людоед',
+  'могил',
+  'кладбищ',
+  'gore',
+  'murder',
+  'torture',
+  'corpse',
+  'brutal',
+  'violence',
+  'slasher',
+  // Военная тематика / БПЛА / оружие / теракты
+  'бпла',
+  'шахед',
+  'камикадзе',
+  'ударный дрон',
+  'боевой дрон',
+  'террор',
+  'взрывчат',
+  'миномет',
+  'артиллер',
+  'огнестрел',
+  'винтовк',
+  'дробовик',
+  'снайпер',
+  'пистолет',
+  // 18+, вещества, азарт, суицид
+  'суицид',
+  'самоуб',
+  'порно',
+  'эротик',
+  'хентай',
+  'обнаж',
+  'наркот',
+  'алкогол',
+  'сигарет',
+  'вейп',
+  'казино',
+  'рулетк',
+  'покер',
+  'экстремиз',
+  'экстремист',
+];
+
+const STRICT_KIDS_WORD_REGEXES = [
+  /(?:^|[^а-яa-z0-9])кров(?:ь|и|ью|ав|о[а-я]*)?(?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])теракт[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])(?:по|за)?(?:убий[а-я]*|убива[а-я]*|убью[а-я]*|убей[а-я]*|умир[а-я]*|умере[а-я]*)/i,
+  /(?:^|[^а-яa-z0-9])убит(?:ь|а|о|ы|ый|ая|ое|ые)?(?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])мертв[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])отруби[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])(?:за|по|вы)реза[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])пове(?:си|ш)[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])бойн[яеюи](?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])гроб(?:а|у|ом|е|ы|ик[а-я]*)?(?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])мозг(?:и|ов|ами)(?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])вскрыт[а-я]*/i,
+  /\bfpv\b/i,
+  /(?:^|[^а-яa-z0-9])гранат(?:а|у|ы|ом|ой|ами)?(?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])автомат(?!(?:ич|из|ик))[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])(?:во)?оружи[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])военн[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])секс[а-я]*/i,
+  /(?:^|[^а-яa-z0-9])водк[ауеиой](?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])пив(?:о|а|у|ом|е|н[а-я]*)(?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^а-яa-z0-9])ставк[аиуеой](?:$|[^а-яa-z0-9])/i,
+  /(?:^|[^a-zа-яё0-9])мяс[а-яa-z0-9]*/i,
+  /(?:^|[^a-zа-яё0-9])войн[а-я]*(?:$|[^a-zа-яё0-9])/i,
+  /\buav\b/i,
+  /\bguts\b/i,
+  /\bblood\w*\b/i,
+  /\bdeath\w*\b/i,
+  /\bkill\w*\b/i,
+  /\bmeat\b/i,
+];
+
+const STRICT_KIDS_COLLAPSED = [
+  'кишк',
+  'мясо',
+  'мясн',
+  'мяса',
+  'смерт',
+  'труп',
+  'кровь',
+  'кровав',
+  'убий',
+  'расчлен',
+  'потрох',
+  'суицид',
+  'самоуб',
+  'порно',
+  'наркот',
+  'экстремиз',
+  'экстремист',
+  'казино',
+  'бпла',
+  'террор',
+  'пытк',
+  'истяза',
+  'маньяк',
+  'резня',
+  'расстрел',
+  'насил',
+  'жесток',
+  'оружи',
+];
 
 export function isStaffRole(role: UserRole): boolean {
   return (
@@ -142,7 +302,9 @@ export function canDeleteGame(
   authorNick: string,
   currentNick: string
 ): boolean {
-  return canModerateGames(role) || authorNick === currentNick;
+  const normA = (authorNick || '').replace(/^@/, '').trim().toLowerCase();
+  const normB = (currentNick || '').replace(/^@/, '').trim().toLowerCase();
+  return canModerateGames(role) || (normA.length > 0 && normA === normB);
 }
 
 export function canCreateOrRemix(role: UserRole): boolean {
@@ -157,7 +319,8 @@ export function checkSafeContent(
   text: string,
   extraBannedWords: string[] = []
 ): { ok: boolean; reason?: string } {
-  const lower = text.toLowerCase();
+  const normalized = text.toLowerCase().replace(/ё/g, 'е');
+  const collapsed = normalized.replace(/[\s._\-*`~|\\/]+/g, '');
   const hasUrl = /(https?:\/\/|t\.me\/|vk\.com\/|www\.|\.ru\b|\.com\b)/i.test(text);
   if (hasUrl) {
     return {
@@ -172,8 +335,32 @@ export function checkSafeContent(
       reason: 'Личные контакты и никнеймы мессенджеров нельзя публиковать.',
     };
   }
+  const strictHit = STRICT_KIDS_SUBSTRINGS.find((w) => normalized.includes(w));
+  if (strictHit) {
+    return {
+      ok: false,
+      reason: 'Такую тему нельзя использовать в детских играх — давай придумаем добрую и безопасную игру!',
+    };
+  }
+  if (STRICT_KIDS_WORD_REGEXES.some((re) => re.test(normalized))) {
+    return {
+      ok: false,
+      reason: 'Такую тему нельзя использовать в детских играх — давай придумаем добрую и безопасную игру!',
+    };
+  }
+  if (STRICT_KIDS_COLLAPSED.some((w) => collapsed.includes(w))) {
+    return {
+      ok: false,
+      reason: 'Такую тему нельзя использовать в детских играх — давай придумаем добрую и безопасную игру!',
+    };
+  }
   const banned = Array.from(new Set([...DEFAULT_BANNED_WORDS, ...extraBannedWords]));
-  const hit = banned.find((w) => w && lower.includes(w.toLowerCase()));
+  const hit = banned.find((w) => {
+    const cw = w.trim().toLowerCase().replace(/ё/g, 'е');
+    if (!cw) return false;
+    const escaped = cw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^а-яa-z0-9])${escaped}`, 'i').test(normalized);
+  });
   if (hit) {
     return {
       ok: false,

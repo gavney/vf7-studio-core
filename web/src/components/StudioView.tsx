@@ -8,12 +8,14 @@ import type {
   RuleBlock,
 } from '../types/game';
 import { apiClient } from '../api/client';
+import { checkSafeContent } from '../utils/roles';
 import { validateManifest } from '../utils/validateManifest';
 import { PlayableGameStage } from './PlayableGameStage';
 import { MasterLevelEditor } from './MasterLevelEditor';
 import { BlocklyRulesEditor } from './BlocklyRulesEditor';
 import { createStarterArcadeWorld } from './ProArcadeEditor';
 import { ARCADE_CUSTOM_CONFIG, RACING_CUSTOM_CONFIG, TACTICAL_CUSTOM_CONFIG } from '../data/customScripts';
+import { buildLocalWorld3D } from '../data/presets3d';
 
 interface StudioViewProps {
   currentNick: string;
@@ -35,6 +37,24 @@ const PRESET_IDEAS: Array<{
   theme: CatalogGame['theme'];
   prompt: string;
 }> = [
+  {
+    label: '3D Космо-Обби (Three.js)',
+    template: 'game3d',
+    theme: 'space',
+    prompt: '3D космический паркур с батутами, движущимися платформами и финишем',
+  },
+  {
+    label: '3D Гонки на болидах (Three.js)',
+    template: 'game3d',
+    theme: 'robots',
+    prompt: '3D ночные гонки на футуристичном болиде с нитро и трафиком',
+  },
+  {
+    label: '3D Шутер Арена (Three.js)',
+    template: 'game3d',
+    theme: 'castle',
+    prompt: '3D лазертаг от первого лица на арене с ящиками и боссом',
+  },
   {
     label: 'Гонки и дрифт на JS (ГигаКод)',
     template: 'custom',
@@ -89,7 +109,6 @@ export const StudioView: React.FC<StudioViewProps> = ({
   activeSkin,
   remixSource,
   editSource,
-  aiQuotaLeft,
   onConsumeAiQuota,
   onPublishGame,
   onUpdateGame,
@@ -213,18 +232,15 @@ export const StudioView: React.FC<StudioViewProps> = ({
     prompt: string,
     forcedTemplate?: GameTemplate
   ) => {
-    if (BANNED_PATTERN.test(prompt)) {
+    const safeCheck = checkSafeContent(prompt);
+    if (BANNED_PATTERN.test(prompt) || !safeCheck.ok) {
       setSafetyRefusal(
-        'Запрос отклонён фильтром безопасности: контакты, ссылки и запрещённые темы не допускаются. Выберите безопасную тему из списка ниже.'
+        safeCheck.reason ??
+          'Запрос отклонён фильтром безопасности: контакты, жестокие и запрещённые темы не допускаются. Выберите добрую тему из списка ниже.'
       );
       return;
     }
-    if (!onConsumeAiQuota()) {
-      setSafetyRefusal(
-        'Дневной лимит генераций исчерпан. Увеличьте лимит в кабинете родителя или редактируйте уровень в режиме «Мастер».'
-      );
-      return;
-    }
+    onConsumeAiQuota();
 
     setSafetyRefusal(null);
     setIsGenerating(true);
@@ -232,13 +248,15 @@ export const StudioView: React.FC<StudioViewProps> = ({
     const lower = prompt.toLowerCase();
     const detectedTemplate: GameTemplate =
       forcedTemplate ??
-      (/врач|клиник|доктор|дантист|больниц/.test(lower)
-        ? 'clinic'
-        : /одевал|костюм|тюнинг авто|сборка машины/.test(lower)
-        ? 'dressup'
-        : /три в ряд|3 в ряд|найди пар/.test(lower)
-        ? 'match'
-        : 'custom');
+      (/(?:^|[^a-zа-яё0-9])(3d|3д|three\.?js|webgl)(?:$|[^a-zа-яё0-9])|трёхмерн|трехмерн|воксел/i.test(lower)
+        ? 'game3d'
+        : /врач|клиник|доктор|дантист|больниц/.test(lower)
+          ? 'clinic'
+          : /одевал|костюм|тюнинг авто|сборка машины/.test(lower)
+            ? 'dressup'
+            : /три в ряд|3 в ряд|найди пар/.test(lower)
+              ? 'match'
+              : 'custom');
 
     // Пробуем получить манифест от FastAPI-бэкенда; при его отсутствии работает локальный генератор
     const remote = await apiClient.generateGame(detectedTemplate, prompt, currentNick);
@@ -248,14 +266,19 @@ export const StudioView: React.FC<StudioViewProps> = ({
         setSafetyRefusal(remote.message ?? 'Идея отклонена фильтром безопасности.');
         return;
       }
-      if (remote.manifest) {
-        const check = validateManifest(remote.manifest);
+      if (!remote.manifest) {
+        setIsGenerating(false);
+        setSafetyRefusal(remote.message ?? 'ГигаЧат не смог собрать игру — попробуйте уточнить запрос.');
+        return;
+      }
+      const check = validateManifest(remote.manifest);
         if (check.valid) {
           setDraft((prev) => ({
             ...prev,
             title: remote.manifest!.title,
             template: remote.manifest!.template,
             theme: remote.manifest!.theme,
+            coverMotif: remote.manifest!.template === 'game3d' ? 'world3d' : prev.coverMotif,
             manifest: remote.manifest!,
           }));
           setIsGenerating(false);
@@ -265,8 +288,11 @@ export const StudioView: React.FC<StudioViewProps> = ({
               : null
           );
           return;
+        } else {
+          setIsGenerating(false);
+          setAutoTestResult('Схема манифеста не прошла проверку; попробуйте уточнить идею.');
+          return;
         }
-      }
     }
 
     const detectedTheme: CatalogGame['theme'] =
@@ -287,6 +313,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
         title: cleanTitle || 'Новый сценарий',
         template: detectedTemplate,
         theme: detectedTheme,
+        coverMotif: detectedTemplate === 'game3d' ? 'world3d' : prev.coverMotif,
         categories: [
           'all',
           'new',
@@ -305,6 +332,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
             { when: 'reach:goal', then: 'win' },
           ],
           limits: { maxNodes: 12, maxPlaySeconds: 90 },
+          ...(detectedTemplate === 'game3d'
+            ? { world3d: buildLocalWorld3D(prompt) }
+            : {}),
           ...(detectedTemplate === 'custom'
             ? {
                 custom: /гон|машин|дрифт|трек|авто/.test(lower)
@@ -563,25 +593,43 @@ export const StudioView: React.FC<StudioViewProps> = ({
   };
 
   const handleVoiceMock = async () => {
-    setIsListening(true);
-    try {
-      if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
-        recorder.start();
-        await new Promise((r) => setTimeout(r, 1500));
-        recorder.stop();
-        stream.getTracks().forEach((t) => t.stop());
-      } else {
-        await new Promise((r) => setTimeout(r, 800));
+    type SpeechCtor = new () => {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((ev: { results?: ArrayLike<ArrayLike<{ transcript?: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+    };
+    const w = window as unknown as { SpeechRecognition?: SpeechCtor; webkitSpeechRecognition?: SpeechCtor };
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (Rec) {
+      setIsListening(true);
+      try {
+        const rec = new Rec();
+        rec.lang = 'ru-RU';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = (ev) => {
+          const transcript = ev?.results?.[0]?.[0]?.transcript?.trim();
+          setIsListening(false);
+          if (transcript) {
+            setIdeaText(transcript);
+            buildManifestByIdea(transcript);
+          }
+        };
+        rec.onerror = () => setIsListening(false);
+        rec.onend = () => setIsListening(false);
+        rec.start();
+        return;
+      } catch {
+        setIsListening(false);
       }
-    } catch {
-      await new Promise((r) => setTimeout(r, 600));
     }
-    setIsListening(false);
-    const voiceIdea = 'Поиск латунного ключа от кладовой в старой пекарне';
-    setIdeaText(voiceIdea);
-    buildManifestByIdea(voiceIdea, 'quest');
+    if (onOpenGigaChat) {
+      onOpenGigaChat('create');
+    }
   };
 
   const handleAddRule = () => {
@@ -718,9 +766,6 @@ export const StudioView: React.FC<StudioViewProps> = ({
               {showBlocksBridge ? 'Скрыть правила' : 'Показать как блоки'}
             </button>
           )}
-          <span className="font-mono-num text-[12px] text-[var(--text-secondary)] px-2.5 py-1 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
-            Лимит ИИ: {aiQuotaLeft}
-          </span>
         </div>
       </div>
 
@@ -858,6 +903,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
               <div className="grid grid-cols-5 gap-1.5">
                 {(
                   [
+                    { id: 'game3d', label: '3D Мир' },
                     { id: 'arcade', label: 'Аркада Pro' },
                     { id: 'construct', label: 'Construct' },
                     { id: 'clicker', label: 'Кликер' },
@@ -867,7 +913,6 @@ export const StudioView: React.FC<StudioViewProps> = ({
                     { id: 'merge', label: 'Слияние' },
                     { id: 'runner', label: 'Забег' },
                     { id: 'match', label: 'Пары' },
-                    { id: 'dressup', label: 'Образ' },
                   ] as const
                 ).map((tpl) => (
                   <button

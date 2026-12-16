@@ -10,6 +10,7 @@ export type GameTemplate =
   | 'construct'
   | 'clinic'
   | 'arcade'
+  | 'game3d'
   | 'custom';
 
 export type UserRole =
@@ -30,8 +31,10 @@ export interface AuthUser {
   uploadsAllowed?: boolean;
 }
 
+export type SubscriptionTier = 'free' | 'plus' | 'pro';
 export type AgeMode = 'wizard' | 'master';
-export type NavTab = 'catalog' | 'feed' | 'studio' | 'editor' | 'shop' | 'profile';
+export type UiMode = 'kids' | 'standard';
+export type NavTab = 'catalog' | 'feed' | 'courses' | 'studio' | 'editor' | 'shop' | 'profile';
 
 export type CategoryId =
   | 'all'
@@ -49,6 +52,7 @@ export type CategoryId =
   | 'match'
   | 'dressup'
   | 'builder'
+  | 'game3d'
   | 'custom'
   | 'space'
   | 'favorites';
@@ -77,7 +81,8 @@ export type CoverMotif =
   | 'farm'
   | 'garage'
   | 'lava'
-  | 'firestone';
+  | 'firestone'
+  | 'world3d';
 
 export type TileTexture = 'grass' | 'stone' | 'metal' | 'ice' | 'clinic' | 'wood';
 
@@ -307,10 +312,122 @@ export interface UnlockedAchievement {
 export interface CustomGameConfig {
   description: string;
   controlsHint: string;
+  mapDescription?: string;
+  uiDescription?: string;
   touchPreset: 'racing' | 'dpad' | 'arcade' | 'pointer' | 'click';
   assetsUsed?: string[];
   worldData?: Record<string, unknown>;
   code: string;
+}
+
+export type World3DGenre =
+  | 'obby3d'
+  | 'racing3d'
+  | 'shooter3d'
+  | 'runner3d'
+  | 'craft3d'
+  | 'space3d';
+
+export type World3DSkyPreset =
+  | 'day'
+  | 'sunset'
+  | 'night'
+  | 'space'
+  | 'cyber'
+  | 'winter'
+  | 'lava';
+
+export interface World3DPlatform {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  d: number;
+  kind?: 'solid' | 'moving' | 'bounce' | 'hazard' | 'checkpoint' | 'goal';
+  tex?: string;
+  moveAxis?: 'x' | 'y' | 'z';
+  moveRange?: number;
+  moveSpeed?: number;
+}
+
+export interface World3DCollectible {
+  x: number;
+  y: number;
+  z: number;
+  kind?: 'coin' | 'star' | 'jewel' | 'medkit' | 'nitro' | 'key';
+  value?: number;
+  model?: string;
+}
+
+export interface World3DEnemy {
+  x: number;
+  y: number;
+  z: number;
+  hp?: number;
+  speed?: number;
+  behavior?: 'patrol' | 'chase' | 'shooter' | 'turret';
+  model?: string;
+  boss?: boolean;
+  name?: string;
+}
+
+export interface World3DObstacle {
+  x: number;
+  y: number;
+  z: number;
+  w?: number;
+  h?: number;
+  d?: number;
+  kind?: 'wall' | 'crate' | 'tree' | 'rock' | 'building' | 'hazard' | 'ramp' | 'ring';
+  model?: string;
+  tex?: string;
+}
+
+export interface World3DDialogue {
+  trigger: 'start' | 'mid' | 'boss' | 'win';
+  speaker: string;
+  text: string;
+}
+
+export interface World3DConfig {
+  genre: World3DGenre;
+  subtitle?: string;
+  controlsHint?: string;
+  mapDescription?: string;
+  uiDescription?: string;
+  code3d?: string;
+  cameraMode?: 'third_person' | 'first_person' | 'chase' | 'orbit';
+  skyPreset: World3DSkyPreset;
+  fogColor?: string;
+  groundTexture?: string;
+  wallTexture?: string;
+  heroModel: string;
+  enemyModel?: string;
+  bossModel?: string;
+  collectibleModel?: string;
+  goalModel?: string;
+  propModels?: string[];
+  physics?: {
+    gravity?: number;
+    jumpForce?: number;
+    moveSpeed?: number;
+    playerHp?: number;
+  };
+  goalType:
+    | 'reach_goal'
+    | 'collect_all'
+    | 'defeat_all'
+    | 'finish_race'
+    | 'survive_waves'
+    | 'mine_target';
+  targetScore?: number;
+  targetDistance?: number;
+  platforms?: World3DPlatform[];
+  collectibles?: World3DCollectible[];
+  enemies?: World3DEnemy[];
+  obstacles?: World3DObstacle[];
+  dialogues?: World3DDialogue[];
 }
 
 export interface GameManifest {
@@ -339,6 +456,7 @@ export interface GameManifest {
   idleRpg?: IdleRpgConfig;
   chatSim?: ChatSimConfig;
   memeArena?: MemeArenaConfig;
+  world3d?: World3DConfig;
   custom?: CustomGameConfig;
   achievements?: AchievementDef[];
   rules: RuleBlock[];
@@ -346,6 +464,20 @@ export interface GameManifest {
     maxNodes: number;
     maxPlaySeconds: number;
   };
+}
+
+export interface BackgroundGenJob {
+  id: string;
+  idea: string;
+  mode: 'create' | 'edit';
+  title: string;
+  percent: number;
+  stageIndex: number;
+  statusLabel: string;
+  status: 'running' | 'done' | 'error' | 'refused';
+  resultGame?: CatalogGame;
+  errorMessage?: string;
+  threadId?: string;
 }
 
 export interface CatalogGame {

@@ -11,6 +11,7 @@ import { ChatSimScene } from './games/ChatSimScene';
 import { FirestoneRpgScene } from './games/FirestoneRpgScene';
 import { MemeArenaScene } from './games/MemeArenaScene';
 import { CustomCodeGameStage } from './CustomCodeGameStage';
+import { ThreeGameStage } from './ThreeGameStage';
 import { ARCADE_CUSTOM_CONFIG } from '../data/customScripts';
 import {
   BuilderScene,
@@ -30,6 +31,7 @@ interface PlayableGameStageProps {
   fullscreen?: boolean;
   onWin?: () => void;
   onVoiceEdit?: () => void;
+  kidsMode?: boolean;
 }
 
 export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
@@ -41,6 +43,7 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
   fullscreen = false,
   onWin,
   onVoiceEdit,
+  kidsMode = false,
 }) => {
   const { manifest } = game;
   const obbyData = manifest.obby;
@@ -254,6 +257,22 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
     return <MemeArenaScene config={manifest.memeArena} onWin={handleWin} />;
   }
 
+  // ---------------- GAME 3D (Three.js Sber3D Engine) ----------------
+  if (manifest.template === 'game3d' && manifest.world3d) {
+    return (
+      <ThreeGameStage
+        title={game.title}
+        config={manifest.world3d}
+        achievements={placeAchievements}
+        onUnlockAchievement={onUnlockAchievement}
+        onWin={() => handleWin()}
+        onVoiceEdit={onVoiceEdit}
+        compact={compact}
+        fullscreen={fullscreen}
+      />
+    );
+  }
+
   // ---------------- CUSTOM (GigaChat SberScript JS Sandbox) ----------------
   if (manifest.template === 'custom' && manifest.custom) {
     return (
@@ -264,6 +283,8 @@ export const PlayableGameStage: React.FC<PlayableGameStageProps> = ({
         onUnlockAchievement={onUnlockAchievement}
         onWin={() => handleWin()}
         onVoiceEdit={onVoiceEdit}
+        fullscreen={fullscreen}
+        kidsMode={kidsMode}
       />
     );
   }

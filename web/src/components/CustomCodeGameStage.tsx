@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, Mic, Play, RotateCcw, Trophy } from 'lucide-react';
+import { Code2, Info, Mic, Play, RotateCcw, Trophy } from 'lucide-react';
 import type { AchievementDef, CustomGameConfig } from '../types/game';
 import { ASSETS_CATALOG } from '../data/assetsCatalog';
 
@@ -11,6 +11,8 @@ interface CustomCodeGameStageProps {
   onWin?: (score: number) => void;
   onUpdateCode?: (nextCode: string) => void;
   onVoiceEdit?: () => void;
+  fullscreen?: boolean;
+  kidsMode?: boolean;
 }
 
 const UNSAFE_PATTERNS = [
@@ -36,8 +38,12 @@ function buildSandboxHtml(
   const safeEncodedCode = JSON.stringify(userCode);
   const safeWorldJson = JSON.stringify(worldData ?? null);
   const urlMap: Record<string, string> = {};
+  const animMap: Record<string, { frames: string[]; fps: number }> = {};
   for (const item of ASSETS_CATALOG) {
     urlMap[item.id] = `${origin}${item.url}`;
+    if (Array.isArray(item.frames) && item.frames.length > 0) {
+      animMap[item.id] = { frames: item.frames, fps: item.fps || 10 };
+    }
   }
   urlMap['meme-lenya'] = `${origin}/assets/memes/voronin.jpg`;
   urlMap['meme-67'] = `${origin}/assets/memes/meme67.jpg`;
@@ -48,6 +54,7 @@ function buildSandboxHtml(
     urlMap['hd-checker-finish'] = urlMap['tex-checker-finish'];
   }
   const safeAssetMap = JSON.stringify(urlMap);
+  const safeAnimMap = JSON.stringify(animMap);
   return `<!doctype html>
 <html lang="ru">
 <head>
@@ -83,7 +90,10 @@ function buildSandboxHtml(
   });
   const mouse = { x: 400, y: 240, worldX: 400, worldY: 240, down: false, clicked: false, leftClicked: false };
   const WORLD_DATA = ${safeWorldJson};
-  let camX = 0, camY = 0, worldW = 800, worldH = 480, worldSpaceActive = false;
+  let camX = 0, camY = 0;
+  let worldW = (WORLD_DATA && Number(WORLD_DATA.worldWidth)) >= 800 ? Number(WORLD_DATA.worldWidth) : 800;
+  let worldH = (WORLD_DATA && Number(WORLD_DATA.worldHeight)) >= 480 ? Number(WORLD_DATA.worldHeight) : 480;
+  let worldSpaceActive = false;
   let activeDialogueId = null;
   let dialogueBtnRects = [];
   const storyFlags = Object.create(null);
@@ -185,6 +195,7 @@ function buildSandboxHtml(
     if (k === ' ' || k === 'Space') { keys.Space = down; keys[' '] = down; }
   }
   const ASSET_URLS = ${safeAssetMap};
+  const ANIM_SEQUENCES = ${safeAnimMap};
   const IMG_CACHE = Object.create(null);
   function getLoadedImage(id) {
     if (!id) return null;
@@ -320,18 +331,25 @@ function buildSandboxHtml(
     c.restore();
   }
 
-  function drawModel(id, x, y, w, h, angleRad) {
+  function drawModel(id, x, y, w, h, angleRad, flipX) {
     const rw = Number.isFinite(w) && w > 0 ? w : 36;
     const rh = Number.isFinite(h) && h > 0 ? h : 36;
     const cx = Number(x) + rw / 2;
     const cy = Number(y) + rh / 2;
     if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
-    const loadedImg = getLoadedImage(id);
-    if (id !== 'hd-decor-castle' && id !== 'hd-fantasy-tower' && loadedImg && !String(id || '').startsWith('car-')) {
+    let resolvedId = id;
+    if (resolvedId && ANIM_SEQUENCES[resolvedId] && ANIM_SEQUENCES[resolvedId].frames.length > 0) {
+      const seq = ANIM_SEQUENCES[resolvedId];
+      const idx = Math.floor((performance.now() / 1000) * (seq.fps || 10)) % seq.frames.length;
+      resolvedId = seq.frames[idx];
+    }
+    const loadedImg = getLoadedImage(resolvedId);
+    if (resolvedId !== 'hd-decor-castle' && resolvedId !== 'hd-fantasy-tower' && loadedImg && !String(resolvedId || '').startsWith('car-')) {
       ctx.save();
       ctx.translate(cx, cy);
       if (angleRad) ctx.rotate(angleRad);
-      if (String(id || '').startsWith('meme-')) {
+      if (flipX) ctx.scale(-1, 1);
+      if (String(resolvedId || '').startsWith('meme-')) {
         ctx.beginPath();
         ctx.roundRect(-rw / 2, -rh / 2, rw, rh, 6);
         ctx.clip();
@@ -343,6 +361,7 @@ function buildSandboxHtml(
     ctx.save();
     ctx.translate(cx, cy);
     if (angleRad) ctx.rotate(angleRad);
+    if (flipX) ctx.scale(-1, 1);
     const sx = rw / 48;
     const sy = rh / 48;
     ctx.scale(sx, sy);
@@ -375,18 +394,18 @@ function buildSandboxHtml(
       ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#86EFAC';
       ctx.beginPath(); ctx.arc(-2, -2, 3, 0, Math.PI * 2); ctx.fill();
-    } else if (id === 'car-green') {
-      ctx.scale(1, 0.72);
-      drawCar(ctx, '#21A038', '#A7F3D0', false);
-    } else if (id === 'car-red') {
-      ctx.scale(1, 0.72);
-      drawCar(ctx, '#DC2626', '#FECACA', false);
-    } else if (id === 'car-blue') {
-      ctx.scale(1, 0.72);
-      drawCar(ctx, '#2563EB', '#BFDBFE', false);
-    } else if (id === 'car-police') {
-      ctx.scale(1, 0.72);
-      drawCar(ctx, '#0F172A', '#F8FAFC', true);
+    } else if (id === 'car-green' || id === 'car-red' || id === 'car-blue' || id === 'car-police') {
+      ctx.restore();
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (angleRad) ctx.rotate(angleRad);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.scale(rw / 68, rh / 48);
+      ctx.rotate(Math.PI / 2);
+      if (id === 'car-green') drawCar(ctx, '#21A038', '#A7F3D0', false);
+      else if (id === 'car-red') drawCar(ctx, '#DC2626', '#FECACA', false);
+      else if (id === 'car-blue') drawCar(ctx, '#2563EB', '#BFDBFE', false);
+      else drawCar(ctx, '#0F172A', '#F8FAFC', true);
     } else if (id === 'nitro-boost') {
       ctx.fillStyle = '#0EA5E9';
       ctx.beginPath(); ctx.roundRect(-10, -16, 20, 28, 6); ctx.fill();
@@ -406,6 +425,7 @@ function buildSandboxHtml(
         ctx.fillRect(-13 + col * 6, -20 + r * 5, 6, 5);
       }
     } else if (id === 'hero-ship') {
+      ctx.rotate(Math.PI / 2);
       ctx.fillStyle = '#21A038';
       ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(18, 16); ctx.lineTo(6, 12); ctx.lineTo(0, 20); ctx.lineTo(-6, 12); ctx.lineTo(-18, 16); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#93C5FD';
@@ -433,6 +453,7 @@ function buildSandboxHtml(
       ctx.fillStyle = '#57534E';
       ctx.beginPath(); ctx.arc(-6, -5, 5, 0, Math.PI*2); ctx.arc(7, 4, 4, 0, Math.PI*2); ctx.fill();
     } else if (id === 'bullet-laser' || id === 'bullet-fire' || id === 'bullet-enemy') {
+      ctx.rotate(Math.PI / 2);
       ctx.fillStyle = id === 'bullet-enemy' ? '#FB7185' : id === 'bullet-fire' ? '#F97316' : '#EF4444';
       ctx.beginPath(); ctx.roundRect(-4, -18, 8, 36, 4); ctx.fill();
       ctx.fillStyle = '#FFF'; ctx.fillRect(-1.5, -14, 3, 28);
@@ -554,8 +575,8 @@ function buildSandboxHtml(
   const api = {
     width: 800,
     height: 480,
-    worldWidth: 800,
-    worldHeight: 480,
+    worldWidth: worldW,
+    worldHeight: worldH,
     time: 0,
     world: WORLD_DATA || {},
     storyFlags: storyFlags,
@@ -718,10 +739,16 @@ function buildSandboxHtml(
       }
       const fullW = Math.max(800, worldW, mapCols * ts);
       const fullH = Math.max(480, worldH, mapRows * ts);
+      if (fullW > worldW) { worldW = fullW; api.worldWidth = fullW; }
+      if (fullH > worldH) { worldH = fullH; api.worldHeight = fullH; }
+      const viewX0 = worldSpaceActive ? Math.max(0, camX - ts) : 0;
+      const viewY0 = worldSpaceActive ? Math.max(0, camY - ts) : 0;
+      const viewX1 = worldSpaceActive ? Math.min(fullW, camX + 800 + ts) : fullW;
+      const viewY1 = worldSpaceActive ? Math.min(fullH, camY + 480 + ts) : fullH;
       if (typeof floorTex === 'string') {
-        drawTexture(floorTex, 0, 0, fullW, fullH, Math.max(48, ts * 2));
+        drawTexture(floorTex, viewX0, viewY0, viewX1 - viewX0, viewY1 - viewY0, Math.max(48, ts * 2));
       } else if (floorTex !== false && !isObjArray) {
-        drawTexture('tex-sand', 0, 0, fullW, fullH, Math.max(48, ts * 2));
+        drawTexture('tex-sand', viewX0, viewY0, viewX1 - viewX0, viewY1 - viewY0, Math.max(48, ts * 2));
       }
       if (!Array.isArray(rows)) return;
       const mapCfg = mapping || {};
@@ -731,6 +758,7 @@ function buildSandboxHtml(
           const w = rows[i];
           if (!w) continue;
           const ww = w.w || ts, wh = w.h || ts;
+          if (w.x + ww < viewX0 || w.x > viewX1 || w.y + wh < viewY0 || w.y > viewY1) continue;
           const val = w.id || w.tex || w.sprite || (w.ch && mapCfg[w.ch]) || w.color || wallVal;
           ctx.save();
           ctx.fillStyle = 'rgba(0,0,0,0.34)';
@@ -749,10 +777,14 @@ function buildSandboxHtml(
         }
         return;
       }
-      for (let r = 0; r < rows.length; r++) {
+      const rStart = worldSpaceActive ? Math.max(0, Math.floor(viewY0 / ts)) : 0;
+      const rEnd = worldSpaceActive ? Math.min(rows.length, Math.ceil(viewY1 / ts) + 1) : rows.length;
+      for (let r = rStart; r < rEnd; r++) {
         const rowItem = rows[r];
         const cells = Array.isArray(rowItem) ? rowItem : String(rowItem || '').split('');
-        for (let c = 0; c < cells.length; c++) {
+        const cStart = worldSpaceActive ? Math.max(0, Math.floor(viewX0 / ts)) : 0;
+        const cEnd = worldSpaceActive ? Math.min(cells.length, Math.ceil(viewX1 / ts) + 1) : cells.length;
+        for (let c = cStart; c < cEnd; c++) {
           const ch = cells[c] == null ? '' : String(cells[c]);
           if (!ch || ch === '.' || ch === ' ') continue;
           const x = c * ts, y = r * ts;
@@ -890,11 +922,11 @@ function buildSandboxHtml(
         if (hit) bullets.splice(i, 1);
       }
     },
-    stepBotAI: function (bot, player, walls, dt, opts) {
+    stepBotAI: function (bot, player, walls, dt, opts, maybeBullets) {
       if (!bot || !player) return false;
       const cfg = opts || {};
       const speed = cfg.speed || bot.speed || 95;
-      const range = cfg.vision || 360;
+      const range = cfg.vision || cfg.aggroRange || 360;
       const stopDist = cfg.stopDist || 120;
       const bw = bot.w || 30, bh = bot.h || 30;
       const pw = player.w || 30, ph = player.h || 30;
@@ -930,8 +962,11 @@ function buildSandboxHtml(
         return false;
       }
       api.moveAndSlide(bot, vx, vy, walls, dt);
-      if (bot.cd <= 0 && d <= (cfg.shootRange || 340)) {
-        bot.cd = cfg.fireRate || 1.25;
+      if (bot.cd <= 0 && d <= (cfg.shootRange || cfg.aggroRange || 340)) {
+        bot.cd = cfg.fireRate || cfg.fireCd || 1.25;
+        if (Array.isArray(maybeBullets)) {
+          maybeBullets.push({ x: bx, y: by, vx: Math.cos(bot.angle) * 285, vy: Math.sin(bot.angle) * 285, angle: bot.angle, speed: 285, damage: 1, r: 5 });
+        }
         return true;
       }
       return false;
@@ -1253,8 +1288,38 @@ function buildSandboxHtml(
     emitParticles: emitParticles,
     shake: function (intensity) { shakeMag = Math.max(shakeMag, Math.min(18, intensity || 6)); },
     drawModel: drawModel,
+    drawAnim: function (idOrFrames, x, y, w, h, fps, angleRad, flipX) {
+      if (Array.isArray(idOrFrames) && idOrFrames.length > 0) {
+        const idx = Math.floor((performance.now() / 1000) * (fps || 10)) % idOrFrames.length;
+        drawModel(idOrFrames[idx], x, y, w, h, angleRad, flipX);
+        return;
+      }
+      if (typeof idOrFrames === 'string' && ANIM_SEQUENCES[idOrFrames] && ANIM_SEQUENCES[idOrFrames].frames.length > 0) {
+        const seq = ANIM_SEQUENCES[idOrFrames];
+        const idx = Math.floor((performance.now() / 1000) * (fps || seq.fps || 10)) % seq.frames.length;
+        drawModel(seq.frames[idx], x, y, w, h, angleRad, flipX);
+        return;
+      }
+      drawModel(idOrFrames, x, y, w, h, angleRad, flipX);
+    },
+    drawParallax: function (layerIds, scrollX, yOffset) {
+      const list = Array.isArray(layerIds) ? layerIds : [layerIds];
+      const baseScroll = Number(scrollX) || 0;
+      for (let i = 0; i < list.length; i++) {
+        const lid = list[i];
+        const img = getLoadedImage(lid);
+        if (!img) continue;
+        const factor = (i + 1) / Math.max(1, list.length);
+        const shift = -((baseScroll * factor * 0.4) % 800);
+        const py = (Number(yOffset) || 0) + i * 24;
+        const ph = 480 - py;
+        ctx.drawImage(img, shift, py, 800, ph);
+        ctx.drawImage(img, shift + 800, py, 800, ph);
+        if (shift > 0) ctx.drawImage(img, shift - 800, py, 800, ph);
+      }
+    },
     drawTexture: drawTexture,
-    drawSpriteCentered: function (id, cx, cy, w, h, ang) { drawModel(id, cx - (w||36)/2, cy - (h||36)/2, w, h, ang); },
+    drawSpriteCentered: function (id, cx, cy, w, h, ang, flipX) { drawModel(id, cx - (w||36)/2, cy - (h||36)/2, w, h, ang, flipX); },
     playSound: playSound,
     unlockAchievement: function (id, title, description, rewardCoins) {
       const cleanId = String(id || 'custom_ach').slice(0, 48);
@@ -1301,7 +1366,8 @@ function buildSandboxHtml(
       }
       if (e.key === 'Escape') { activeDialogueId = null; e.preventDefault(); return; }
       if (e.key === 'Enter' || e.code === 'Space') {
-        applyDialogueChoice(choices[0] || null);
+        if (choices.length > 0) applyDialogueChoice(choices[0]);
+        else activeDialogueId = node.next && WORLD_DATA.dialogues[node.next] ? node.next : null;
         e.preventDefault();
         return;
       }
@@ -1341,7 +1407,7 @@ function buildSandboxHtml(
       }
       const node = WORLD_DATA.dialogues[activeDialogueId];
       if (!Array.isArray(node.choices) || node.choices.length === 0) {
-        activeDialogueId = null;
+        activeDialogueId = node.next && WORLD_DATA.dialogues[node.next] ? node.next : null;
         return;
       }
     }
@@ -1408,6 +1474,8 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
   onWin,
   onUpdateCode,
   onVoiceEdit,
+  fullscreen = false,
+  kidsMode = false,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onUnlockRef = useRef(onUnlockAchievement);
@@ -1431,6 +1499,7 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
   const [runSeed, setRunSeed] = useState(1);
   const [codeDraft, setCodeDraft] = useState(config.code);
   const [showCodeEditor, setShowCodeEditor] = useState(false);
+  const [showBrief, setShowBrief] = useState(false);
   const [hud, setHud] = useState<{ score?: number; hp?: number; progress?: number; label?: string }>({
     score: 0,
     hp: 5,
@@ -1452,7 +1521,7 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
     startedAtRef.current = Date.now();
     unlockedRunRef.current.clear();
     setRunSeed((s) => s + 1);
-  }, [config.code]);
+  }, [config.code, config.worldData]);
 
   const safetyViolation = useMemo(() => {
     const low = codeDraft.toLowerCase();
@@ -1566,9 +1635,15 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[920px] mx-auto space-y-2.5">
+    <div
+      className={
+        fullscreen
+          ? 'w-full flex-1 min-h-0 flex flex-col gap-2'
+          : 'w-full max-w-[920px] mx-auto space-y-2.5'
+      }
+    >
       {/* Верхний HUD игры */}
-      <div className="rounded-[12px] bg-[#141A16] border border-[#26332C] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
+      <div className="shrink-0 rounded-[12px] bg-[#141A16] border border-[#26332C] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
         <div className="flex items-center gap-3">
           <span className="text-[13px] font-semibold text-[#64C47E]">{title}</span>
           <span className="font-mono-num text-[12px] px-2 py-0.5 rounded-[6px] bg-white/10">
@@ -1599,17 +1674,19 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
               className="h-7 px-2.5 rounded-[7px] bg-[#21A038]/20 hover:bg-[#21A038]/35 border border-[#21A038]/60 text-[11.5px] font-medium text-[#86EFAC] flex items-center gap-1 cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5 text-[#4ADE80]" />
-              <span>Редактировать голосом</span>
+              <span>{kidsMode ? 'Доработать голосом' : 'Редактировать голосом'}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowCodeEditor((v) => !v)}
-            className="h-7 px-2.5 rounded-[7px] bg-white/10 hover:bg-white/15 text-[11.5px] font-medium flex items-center gap-1 cursor-pointer"
-          >
-            <Code2 className="w-3.5 h-3.5 text-[#64C47E]" />
-            <span>{showCodeEditor ? 'Скрыть код' : 'Код SberScript'}</span>
-          </button>
+          {!kidsMode && (
+            <button
+              type="button"
+              onClick={() => setShowCodeEditor((v) => !v)}
+              className="h-7 px-2.5 rounded-[7px] bg-white/10 hover:bg-white/15 text-[11.5px] font-medium flex items-center gap-1 cursor-pointer"
+            >
+              <Code2 className="w-3.5 h-3.5 text-[#64C47E]" />
+              <span>{showCodeEditor ? 'Скрыть код' : 'Код SberScript'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleRestart}
@@ -1622,7 +1699,13 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
       </div>
 
       {/* Изолированная сцена */}
-      <div className="relative w-full aspect-[5/3] rounded-[14px] overflow-hidden border border-[#2A3730] bg-[#0B1210]">
+      <div
+        className={
+          fullscreen
+            ? 'relative w-full flex-1 min-h-[280px] rounded-[12px] overflow-hidden border border-[#2A3730] bg-[#0B1210]'
+            : 'relative w-full aspect-[5/3] rounded-[14px] overflow-hidden border border-[#2A3730] bg-[#0B1210]'
+        }
+      >
         {achToast && !outcome && (
           <div className="pointer-events-none absolute top-3 right-3 z-20 flex items-center gap-2.5 rounded-[10px] bg-[#141A16]/95 border border-[#21A038] px-3 py-2 shadow-xl">
             <span className="w-7 h-7 rounded-[6px] bg-[#21A038] text-white text-[13px] font-bold flex items-center justify-center shrink-0">
@@ -1703,10 +1786,20 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
       </div>
 
       {/* Подсказка клавиатуры/мыши на ПК и сенсорные кнопки только на телефоне */}
-      <div className="rounded-[12px] bg-[#141A16] border border-[#26332C] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
+      <div className="shrink-0 rounded-[12px] bg-[#141A16] border border-[#26332C] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-white">
         <span className="text-[11.5px] text-[#98A89D]">
           {config.controlsHint} · ПК: клавиатура + мышь по экрану игры
         </span>
+        {(config.mapDescription || config.uiDescription) && (
+          <button
+            type="button"
+            onClick={() => setShowBrief((v) => !v)}
+            className="h-7 px-2.5 rounded-[7px] bg-white/10 hover:bg-white/15 text-[11px] font-medium text-[#A7F3D0] flex items-center gap-1 cursor-pointer"
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span>{showBrief ? 'Скрыть гид по карте' : 'Карта и HUD'}</span>
+          </button>
+        )}
 
         <div className="md:hidden flex items-center gap-1.5 select-none">
           <button
@@ -1747,9 +1840,38 @@ export const CustomCodeGameStage: React.FC<CustomCodeGameStageProps> = ({
         </div>
       </div>
 
+      {showBrief && (config.mapDescription || config.uiDescription) && (
+        <div
+          className={`shrink-0 rounded-[12px] bg-[#111915] border border-[#26332C] px-3.5 py-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px] text-[#D1FAE5] ${
+            fullscreen ? 'max-h-[180px] overflow-y-auto dark-scrollbar' : ''
+          }`}
+        >
+          {config.mapDescription && (
+            <div className="space-y-1">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#4ADE80]">
+                Описание карты и мира
+              </div>
+              <p className="text-[#CBD5E1] leading-relaxed">{config.mapDescription}</p>
+            </div>
+          )}
+          {config.uiDescription && (
+            <div className="space-y-1">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#38BDF8]">
+                Интерфейс и индикаторы HUD
+              </div>
+              <p className="text-[#CBD5E1] leading-relaxed">{config.uiDescription}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Редактор кода скрипта от ГигаЧата */}
       {showCodeEditor && (
-        <div className="rounded-[12px] bg-[#101512] border border-[#2A3730] p-3 space-y-2 text-white">
+        <div
+          className={`shrink-0 rounded-[12px] bg-[#101512] border border-[#2A3730] p-3 space-y-2 text-white ${
+            fullscreen ? 'max-h-[220px] overflow-y-auto dark-scrollbar' : ''
+          }`}
+        >
           <div className="flex items-center justify-between text-[12px]">
             <span className="font-semibold text-[#64C47E]">
               Живой код SberScript JS (init / update / draw + api.drawModel)

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Info,
   Maximize2,
   Mic,
@@ -43,6 +44,7 @@ interface GamePageProps {
   onRollbackGame: (game: CatalogGame) => void;
   onRewardCoins: (amount: number) => void;
   onRecordRecent: (id: string) => void;
+  kidsMode?: boolean;
 }
 
 const TEMPLATE_LABELS: Record<string, string> = {
@@ -57,6 +59,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   dressup: 'Стилизация',
   builder: 'Стройка',
   clinic: 'Симулятор клиники',
+  game3d: '3D Мир (Three.js)',
   custom: 'Скрипт ГигаЧата (JS)',
 };
 
@@ -76,6 +79,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   onRollbackGame,
   onRewardCoins,
   onRecordRecent,
+  kidsMode = false,
 }) => {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
@@ -86,7 +90,9 @@ export const GamePage: React.FC<GamePageProps> = ({
     (location.state as { game?: CatalogGame } | null)?.game ??
     null;
 
-  const [phase, setPhase] = useState<'splash' | 'loading' | 'playing'>('splash');
+  const [phase, setPhase] = useState<'splash' | 'loading' | 'playing'>(
+    kidsMode ? 'playing' : 'splash'
+  );
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [showJson, setShowJson] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -119,7 +125,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   }, [fullscreen]);
 
   useEffect(() => {
-    setPhase('splash');
+    setPhase(kidsMode ? 'playing' : 'splash');
     setDetailsOpen(false);
     setShowJson(false);
     setDisliked(false);
@@ -127,17 +133,19 @@ export const GamePage: React.FC<GamePageProps> = ({
     setLineage(null);
     if (!game) return;
     onRecordRecent(game.id);
-    apiClient.recordPlay(game.id, false);
-    apiClient.fetchVersions(game.id).then((res) => {
-      if (res) {
-        setVersions(res.versions);
-        setCurrentVerId(res.current_version_id);
-      }
-    });
-    apiClient.fetchLineage(game.id).then((lin) => {
-      if (lin) setLineage(lin);
-    });
-  }, [game?.id]);
+    if (game.id.startsWith('g-')) {
+      apiClient.recordPlay(game.id, false);
+      apiClient.fetchVersions(game.id).then((res) => {
+        if (res) {
+          setVersions(res.versions);
+          setCurrentVerId(res.current_version_id);
+        }
+      });
+      apiClient.fetchLineage(game.id).then((lin) => {
+        if (lin) setLineage(lin);
+      });
+    }
+  }, [game?.id, kidsMode]);
 
   useEffect(() => {
     if (phase !== 'loading') return;
@@ -146,6 +154,24 @@ export const GamePage: React.FC<GamePageProps> = ({
   }, [phase]);
 
   if (!game) {
+    if (kidsMode) {
+      return (
+        <div className="min-h-screen bg-[#F5FBF6] text-[#141A16] flex flex-col items-center justify-center p-6 text-center space-y-5">
+          <div className="text-[48px]">🎮</div>
+          <h1 className="text-[28px] font-extrabold">Ой, игра не найдена!</h1>
+          <p className="text-[18px] text-[#3F4E44] max-w-md">
+            Вернись в детское меню и выбери другую игру или придумай новую голосом.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="h-14 px-8 rounded-[18px] bg-[#21A038] hover:bg-[#19872E] text-white text-[20px] font-extrabold cursor-pointer shadow-md"
+          >
+            В главное меню
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-[#0B0E0C] text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
         <SberGamesLogo variant="dark" />
@@ -194,76 +220,136 @@ export const GamePage: React.FC<GamePageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#0A0D0B] text-white flex flex-col">
-      {/* Узкий верхний бар экрана игры в стиле Яндекс Игр (без лишних рамок, цвета Сбера) */}
-      <header className="h-11 bg-[#141A16] border-b border-[#222C26] px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="flex items-center cursor-pointer hover:opacity-90"
-        >
-          <SberGamesLogo variant="dark" />
-        </button>
+    <div
+      className={
+        fullscreen
+          ? 'h-screen overflow-hidden bg-[#0A0D0B] text-white flex flex-col'
+          : 'min-h-screen bg-[#0A0D0B] text-white flex flex-col'
+      }
+    >
+      {/* Узкий верхний бар экрана игры в стиле Яндекс Игр (или крупная кнопка Назад в детском режиме) */}
+      <header
+        className={`relative z-50 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 ${
+          kidsMode
+            ? 'h-16 bg-[#F2FBF4] border-b-2 border-[#BFE6CB] text-[#141A16]'
+            : 'h-11 bg-[#141A16] border-b border-[#222C26]'
+        }`}
+      >
+        {kidsMode ? (
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="h-11 px-4 sm:px-5 rounded-[14px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[16px] sm:text-[17px] font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-sm"
+          >
+            <ArrowLeft className="w-5 h-5" />
+            <span>В главное меню</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="flex items-center cursor-pointer hover:opacity-90"
+          >
+            <SberGamesLogo variant="dark" />
+          </button>
+        )}
 
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[13px] font-medium text-white truncate max-w-[160px] sm:max-w-[320px]">
+          <span
+            className={`font-bold truncate ${
+              kidsMode
+                ? 'text-[18px] sm:text-[20px] text-[#141A16] max-w-[180px] sm:max-w-[420px]'
+                : 'text-[13px] font-medium text-white max-w-[160px] sm:max-w-[320px]'
+            }`}
+          >
             {game.title}
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              onToggleLike(game.id);
-              setDisliked(false);
-            }}
-            aria-label="Нравится"
-            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-              isLiked ? 'bg-[#21A038] text-white' : 'text-[#9FB0A5] hover:bg-white/10'
-            }`}
-          >
-            <ThumbsUp className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDisliked((v) => !v)}
-            aria-label="Не нравится"
-            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-              disliked ? 'bg-white/20 text-white' : 'text-[#9FB0A5] hover:bg-white/10'
-            }`}
-          >
-            <ThumbsDown className="w-3.5 h-3.5" />
-          </button>
+          {!kidsMode && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleLike(game.id);
+                  setDisliked(false);
+                }}
+                aria-label="Нравится"
+                className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                  isLiked ? 'bg-[#21A038] text-white' : 'text-[#9FB0A5] hover:bg-white/10'
+                }`}
+              >
+                <ThumbsUp className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDisliked((v) => !v)}
+                aria-label="Не нравится"
+                className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                  disliked ? 'bg-white/20 text-white' : 'text-[#9FB0A5] hover:bg-white/10'
+                }`}
+              >
+                <ThumbsDown className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenCoinsModal && onOpenCoinsModal()}
-            className="flex items-center gap-1 h-7 pl-2 pr-1.5 rounded-full bg-[#1E2722] hover:bg-[#27332C] border border-[#2F3E35] text-[12px] cursor-pointer"
-          >
-            <img src="/assets/icons/ui-coin.svg" alt="" className="w-3.5 h-3.5 object-contain" />
-            <span className="font-mono-num font-bold text-white">{coins}</span>
-            <Plus className="w-3 h-3 text-[#64C47E]" />
-          </button>
+          {!kidsMode && (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenCoinsModal && onOpenCoinsModal()}
+                className="flex items-center gap-1 h-7 pl-2 pr-1.5 rounded-full bg-[#1E2722] hover:bg-[#27332C] border border-[#2F3E35] text-[12px] cursor-pointer"
+              >
+                <img src="/assets/icons/ui-coin.svg" alt="" className="w-3.5 h-3.5 object-contain" />
+                <span className="font-mono-num font-bold text-white">{coins}</span>
+                <Plus className="w-3 h-3 text-[#64C47E]" />
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setDetailsOpen((v) => !v)}
-            title="Подробнее об игре и JSON"
-            className="w-7 h-7 rounded-[8px] hover:bg-white/10 flex items-center justify-center text-[#9FB0A5] cursor-pointer"
-          >
-            <Info className="w-4 h-4" />
-          </button>
+              <button
+                type="button"
+                onClick={() => setDetailsOpen((v) => !v)}
+                title="Подробнее об игре и JSON"
+                className="w-7 h-7 rounded-[8px] hover:bg-white/10 flex items-center justify-center text-[#9FB0A5] cursor-pointer"
+              >
+                <Info className="w-4 h-4" />
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             onClick={() => setFullscreen((v) => !v)}
-            title={fullscreen ? 'Свернуть (Esc)' : 'На весь экран'}
-            className="w-7 h-7 rounded-[8px] hover:bg-white/10 flex items-center justify-center text-[#9FB0A5] cursor-pointer"
+            title={fullscreen ? 'Свернуть (Esc)' : 'Во весь экран'}
+            aria-label={fullscreen ? 'Свернуть из полноэкранного режима' : 'Открыть игру во весь экран'}
+            className={`${kidsMode ? 'h-11 px-4 text-[15px] rounded-[14px]' : 'h-7 px-2 rounded-[8px]'} flex items-center gap-1.5 cursor-pointer transition-colors ${
+              fullscreen
+                ? kidsMode
+                  ? 'bg-[#21A038]/25 border border-[#21A038]/55 text-[#14532D] hover:bg-[#21A038]/35'
+                  : 'bg-[#21A038]/25 border border-[#21A038]/55 text-[#8AE0A1] hover:bg-[#21A038]/35'
+                : kidsMode
+                  ? 'bg-white border-2 border-[#BFE6CB] text-[#14532D] hover:bg-[#E7F8EC]'
+                  : 'hover:bg-white/10 text-[#9FB0A5]'
+            }`}
           >
-            {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {fullscreen ? <Minimize2 className="w-4 h-4 shrink-0" /> : <Maximize2 className="w-4 h-4 shrink-0" />}
+            <span className={`hidden sm:inline ${kidsMode ? 'font-bold' : 'font-medium'}`}>
+              {fullscreen ? 'Свернуть' : 'Во весь экран'}
+            </span>
           </button>
 
-          {isAuthor && game.template === 'custom' && onVoiceEdit && (
+          {kidsMode && isAuthor && (game.template === 'custom' || game.template === 'game3d') && onVoiceEdit && (
+            <button
+              type="button"
+              onClick={() => onVoiceEdit(game)}
+              className="h-11 px-4 rounded-[14px] bg-gradient-to-r from-[#22C55E] to-[#0EA5E9] hover:opacity-95 text-white text-[15px] sm:text-[16px] font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-sm"
+            >
+              <Mic className="w-5 h-5" />
+              <span>Доработать голосом</span>
+            </button>
+          )}
+
+          {!kidsMode && isAuthor && (game.template === 'custom' || game.template === 'game3d') && onVoiceEdit && (
             <button
               type="button"
               onClick={() => onVoiceEdit(game)}
@@ -274,7 +360,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             </button>
           )}
 
-          {isAuthor && (
+          {!kidsMode && isAuthor && (
             <button
               type="button"
               onClick={() => onEdit(game)}
@@ -284,7 +370,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             </button>
           )}
 
-          {allowDelete && onDelete && (
+          {!kidsMode && allowDelete && onDelete && (
             <button
               type="button"
               onClick={() => {
@@ -298,18 +384,26 @@ export const GamePage: React.FC<GamePageProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onRemix(game)}
-            className="h-7 px-3 rounded-[8px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[12px] font-semibold cursor-pointer"
-          >
-            Открыть в студии
-          </button>
+          {!kidsMode && (
+            <button
+              type="button"
+              onClick={() => onRemix(game)}
+              className="h-7 px-3 rounded-[8px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[12px] font-semibold cursor-pointer"
+            >
+              Открыть в студии
+            </button>
+          )}
         </div>
       </header>
 
       {/* Центральный экран запуска / игры */}
-      <div className="flex-1 flex flex-col items-center justify-center relative p-3 sm:p-5">
+      <div
+        className={
+          fullscreen
+            ? 'flex-1 min-h-0 flex flex-col items-center justify-center relative p-2 sm:p-3 overflow-hidden'
+            : 'flex-1 flex flex-col items-center justify-center relative p-3 sm:p-5'
+        }
+      >
         {phase === 'splash' && (
           <div className="w-full max-w-[360px] flex flex-col items-center">
             <div className="w-full rounded-[22px] bg-[#1C231F] border border-[#2C3731] p-5 shadow-2xl space-y-4">
@@ -444,31 +538,14 @@ export const GamePage: React.FC<GamePageProps> = ({
           <div
             className={
               fullscreen
-                ? 'fixed inset-0 z-50 bg-[#0A0D0B] p-3 sm:p-5 flex flex-col gap-3'
+                ? 'flex-1 min-h-0 w-full flex flex-col'
                 : 'w-full max-w-[1160px] mx-auto'
             }
           >
-            {fullscreen && (
-              <div className="flex items-center justify-between gap-3 border-b border-[#222C26] pb-2">
-                <div className="flex items-center gap-3">
-                  <span className="text-[15px] font-semibold">{game.title}</span>
-                  <span className="font-mono-num text-[11px] text-[#92A398]">
-                    @{game.authorNick} · Esc для выхода
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setFullscreen(false)}
-                  className="h-8 px-3 rounded-[8px] bg-[#1C231F] border border-[#324339] text-[12px] text-white cursor-pointer"
-                >
-                  Свернуть (Esc)
-                </button>
-              </div>
-            )}
             <div
               className={
                 fullscreen
-                  ? 'flex-1 min-h-0 flex flex-col justify-center max-w-[1320px] w-full mx-auto'
+                  ? 'flex-1 min-h-0 w-full flex flex-col justify-center'
                   : game.template === 'arcade'
                     ? 'w-full'
                     : 'w-full min-h-[480px] sm:min-h-[540px] flex'
@@ -480,9 +557,10 @@ export const GamePage: React.FC<GamePageProps> = ({
                 achievements={placeAchievements}
                 onUnlockAchievement={handleUnlockAchievement}
                 fullscreen={fullscreen}
-                onVoiceEdit={isAuthor && game.template === 'custom' && onVoiceEdit ? () => onVoiceEdit(game) : undefined}
+                kidsMode={kidsMode}
+                onVoiceEdit={isAuthor && (game.template === 'custom' || game.template === 'game3d') && onVoiceEdit ? () => onVoiceEdit(game) : undefined}
                 onWin={() => {
-                  apiClient.recordPlay(game.id, true);
+                  if (game.id.startsWith('g-')) apiClient.recordPlay(game.id, true);
                   onRewardCoins(25);
                 }}
               />
@@ -491,13 +569,14 @@ export const GamePage: React.FC<GamePageProps> = ({
         )}
 
         {/* Скрываемое окно деталей, правил, версий и JSON */}
-        {detailsOpen && (
+        {!kidsMode && detailsOpen && (
           <div
             className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
             onClick={() => setDetailsOpen(false)}
           >
             <div
-              className="w-full max-w-[680px] bg-[#1C231F] border border-[#2C3731] rounded-[20px] p-5 space-y-3.5 text-[13px] text-white max-h-[85vh] overflow-y-auto"
+              className="w-full max-w-[680px] bg-[#1C231F] border border-[#2C3731] rounded-[20px] p-5 space-y-3.5 text-[13px] text-white max-h-[85vh] overflow-y-auto dark-scrollbar"
+              style={{ colorScheme: 'dark' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -512,6 +591,36 @@ export const GamePage: React.FC<GamePageProps> = ({
               </div>
 
               <p className="text-[#C7D4CC]">{game.shortHook}</p>
+
+              {(game.manifest.custom?.mapDescription ||
+                game.manifest.custom?.uiDescription ||
+                game.manifest.world3d?.mapDescription ||
+                game.manifest.world3d?.uiDescription) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(game.manifest.world3d?.mapDescription || game.manifest.custom?.mapDescription) && (
+                    <div className="p-3 rounded-[10px] bg-[#141A16] border border-[#28352D] space-y-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#4ADE80]">
+                        Описание карты и маршрута
+                      </div>
+                      <p className="text-[12px] text-[#CBD5E1] leading-relaxed">
+                        {game.manifest.world3d?.mapDescription || game.manifest.custom?.mapDescription}
+                      </p>
+                    </div>
+                  )}
+                  {(game.manifest.world3d?.uiDescription || game.manifest.custom?.uiDescription) && (
+                    <div className="p-3 rounded-[10px] bg-[#141A16] border border-[#28352D] space-y-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#38BDF8]">
+                        Интерфейс HUD и управление
+                      </div>
+                      <p className="text-[12px] text-[#CBD5E1] leading-relaxed">
+                        {game.manifest.world3d?.uiDescription || game.manifest.custom?.uiDescription}
+                        {' '}
+                        ({game.manifest.world3d?.controlsHint || game.manifest.custom?.controlsHint})
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <button

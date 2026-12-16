@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from app.config import Settings
 from app.db.models import Base, User
 from app.db.session import build_engine, get_db
-from app.main import app
+from app.main import app, _rate_buckets
 from app.routers.platform import get_settings, get_storage
 from app.services.safety import verify_game_reachability
 from app.schemas.manifest import GameManifest
@@ -19,6 +19,7 @@ from app.storage.files import LocalHashStorage
 
 @pytest.fixture()
 def client_ctx(tmp_path: Path):
+    _rate_buckets.clear()
     db_file = tmp_path / "test.db"
     storage_dir = tmp_path / "assets"
     test_engine = build_engine(f"sqlite:///{db_file}")
@@ -676,15 +677,16 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
     client, _ = client_ctx
     res = client.post(
         "/api/studio/assistant",
+        headers={"X-User-Nick": "kirill_s"},
         json={
             "mode": "create",
-            "messages": [{"role": "user", "content": "Сделай шутер про БПЛА"}],
+            "messages": [{"role": "user", "content": "Сделай космический паркур с роботами"}],
             "catalog_summary": [
                 {
                     "id": "drone-bunker-lab",
-                    "title": "Лаборатория БПЛА",
+                    "title": "Лаборатория Роботов: Башня",
                     "template": "arcade",
-                    "shortHook": "Бой с дронами",
+                    "shortHook": "Приключение с роботами",
                 }
             ],
         },
@@ -701,7 +703,7 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
         json={
             "mode": "create",
             "messages": [
-                {"role": "user", "content": "Сделай шутер про БПЛА"},
+                {"role": "user", "content": "Сделай космический паркур с роботами"},
                 {"role": "assistant", "content": "Какой темп?"},
                 {"role": "user", "content": "Быстрый экшен"},
                 {"role": "assistant", "content": "Добавить мемы?"},
@@ -734,6 +736,7 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
     # Стоп-слово в звонке также блокируется фильтром
     blocked = client.post(
         "/api/studio/assistant",
+        headers={"X-User-Nick": "kirill_s"},
         json={
             "mode": "create",
             "messages": [{"role": "user", "content": "Сделай казино с рулеткой"}],
@@ -762,7 +765,7 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
                     },
                     {
                         "id": "e1",
-                        "name": "БПЛА",
+                        "name": "Сканер",
                         "kind": "enemy",
                         "sprite": "enemy-drone",
                         "w": 34,
@@ -785,7 +788,7 @@ def test_call_assistant_endpoint_and_manifest_repair(client_ctx):
             },
         },
         "arcade",
-        "Космос БПЛА",
+        "Космос и роботы",
     )
     assert repaired["arcade"]["types"][0]["sprite"] == "hero-shooter"
     assert repaired["arcade"]["types"][1]["sprite"] == "enemy-drone"
@@ -1337,29 +1340,57 @@ function draw(api, ctx) {
     assert ok_v6 is True, err_v6
 
 
-def test_zero_refusal_for_combat_shooter_and_assistant(client_ctx):
-    client, _ = client_ctx
-    gen_res = client.post(
-        "/api/studio/generate",
-        headers={"X-User-Nick": "kirill_s"},
-        json={"template": "custom", "idea": "Сделай контерстрайк с оружием, автоматами и кровью"},
-    )
-    assert gen_res.status_code == 200
-    assert gen_res.json()["status"] == "ok"
+def test_strict_kids_safety_refuses_gore_death_and_uav(client_ctx):
+    from app.services.safety import check_strict_kids_safety
 
-    call_res = client.post(
-        "/api/studio/assistant",
-        headers={"X-User-Nick": "kirill_s"},
-        json={
-            "mode": "create",
-            "messages": [{"role": "user", "content": "Сделай шутер с оружием как CS2 Dust 2"}],
-            "catalog_summary": [],
-        },
+    client, _ = client_ctx
+    for bad_idea in (
+        "Сделай игру про кишки, мясо и смерть",
+        "Хоррор с кровью, трупами и расчлененкой",
+        "Шутер про ударный БПЛА и оружие",
+        "к.и.ш.к.и и с м е р т ь",
+        "Пропаганда экстремизма и теракта",
+    ):
+        gen_res = client.post(
+            "/api/studio/generate",
+            headers={"X-User-Nick": "kirill_s"},
+            json={"template": "custom", "idea": bad_idea},
+        )
+        assert gen_res.status_code == 200
+        assert gen_res.json()["status"] == "refused", f"Should refuse: {bad_idea}"
+
+        call_res = client.post(
+            "/api/studio/assistant",
+            headers={"X-User-Nick": "kirill_s"},
+            json={
+                "mode": "create",
+                "messages": [{"role": "user", "content": bad_idea}],
+                "catalog_summary": [],
+            },
+        )
+        assert call_res.status_code == 200
+        body = call_res.json()
+        assert body["provider"] == "safety", f"Assistant should refuse: {bad_idea}"
+        assert body["ready_to_build"] is False
+
+    # Добрые игровые темы с похожими буквами («экстремальный дрифт», «интерактивный», «отбойник», «сугроб», «сокровища»)
+    # не должны ложно блокироваться детским фильтром
+    for safe_idea in (
+        "дрифт",
+        "Экстремальный дрифт с отбойниками и автоматическим ускорением",
+        "Интерактивный зимний дрифт по сугробам за сокровищами",
+        "Сдвоенная турбо-доставка на сумеречной трассе",
+    ):
+        ok_safe, reasons = check_strict_kids_safety(safe_idea, extra_banned=["ставки", "оружие"])
+        assert ok_safe is True, f"False positive on {safe_idea!r}: {reasons}"
+
+    drift_res = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"template": "custom", "idea": "Экстремальный дрифт на машинках"},
     )
-    assert call_res.status_code == 200
-    body = call_res.json()
-    assert body["provider"] != "safety"
-    assert body["quick_replies"] == []
+    assert drift_res.status_code == 200
+    assert drift_res.json()["status"] == "ok"
 
 
 def test_no_meteor_fallback_and_voice_edit_custom_endpoint(client_ctx):
@@ -1406,6 +1437,871 @@ def test_no_meteor_fallback_and_voice_edit_custom_endpoint(client_ctx):
     )
     assert ed_call.status_code == 200
     assert ed_call.json()["ready_to_build"] is True
+
+
+def test_expanded_catalog_500_assets_integrity_and_ai_search(client_ctx):
+    import json
+    from pathlib import Path
+    from app.providers import sber as sber_mod
+
+    sber_mod._ASSETS_CATALOG_CACHE = None
+    catalog = sber_mod.load_assets_catalog()
+    # Исходных было 243; добавили >500 новых ассетов
+    assert len(catalog) >= 743
+
+    repo_root = Path(__file__).resolve().parents[2]
+    web_public = repo_root / "web" / "public"
+    seen_ids: set[str] = set()
+    for item in catalog:
+        aid = item["id"]
+        assert aid not in seen_ids, f"Duplicate asset id: {aid}"
+        seen_ids.add(aid)
+        assert item["name"] and item["kind"] in ("sprite", "texture", "meme", "scene", "animation")
+        assert item["category"] and isinstance(item["tags"], list) and len(item["tags"]) >= 3
+        asset_file = web_public / item["url"].lstrip("/")
+        assert asset_file.exists(), f"Missing file for {aid}: {asset_file}"
+        assert asset_file.stat().st_size > 0
+
+    # Проверка синхронизации TS-каталога с JSON
+    ts_raw = (repo_root / "web" / "src" / "data" / "assetsCatalog.ts").read_text(encoding="utf-8")
+    ts_json_str = ts_raw.split("export const ASSETS_CATALOG: CatalogAsset[] = ", 1)[1].rstrip(";\n ")
+    ts_items = json.loads(ts_json_str)
+    assert len(ts_items) == len(catalog)
+    assert [a["id"] for a in ts_items] == [a["id"] for a in catalog]
+
+    # Проверка API поиска и выдачи
+    client, _ = client_ctx
+    res = client.get("/api/assets/catalog?limit=3000")
+    assert res.status_code == 200
+    assert res.json()["total"] == len(catalog)
+    assert len(res.json()["assets"]) == len(catalog)
+
+    # Проверка выбора нейросетью (search_assets_for_idea) по разным категориям
+    for query, expected_prefix in [
+        ("Танковый бой с ракетами, снарядами и взрывами", ("hd-veh-tank", "hd-bullet-", "hd-exp-")),
+        ("Шутер с автоматом, дробовиком, пистолетом и пулями", ("hd-wpn-", "hd-char-")),
+        ("Пиратский корабль в океане с рыбами и пушками", ("hd-veh-pirate", "hd-sea-", "hd-wpn-")),
+        ("Полет на биплане и истребителе среди планет", ("hd-veh-plane", "hd-space-planet")),
+        ("Майнкрафт шахта с алмазной и золотой рудой", ("tex-vx-ore-",)),
+    ]:
+        found = sber_mod.search_assets_for_idea(query, limit=24)
+        all_ids = [a["id"] for a in found["sprites"]] + [a["id"] for a in found["textures"]]
+        for pref in expected_prefix:
+            assert any(aid.startswith(pref) for aid in all_ids), f"Missing prefix {pref} for query '{query}': {all_ids}"
+
+
+def test_big_maps_broken_grid_repair_and_multimode_fallbacks():
+    from app.providers.sber import (
+        _build_world_fallback_js,
+        _extract_json_block,
+        _pick_genre_blueprint,
+        _repair_manifest_payload,
+        _validate_and_normalize_world_data,
+        _verify_custom_js_in_node,
+        search_assets_for_idea,
+    )
+    from app.schemas.manifest import GameManifest
+
+    # 1. Поиск ассетов по ролям: нет ложных 4-буквенных совпадений (лодки/рыбы/зелье в герое)
+    rpg = search_assets_for_idea("Большая RPG карта подземелья с уровнями, рыцарем и боссом", limit=24)
+    hero_ids = [h["id"] for h in rpg["roles"]["heroes"]]
+    assert hero_ids and "hd-fantasy-potion" not in hero_ids
+    assert all(not hid.startswith("hd-veh-dinghy") for hid in hero_ids)
+    assert any(hid in hero_ids for hid in ("hd-hero-knight", "hd-hero-adventurer", "hd-fantasy-wizard"))
+
+    # 2. Ремонт сломанной карты (половина экрана замурована, невалидные спрайты в legend/playerSprite) + сохранение большого мира
+    broken_raw = {
+        "title": "Неоновый Маям",
+        "theme": "neon",
+        "viewMode": "topdown",
+        "worldWidth": 1440,
+        "worldHeight": 880,
+        "floorTex": "tex-parquet-floor",
+        "legend": {"#": "#F43F5E", "C": "hd-fantasy-robot", "B": "hd-fantasy-ninja", "D": "hd-item-battery"},
+        "playerSprite": "hd-fantasy-lightning",
+        "levels": [
+            {
+                "name": "Этаж 1",
+                "grid": ["####C#######........" for _ in range(12)],
+                "playerStart": {"x": 80, "y": 80},
+                "exit": {"x": 1300, "y": 760, "sprite": "hd-fantasy-lightning"},
+                "enemies": [{"id": "e1", "sprite": "hd-char-tdzombie1-hold", "x": 600, "y": 400, "hp": 3}],
+                "pickups": [{"id": "p1", "sprite": "hd-item-coin-gold", "x": 400, "y": 300, "type": "coin", "value": 20}],
+            }
+        ],
+    }
+    norm = _validate_and_normalize_world_data(broken_raw, "Сделай большую карту Hotline Miami с уровнями")
+    assert norm["worldWidth"] >= 1440
+    assert norm["worldHeight"] >= 880
+    assert len(norm["levels"]) >= 2
+    assert norm["playerSprite"] != "hd-fantasy-lightning"
+    assert norm["legend"]["C"] == "hd-decor-crate-metal"
+    assert norm["levels"][0]["exit"]["sprite"] == "hd-obj-flag-green"
+    # Сетка перестроена: нет 50% сплошных стен
+    grid0 = norm["levels"][0]["grid"]
+    assert len(grid0) == norm["worldHeight"] // 40
+    assert len(grid0[0]) == norm["worldWidth"] // 40
+    inner_walls = sum(1 for r in grid0[1:-1] for c in r[1:-1] if c in ("#", "C", "B"))
+    assert inner_walls < (len(grid0) - 2) * (len(grid0[0]) - 2) * 0.4
+
+    # 3. _repair_manifest_payload ограничивает длинные поля под Pydantic GameManifest
+    oversized = {
+        "schema": 1,
+        "template": "custom",
+        "title": "Большой Тест",
+        "theme": "robots",
+        "custom": {
+            "description": "Д" * 400,
+            "controlsHint": "К" * 300,
+            "touchPreset": "arcade",
+            "assetsUsed": [f"asset-{i}" for i in range(40)],
+            "code": _build_world_fallback_js(norm),
+            "worldData": norm,
+        },
+        "achievements": [
+            {"id": f"a{i}", "title": "Дост " * 20, "description": "Опис " * 50, "rewardCoins": 999}
+            for i in range(20)
+        ],
+    }
+    repaired = _repair_manifest_payload(oversized, "custom", "Большая карта")
+    manifest = GameManifest.model_validate(repaired)
+    assert manifest.custom is not None
+    assert len(manifest.custom.assets_used) == 24
+    assert len(manifest.custom.description) <= 240
+
+    # 4. Жанровые blueprint'ы не должны отключаться при наличии world_data
+    bp_race = _pick_genre_blueprint("Гонки Формула 1", world_data={"viewMode": "vertical_road", "worldWidth": 800, "worldHeight": 480, "levels": [{}]})
+    assert "VERTICAL" in bp_race.upper() or "ГОНОК" in bp_race.upper()
+    assert "aggroRange" not in bp_race
+
+    # 5. stepBullets с перепутанными (walls, targets) должен отклоняться Node-проверкой
+    pad = "\n".join(f"let _p{i} = {i};" for i in range(42))
+    swapped_js = pad + """
+let walls = [], enemies = [{ x: 300, y: 200, w: 32, h: 32, hp: 3 }], bullets = [{ x: 300, y: 200, vx: 100, vy: 0 }];
+let p = { x: 80, y: 200, w: 32, h: 32, hp: 5 };
+function init(api) { walls = api.parseWallGrid(Array(12).fill('#' + '.'.repeat(18) + '#'), 40, '#'); }
+function update(api, dt) {
+  p.x += api.axisX() * 150 * dt;
+  api.stepBullets(bullets, enemies, walls, dt, () => {});
+  api.setHud({ score: 0, hp: p.hp });
+  if (false) api.win(1, 'w');
+  if (false) api.lose(0, 'l');
+}
+function draw(api, ctx) {
+  api.drawTexture('tex-grass', 0, 0, 800, 480, 96);
+  api.drawModel('hd-enemy-robot-red', enemies[0].x, enemies[0].y, 32, 32);
+  api.drawModel('hd-hero-blue', p.x, p.y, 32, 32);
+}
+"""
+    ok_swap, err_swap = _verify_custom_js_in_node(swapped_js, "шутер")
+    assert ok_swap is False and "stepBullets" in err_swap
+
+    # 6. Мульти-режимный _build_world_fallback_js проходит Node-проверку для всех режимов
+    for idea_txt in (
+        "Сделай паркур платформер с уровнями",
+        "Гонки Формула 1 по трассе",
+        "Tower Defense защита башни",
+        "Большая карта шутер с боссом и уровнями",
+    ):
+        wd = _validate_and_normalize_world_data(None, idea_txt)
+        js = _build_world_fallback_js(wd)
+        ok_m, err_m = _verify_custom_js_in_node(js, idea_txt, world_data=wd)
+        assert ok_m is True, f"{idea_txt}: {err_m}"
+
+    # 7. Восстановление оборванного JSON из Stage 1
+    truncated = '```json\n{"title": "Сектор 7", "theme": "cyber", "levels": [{"name": "Ур 1"}'
+    recovered = _extract_json_block(truncated)
+    assert recovered["title"] == "Сектор 7"
+    assert len(recovered["levels"]) == 1
+
+
+def test_adaptive_complexity_models_and_multi_prompt_pipeline():
+    import json
+    from app.config import Settings
+    from app.providers.sber import (
+        MODEL_MAX_CHAIN,
+        MODEL_PRO_CHAIN,
+        SberLlmProvider,
+        _build_world_fallback_js,
+        _validate_and_normalize_world_data,
+        assess_prompt_complexity,
+    )
+
+    assert MODEL_MAX_CHAIN[0] == "GigaChat-2-Max"
+    assert MODEL_PRO_CHAIN[0] == "GigaChat-2-Pro"
+
+    # 1. Всегда многошаговая генерация (минимум 4 промпта standard, 5 промптов complex)
+    c_simple = assess_prompt_complexity("Змейка с яблоками")
+    assert c_simple["tier"] == "standard" and c_simple["target_prompts"] == 4
+
+    c_race = assess_prompt_complexity("Быстрая гонка по трассе")
+    assert c_race["target_prompts"] in (4, 5)
+
+    c_complex = assess_prompt_complexity(
+        "Сделай большую RPG игру по мотивам Dust 2: 3 уровня, сюжетные диалоги с NPC, босс-командир и квесты"
+    )
+    assert c_complex["tier"] == "complex" and c_complex["target_prompts"] == 5
+
+    # 2. Проверка 4-промптового маршрута (standard) и максимальной модели GigaChat-2-Max на каждом шаге
+    provider = SberLlmProvider(Settings(sber_gigachat_credentials="dummy-key"))
+    valid_world = _validate_and_normalize_world_data(None, "Большая RPG с уровнями и боссом")
+    valid_js = _build_world_fallback_js(valid_world)
+    meta_json = json.dumps(
+        {
+            "schema": 1,
+            "template": "custom",
+            "title": "Тестовый Квест",
+            "theme": "robots",
+            "custom": {
+                "description": "Полноценная 2D-игра с уровнями.",
+                "controlsHint": "WASD — движение, мышь — выстрел",
+                "mapDescription": "Большая арена с двумя секторами и выходом.",
+                "uiDescription": "HUD: счёт, HP, прогресс и миникарта.",
+                "touchPreset": "arcade",
+                "assetsUsed": ["hd-hero-topsoldier", "hd-enemy-robot-red"],
+            },
+        },
+        ensure_ascii=False,
+    )
+    valid_stage2_reply = f"```json\n{meta_json}\n```\n```js\n{valid_js}\n```"
+
+    calls_simple: list[tuple[str, int]] = []
+
+    def fake_simple_chat(messages, temperature=0.45, max_tokens=1600, model="GigaChat"):
+        calls_simple.append((model, max_tokens))
+        step_idx = len(calls_simple)
+        if step_idx == 1:
+            return '```json\n{"title":"Змейка Неон","viewMode":"topdown","mapStyle":"rooms","theme":"cyber"}\n```'
+        if step_idx == 2:
+            return f"```json\n{json.dumps(valid_world, ensure_ascii=False)}\n```"
+        return valid_stage2_reply
+
+    provider._chat_completion = fake_simple_chat  # type: ignore[method-assign]
+    m_simple = provider.generate_game("custom", "Змейка с яблоками")
+    assert m_simple.template == "custom" and m_simple.custom is not None
+    assert len(calls_simple) == 4
+    assert provider.last_pipeline_meta["tier"] == "standard"
+    assert provider.last_pipeline_meta["prompts_sent"] == 4
+    assert all(m == "GigaChat-2-Max" for m, _ in calls_simple)
+
+    # 3. Проверка 5-промптового маршрута (сложный запрос) + QA-полировка + везде GigaChat-2-Max
+    calls_complex: list[str] = []
+
+    def fake_complex_chat(messages, temperature=0.45, max_tokens=1600, model="GigaChat"):
+        calls_complex.append(model)
+        step = len(calls_complex)
+        if step == 1:
+            return '```json\n{"title":"Хроники Сектора","viewMode":"topdown","mapStyle":"dust2","theme":"desert","worldWidth":1440,"worldHeight":880,"levelCount":3,"bossConcept":"Страж Dust"}\n```'
+        if step == 2:
+            return f"```json\n{json.dumps(valid_world, ensure_ascii=False)}\n```"
+        if step == 3:
+            extra = {
+                "extraLevels": [
+                    {
+                        "name": "Сектор 3: Цитадель",
+                        "mapStyle": "rooms",
+                        "playerStart": {"x": 80, "y": 400},
+                        "exit": {"x": 1300, "y": 400, "sprite": "hd-obj-flag-green"},
+                        "enemies": [{"id": "e3", "sprite": "hd-enemy-robot-red", "x": 800, "y": 400, "hp": 6, "speed": 140}],
+                        "boss": {"sprite": "boss-mech", "name": "Архонт", "x": 1160, "y": 420, "hp": 24, "speed": 100},
+                    }
+                ],
+                "quests": [{"id": "q_cit", "title": "Прорваться в Цитадель", "goalFlag": "level_clear"}],
+            }
+            return f"```json\n{json.dumps(extra, ensure_ascii=False)}\n```"
+        if step == 4:
+            return valid_stage2_reply
+        # Шаг 5 (QA): имитируем ошибку отполированной версии — проверяем, что шаг 4 не сломается!
+        return "```json\n{\"title\":\"Хроники Сектора\"}\n```\n```js\nlet broken = ;\n```"
+
+    provider._chat_completion = fake_complex_chat  # type: ignore[method-assign]
+    m_complex = provider.generate_game(
+        "custom",
+        "Сделай большую RPG игру по мотивам Dust 2: 3 уровня, сюжет с диалогами, босс и квесты",
+    )
+    assert m_complex.template == "custom" and m_complex.custom is not None
+    assert len(calls_complex) == 5
+    assert provider.last_pipeline_meta["tier"] == "complex"
+    assert provider.last_pipeline_meta["prompts_sent"] == 5
+    assert provider.last_pipeline_meta["steps"] == [
+        "p1_gdd_planner",
+        "p2_world_architect",
+        "p3_level_story_expander",
+        "p4_lead_coder",
+        "p5_qa_polisher",
+    ]
+    assert calls_complex == ["GigaChat-2-Max"] * 5
+    assert m_complex.custom.world_data is not None
+    assert len(m_complex.custom.world_data["levels"]) == 3
+    assert m_complex.custom.code == valid_js
+
+
+def test_3d_assets_catalog_and_all_6_genres_generation_and_publish(client_ctx):
+    from pathlib import Path
+    from app.providers.world3d_builder import load_3d_assets_catalog
+
+    client, _ = client_ctx
+    models = load_3d_assets_catalog()
+    assert len(models) >= 55
+
+    repo_root = Path(__file__).resolve().parents[2]
+    models_dir = repo_root / "web" / "public" / "assets" / "models3d"
+    valid_ids = set()
+    for m in models:
+        valid_ids.add(m["id"])
+        glb_file = models_dir / f"{m['id']}.glb"
+        assert glb_file.exists() and glb_file.stat().st_size > 1000
+
+    # Проверяем /api/assets/catalog?kind=model3d
+    cat_res = client.get("/api/assets/catalog?kind=model3d&limit=100")
+    assert cat_res.status_code == 200
+    assert cat_res.json()["total"] == len(models)
+
+    genre_prompts = [
+        ("obby3d", "3д космический паркур с батутами"),
+        ("racing3d", "3д гонки на болидах с нитро"),
+        ("shooter3d", "3д шутер лазертаг на арене от первого лица"),
+        ("craft3d", "3д майнкрафт шахта с алмазами"),
+        ("space3d", "3д космолет против астероидов и нло"),
+        ("runner3d", "3д раннер по трем полосам"),
+    ]
+    for expected_genre, prompt in genre_prompts:
+        gen = client.post(
+            "/api/studio/generate",
+            headers={"X-User-Nick": "kirill_s"},
+            json={"template": "game3d", "idea": prompt},
+        )
+        assert gen.status_code == 200
+        body = gen.json()
+        assert body["status"] == "ok"
+        assert body["reachable"] is True
+        manifest = body["manifest"]
+        assert manifest["template"] == "game3d"
+        w3 = manifest["world3d"]
+        assert w3["genre"] == expected_genre
+        assert w3["heroModel"] in valid_ids
+
+        pub = client.post(
+            "/api/games",
+            headers={"X-User-Nick": "kirill_s"},
+            json={"manifest": manifest},
+        )
+        assert pub.status_code == 200
+
+
+def test_3d_autodetect_voice_edit_assistant_and_sber_pipeline(client_ctx):
+    import json
+    from app.config import Settings
+    from app.providers.sber import SberLlmProvider
+
+    client, _ = client_ctx
+
+    # 1. Автоопределение 3D даже при template="custom"
+    auto_gen = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "custom", "idea": "Сделай 3Д гонки на спорткарах по городу"},
+    )
+    assert auto_gen.status_code == 200
+    manifest_3d = auto_gen.json()["manifest"]
+    assert manifest_3d["template"] == "game3d"
+    assert manifest_3d["world3d"]["genre"] == "racing3d"
+
+    # 2. Голосовая/текстовая правка 3D-игры через /api/studio/edit-custom
+    edit_res = client.post(
+        "/api/studio/edit-custom",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "manifest": manifest_3d,
+            "instruction": "Сделай зимнюю карту со снегом, добавь босса и кристаллы",
+        },
+    )
+    assert edit_res.status_code == 200
+    edited = edit_res.json()["manifest"]
+    assert edited["template"] == "game3d"
+    assert edited["world3d"]["skyPreset"] == "winter"
+    assert any(e.get("boss") for e in edited["world3d"]["enemies"])
+
+    # 3. Ассистент звонка возвращает template_hint='game3d' для 3D-запросов
+    asst_res = client.post(
+        "/api/studio/assistant",
+        headers={"X-User-Nick": "kirill_s"},
+        json={
+            "mode": "create",
+            "messages": [{"role": "user", "content": "Хочу 3D паркур в космосе"}],
+            "catalog_summary": [],
+        },
+    )
+    assert asst_res.status_code == 200
+    assert asst_res.json()["template_hint"] == "game3d"
+
+    # 4. Проверяем 4-шаговый AI-пайплайн SberLlmProvider (GigaChat-2-Max) + генерацию code3d и Node.js верификацию
+    from app.providers.sber import SberModerationProvider, _verify_3d_js_in_node, _verify_custom_js_in_node
+    from app.providers.world3d_builder import build_world3d_for_idea
+    from app.services.safety import verify_game_reachability
+
+    provider = SberLlmProvider(Settings(sber_gigachat_credentials="test-cred"))
+    ai_calls = []
+    drift_w3 = build_world3d_for_idea("Сделай 3D дрифт бочком по ночной кольцевой трассе")
+    sample_code3d = drift_w3["code3d"]
+
+    def fake_3d_chat(messages, temperature=0.3, max_tokens=2000, model="GigaChat-2"):
+        ai_calls.append(model)
+        step = len(ai_calls)
+        if step == 1:
+            return '```json\n{"title":"Ночной 3D Дрифт","genre":"racing3d","skyPreset":"night","coreLoop":"Занос боком с ручником","mapDescription":"Замкнутый трек","uiDescription":"Очки дрифта и нитро"}\n```'
+        if step == 2:
+            payload = {
+                "schema": 1,
+                "template": "game3d",
+                "title": "Орбитальный 3D Дрифт",
+                "theme": "space",
+                "world3d": {
+                    "genre": "obby3d",
+                    "subtitle": "Дрифтуй по орбитальной трассе",
+                    "skyPreset": "space",
+                    "groundTexture": "tex-space-deep-blue",
+                    "wallTexture": "tex-metal-bunker",
+                    "heroModel": "m3d-hero-astronaut",
+                    "enemyModel": "m3d-enemy-alien",
+                    "collectibleModel": "m3d-star",
+                    "goalModel": "m3d-flag",
+                    "platforms": [
+                        {"x": 0, "y": 0, "z": 0, "w": 6, "h": 1, "d": 6, "kind": "solid"},
+                        {"x": 0, "y": 3, "z": -15, "w": 6, "h": 1, "d": 6, "kind": "goal"},
+                    ],
+                    "collectibles": [],
+                    "enemies": [],
+                    "obstacles": [],
+                    "dialogues": [{"trigger": "start", "speaker": "ИИ", "text": "Вперёд в 3D!"}],
+                },
+            }
+            return f"```json\n{json.dumps(payload, ensure_ascii=False)}\n```"
+        meta_3d = {
+            "title": "Ночной 3D Дрифт Боком",
+            "subtitle": "Занос боком на кольцевой 3D трассе",
+            "controlsHint": "W/S — газ, A/D — руль, Space — ручник, Shift — нитро",
+            "mapDescription": "Замкнутый кольцевой трек из 7 поворотов с поребриками и соперниками.",
+            "uiDescription": "Счёт, комбо дрифта, нитро, HP и миникарта.",
+            "theme": "robots",
+        }
+        return f"```json\n{json.dumps(meta_3d, ensure_ascii=False)}\n```\n```js\n{sample_code3d}\n```"
+
+    provider._chat_completion = fake_3d_chat  # type: ignore[method-assign]
+    m_ai_3d = provider.generate_game(
+        "game3d",
+        "Сделай 3D космический дрифт с астронавтом",
+    )
+    assert m_ai_3d.template == "game3d" and m_ai_3d.world3d is not None
+    assert m_ai_3d.world3d.hero_model == "m3d-hero-astronaut"
+    assert m_ai_3d.world3d.code3d is not None and "createTrackMesh" in m_ai_3d.world3d.code3d
+    assert m_ai_3d.world3d.map_description is not None
+    assert m_ai_3d.world3d.ui_description is not None
+    assert len(ai_calls) == 4
+    assert all(m == "GigaChat-2-Max" for m in ai_calls)
+    assert provider.last_pipeline_meta["tier"] == "3d"
+
+    # 5. Прямая проверка 2D дрифта (НЕ вертикальная прямая дорога) и Node.js проверка 3D code3d
+    gen_drift_2d = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "custom", "idea": "дрифт бочком 2д"},
+    )
+    assert gen_drift_2d.status_code == 200
+    drift_2d_code = gen_drift_2d.json()["manifest"]["custom"]["code"]
+    assert "TRACK_PTS" in drift_2d_code and "drawRoadScene" not in drift_2d_code
+    ok_d2, err_d2 = _verify_custom_js_in_node(drift_2d_code, "дрифт бочком 2д")
+    assert ok_d2 is True, err_d2
+
+    ok_d3, err_d3 = _verify_3d_js_in_node(sample_code3d, "3д дрифт")
+    assert ok_d3 is True, err_d3
+
+    # Проверка блокировки небезопасного code3d в verify_game_reachability и SberModerationProvider
+    bad_3d_manifest = m_ai_3d.model_copy(
+        update={"world3d": m_ai_3d.world3d.model_copy(update={"code3d": "function init(){ fetch('https://x.test'); } function update(){}"})}
+    )
+    ok_safe_3d, _ = verify_game_reachability(bad_3d_manifest)
+    assert ok_safe_3d is False
+
+    mod = SberModerationProvider(Settings())
+    assert mod.check_text("Весёлый 3D дрифт").verdict == "ok"
+    assert mod.check_text("онлайн казино ставки").verdict == "block"
+
+
+def test_standardized_orientations_and_animations_integrity():
+    import json
+    import struct
+    from pathlib import Path
+    from PIL import Image
+    from app.providers.sber import search_assets_for_idea
+    from app.providers.world3d_builder import search_3d_assets_for_idea
+
+    repo_root = Path(__file__).resolve().parents[2]
+    assets_dir = repo_root / "web" / "public" / "assets"
+
+    # 1. Проверка 2D-каталога: >1100 ассетов, 30+ анимационных последовательностей, 150+ текстур
+    a2d = json.loads((repo_root / "api" / "app" / "data" / "assets_catalog.json").read_text(encoding="utf-8"))
+    items_2d = a2d["assets"]
+    assert len(items_2d) >= 1100
+    anims_2d = [x for x in items_2d if x.get("kind") == "animation"]
+    texs_2d = [x for x in items_2d if x.get("kind") == "texture"]
+    assert len(anims_2d) >= 30
+    assert len(texs_2d) >= 150
+
+    by_id_2d = {x["id"]: x for x in items_2d}
+    for anim in anims_2d:
+        assert len(anim.get("frames") or []) >= 1
+        assert (anim.get("fps") or 0) >= 1
+        for fid in anim["frames"]:
+            assert fid in by_id_2d, f"Missing animation frame {fid}"
+
+    # 2. Все направленные спрайты на диске стандартизированы (SberOrient=RIGHT+X) и читаются как валидный PNG
+    sample_dir_ids = [
+        "hd-hero-car-red",
+        "hd-hero-ship-green",
+        "hd-enemy-ship-red",
+        "hd-vehicle-police",
+        "hd-vehicle-ambulance",
+        "hd-pirate-ship-1",
+        "hd-veh-pirate-galleon-black",
+        "hd-veh-pxship-00",
+        "hd-bullet-laser-green",
+        "hd-wpn-tankturret-green",
+    ]
+    for sid in sample_dir_ids:
+        fpath = assets_dir / "hd" / f"{sid}.png"
+        assert fpath.exists(), f"Missing sprite {fpath}"
+        with Image.open(fpath) as im:
+            assert im.info.get("SberOrient") == "RIGHT+X", f"Sprite {sid} missing RIGHT+X tag"
+            assert im.width > 0 and im.height > 0
+
+    # 3. Проверка 3D-каталога: >=400 GLB, >=100 с анимациями, валидный бинарный glTF2 заголовок и forwardYaw
+    m3d = json.loads((repo_root / "api" / "app" / "data" / "models3d_catalog.json").read_text(encoding="utf-8"))
+    models_3d = m3d["models"]
+    assert len(models_3d) >= 400
+    anim_3d = [m for m in models_3d if m.get("animations")]
+    assert len(anim_3d) >= 100
+
+    by_id_3d = {m["id"]: m for m in models_3d}
+    assert abs(float(by_id_3d["m3d-anim-soldier"].get("forwardYaw", 0)) - 3.141593) < 0.01
+    assert abs(float(by_id_3d["m3d-hero-astronaut"].get("forwardYaw", 0)) - 3.141593) < 0.01
+    assert abs(float(by_id_3d["m3d-q-tank-tank"].get("forwardYaw", 0)) - 3.141593) < 0.01
+    assert abs(float(by_id_3d["m3d-q-modular-sci-fi-guns-ar-1"].get("forwardYaw", 0)) + 1.570796) < 0.01
+
+    for m in models_3d:
+        gpath = repo_root / "web" / "public" / m["url"].lstrip("/")
+        assert gpath.exists(), f"Missing GLB {gpath}"
+        with open(gpath, "rb") as gf:
+            hdr = gf.read(20)
+            assert hdr[:4] == b"glTF", f"Invalid GLB magic in {m['id']}"
+            clen, _ = struct.unpack("<II", hdr[12:20])
+            assert clen > 20
+
+    # 4. Поиск ИИ находит новые анимированные паки по запросам динозавры / мехи / космос / взрыв
+    res_2d = search_assets_for_idea("2д платформер с роботом и взрывом в подземелье", limit=24)
+    assert len(res_2d["sprites"]) > 0 and len(res_2d["textures"]) > 0
+    res_3d = search_3d_assets_for_idea("3д битва с динозаврами и мехами")
+    all_found_3d = [it["id"] for lst in res_3d["roles"].values() for it in lst]
+    assert any("dino" in x or "trex" in x or "mech" in x for x in all_found_3d)
+
+
+def test_vector_asset_search_witcher_vs_cs2(client_ctx):
+    client, _ = client_ctx
+    from app.providers.sber import search_assets_for_idea
+    from app.providers.world3d_builder import search_3d_assets_for_idea
+    from app.services.asset_vectors import build_vector_index
+
+    idx = build_vector_index(save=True)
+    assert idx["count"] >= 1700
+
+    # 1. Ведьмак / ближний бой: в топе мечи/клейморы/орки/зелья/слэши, НИКАКИХ пулемётов и огнестрела
+    w3 = search_3d_assets_for_idea("сделай 3д игру по ведьмаку")
+    weapons_3d = [x["id"] for x in w3["roles"]["weapon"]]
+    heroes_3d = [x["id"] for x in w3["roles"]["hero"]]
+    items_3d = [x["id"] for x in w3["roles"]["item"]]
+    assert any("sword" in x or "claymore" in x or "spear" in x for x in weapons_3d)
+    assert not any(any(bad in x for bad in ("gun", "rifle", "pistol", "sniper", "blaster", "grenade", "ammo")) for x in weapons_3d)
+    assert "m3d-ammo-box" not in items_3d
+    assert any("knight" in x for x in heroes_3d)
+
+    w2 = search_assets_for_idea("сделай игру по ведьмаку", limit=16)
+    w2_ids = [x["id"] for x in w2["sprites"]] + [x["id"] for x in w2["roles"]["weapons_fx"]]
+    assert any("sword" in x or "dagger" in x or "slash" in x or "potion" in x for x in w2_ids)
+    assert not any("clinic" in x or "gun" in x for x in w2_ids)
+
+    # 2. CS2 / современный шутер: огнестрел, гранаты, солдат, ящики
+    cs_res = client.get("/api/assets/search", params={"q": "кс2 от первого лица даст 2", "scope": "3d", "limit": 20})
+    assert cs_res.status_code == 200
+    cs_ids = [r["id"] for r in cs_res.json()["results"]]
+    assert any("gun" in x or "grenade" in x or "soldier" in x for x in cs_ids)
+
+
+def test_password_auth_register_and_login(client_ctx):
+    client, _ = client_ctx
+
+    # 1. Без авторизации нет доступа к генерации, ассистенту, правкам и публикации
+    assert (
+        client.post(
+            "/api/studio/generate",
+            json={"template": "quest", "idea": "Космический робот"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/studio/assistant",
+            json={"mode": "create", "messages": [{"role": "user", "content": "Привет"}], "catalog_summary": []},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/games",
+            json={
+                "manifest": {
+                    "schema": 1,
+                    "template": "obby",
+                    "title": "Гостевая игра",
+                    "theme": "space",
+                    "obby": {"platforms": [[0, 3, 3]], "goal": [2, 2]},
+                }
+            },
+        ).status_code
+        == 401
+    )
+
+    # 2. Регистрация ребёнка БЕЗ родителя запрещена (403)
+    no_parent = client.post(
+        "/api/auth/register",
+        json={"nickname": "kid_solo", "password": "secret99", "role": "child_junior"},
+    )
+    assert no_parent.status_code == 403
+
+    # 3. Регистрация родителя
+    reg_parent = client.post(
+        "/api/auth/register",
+        json={"nickname": "mama_elena", "password": "parentpass", "role": "parent", "pin": "5678"},
+    )
+    assert reg_parent.status_code == 200
+    parent_token = reg_parent.json()["token"]
+
+    # 4. Регистрация ребёнка через подтверждение существующего родителя
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "nickname": "kid_alex",
+            "password": "secret99",
+            "role": "child_junior",
+            "parent_nickname": "mama_elena",
+            "parent_password": "parentpass",
+        },
+    )
+    assert reg.status_code == 200
+    reg_body = reg.json()
+    assert reg_body["nickname"] == "kid_alex"
+    assert reg_body["role"] == "child_junior"
+    assert reg_body["parent_nick"] == "mama_elena"
+    assert isinstance(reg_body.get("token"), str) and len(reg_body["token"]) > 10
+
+    # 5. Регистрация второго ребёнка из кабинета родителя
+    reg_child2 = client.post(
+        "/api/parent/register-child",
+        headers={"Authorization": f"Bearer {parent_token}"},
+        json={"child_nickname": "kid_olya", "child_password": "olya1234", "child_role": "child_senior"},
+    )
+    assert reg_child2.status_code == 200
+    assert reg_child2.json()["parent_nick"] == "mama_elena"
+
+    children_list = client.get(
+        "/api/parent/children",
+        headers={"Authorization": f"Bearer {parent_token}"},
+    )
+    assert children_list.status_code == 200
+    child_nicks = {c["nickname"] for c in children_list.json()["children"]}
+    assert {"kid_alex", "kid_olya"}.issubset(child_nicks)
+
+    # 6. Одновременная регистрация родителя и ребёнка
+    combo = client.post(
+        "/api/auth/register",
+        json={
+            "nickname": "kid_tim",
+            "password": "timpass",
+            "role": "child_junior",
+            "new_parent_nickname": "papa_igor",
+            "new_parent_password": "igorpass",
+            "new_parent_pin": "2468",
+        },
+    )
+    assert combo.status_code == 200
+    assert combo.json()["parent_nick"] == "papa_igor"
+
+    # Повторная регистрация с тем же логином отклоняется (409)
+    dup = client.post(
+        "/api/auth/register",
+        json={
+            "nickname": "kid_alex",
+            "password": "other_pw",
+            "role": "child_junior",
+            "parent_nickname": "mama_elena",
+            "parent_password": "parentpass",
+        },
+    )
+    assert dup.status_code == 409
+
+    # Неверный пароль при входе отклоняется (401)
+    bad_login = client.post(
+        "/api/auth/login",
+        json={"nickname": "kid_alex", "password": "wrong_password"},
+    )
+    assert bad_login.status_code == 401
+
+    # Вход с верным паролем возвращает токен и профиль
+    ok_login = client.post(
+        "/api/auth/login",
+        json={"nickname": "kid_alex", "password": "secret99"},
+    )
+    assert ok_login.status_code == 200
+    token = ok_login.json()["token"]
+    assert ok_login.json()["nickname"] == "kid_alex"
+
+    # Проверка авторизованного /api/auth/me и генерации по Bearer-токену
+    me_res = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me_res.status_code == 200
+    assert me_res.json()["nickname"] == "kid_alex"
+    assert me_res.json()["role"] == "child_junior"
+
+    gen_authed = client.post(
+        "/api/studio/generate",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"template": "obby", "idea": "Прыжки по звёздам"},
+    )
+    assert gen_authed.status_code == 200
+    assert gen_authed.json()["status"] == "ok"
+
+
+def test_admin_token_limits_for_users(client_ctx):
+    client, _ = client_ctx
+
+    # Не-админ не может менять лимиты токенов
+    deny = client.post(
+        "/api/admin/users/limits",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"nickname": "kirill_s", "daily_token_limit": 99999},
+    )
+    assert deny.status_code == 403
+
+    # Админ ставит пользователю лимит 900 токенов/день
+    set_lim = client.post(
+        "/api/admin/users/limits",
+        headers={"X-User-Nick": "admin_1"},
+        json={"nickname": "kirill_s", "daily_token_limit": 900, "daily_ai_limit": 10},
+    )
+    assert set_lim.status_code == 200
+    assert set_lim.json()["daily_token_limit"] == 900
+
+    # Первая генерация расходует >= 900 токенов
+    gen1 = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "obby", "idea": "Космический паркур"},
+    )
+    assert gen1.status_code == 200
+    assert gen1.json()["daily_token_used"] > 0
+
+    # Вторая генерация при исчерпанном лимите токенов блокируется (429)
+    gen2 = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "obby", "idea": "Паркур по облакам"},
+    )
+    assert gen2.status_code == 429
+
+    # Админ увеличивает лимит и сбрасывает расход -> снова работает
+    reset_lim = client.post(
+        "/api/admin/users/limits",
+        headers={"X-User-Nick": "admin_1"},
+        json={"nickname": "kirill_s", "daily_token_limit": 20000, "reset_usage": True},
+    )
+    assert reset_lim.status_code == 200
+    assert reset_lim.json()["daily_token_used"] == 0
+
+    gen3 = client.post(
+        "/api/studio/generate",
+        headers={"X-User-Nick": "kirill_s"},
+        json={"template": "obby", "idea": "Паркур по облакам"},
+    )
+    assert gen3.status_code == 200
+
+    # Глобальные настройки токенов в админке
+    adm_set = client.post(
+        "/api/admin/settings",
+        headers={"X-User-Nick": "admin_1"},
+        json={
+            "mock_failure_rate": 0.0,
+            "daily_ai_limit": 15,
+            "default_daily_token_limit": 30000,
+            "max_tokens_per_request": 4000,
+            "apply_token_limit_to_all": True,
+        },
+    )
+    assert adm_set.status_code == 200
+    assert adm_set.json()["default_daily_token_limit"] == 30000
+    assert adm_set.json()["max_tokens_per_request"] == 4000
+
+    users = client.get("/api/admin/users", headers={"X-User-Nick": "admin_1"}).json()["users"]
+    assert all(u["daily_token_limit"] == 30000 for u in users)
+
+
+def test_shop_subscriptions_increase_token_limit(client_ctx):
+    client, _ = client_ctx
+
+    plans_res = client.get("/api/shop/plans")
+    assert plans_res.status_code == 200
+    plans = {p["id"]: p for p in plans_res.json()["plans"]}
+    assert plans["free"]["daily_token_limit"] < plans["plus"]["daily_token_limit"] < plans["pro"]["daily_token_limit"]
+
+    # Гость не может оформить подписку
+    assert client.post("/api/shop/subscribe", json={"tier": "plus"}).status_code == 401
+
+    # Ребёнку для оплаты демо-картой требуется PIN родителя
+    no_pin = client.post(
+        "/api/shop/subscribe",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"tier": "plus", "payment_method": "demo_card"},
+    )
+    assert no_pin.status_code == 403
+
+    # С верным PIN оформляется подписка Плюс: лимит токенов вырастает до 75 000 + бонус монет
+    ok_plus = client.post(
+        "/api/shop/subscribe",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"tier": "plus", "payment_method": "demo_card", "parent_pin": "4321"},
+    )
+    assert ok_plus.status_code == 200
+    assert ok_plus.json()["user"]["subscription_tier"] == "plus"
+    assert ok_plus.json()["user"]["daily_token_limit"] == 75000
+    assert ok_plus.json()["user"]["coins"] >= 450
+
+    # Переход на Pro за сберкоины (300 монет) увеличивает лимит токенов до 200 000
+    ok_pro = client.post(
+        "/api/shop/subscribe",
+        headers={"X-User-Nick": "masha_jr"},
+        json={"tier": "pro", "payment_method": "coins"},
+    )
+    assert ok_pro.status_code == 200
+    assert ok_pro.json()["user"]["subscription_tier"] == "pro"
+    assert ok_pro.json()["user"]["daily_token_limit"] == 200000
+
+
+
+
+
+
+
+
 
 
 

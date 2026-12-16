@@ -296,10 +296,10 @@ function buildDroneBunkerLevels() {
       if (idx >= 8) instances.push({ id: `d${idx}-uav2`, type: 'drone_uav', x: 615, y: 115 });
     }
     const label = isBoss
-      ? `Этаж ${floor}: Главный Злодей Вектор`
+      ? `Этаж ${floor}: Главный Изобретатель Вектор`
       : floor % 2 === 0
-        ? `Этаж ${floor}: Ангар БПЛА`
-        : `Этаж ${floor}: Режимный сектор`;
+        ? `Этаж ${floor}: Отсек летающих сканеров`
+        : `Этаж ${floor}: Лабораторный сектор`;
     return {
       id: `db-${floor}`,
       name: label,
@@ -941,7 +941,7 @@ export const STORY_ARCADE_GAMES: CatalogGame[] = [
           { id: 'player', name: 'Боец-рейнджер', kind: 'player', sprite: 'hd-hero-soldier', w: 34, h: 42, hp: 160, weapon: 'pistol' },
           { id: 'punk', name: 'Уличный громила', kind: 'enemy', sprite: 'hd-enemy-zombie', w: 34, h: 42, hp: 75, damage: 15, speed: 100, ai: 'brawler', score: 75, drop: 'coin' },
           { id: 'robot', name: 'Кибер-стрелок', kind: 'enemy', sprite: 'hd-enemy-robot-red', w: 36, h: 40, hp: 85, damage: 16, speed: 88, ai: 'shooter', range: 500, fireRate: 1.65, bullet: 'ebullet', bulletSpeed: 235, score: 95, drop: 'ammo_box' },
-          { id: 'cyber_drone', name: 'Боевой БПЛА', kind: 'enemy', sprite: 'hd-enemy-uav-strike', w: 58, h: 28, hp: 65, damage: 16, speed: 112, ai: 'flyer', range: 500, fireRate: 1.75, bullet: 'ebullet', bulletSpeed: 230, score: 90, drop: 'ammo_box' },
+          { id: 'cyber_drone', name: 'Кибер-сканер', kind: 'enemy', sprite: 'hd-enemy-uav-strike', w: 58, h: 28, hp: 65, damage: 16, speed: 112, ai: 'flyer', range: 500, fireRate: 1.75, bullet: 'ebullet', bulletSpeed: 230, score: 90, drop: 'ammo_box' },
           { id: 'ninja', name: 'Кибер-призрак', kind: 'enemy', sprite: 'hd-enemy-slime-purple', w: 32, h: 28, hp: 60, damage: 18, speed: 128, ai: 'chase', score: 85, drop: 'donut' },
           { id: 'bruiser', name: 'Броневик отряда', kind: 'enemy', sprite: 'hd-enemy-tank-red', w: 46, h: 46, hp: 155, damage: 22, speed: 70, ai: 'shooter', range: 520, fireRate: 1.45, bullet: 'ebullet', bulletSpeed: 245, score: 150, drop: 'ammo_box' },
           { id: 'boss', name: 'Скуф-Босс Кибер-квартала', kind: 'enemy', sprite: 'hd-enemy-bear', w: 58, h: 58, hp: 410, damage: 25, speed: 95, ai: 'boss', range: 560, fireRate: 1.25, bullet: 'ebullet', bulletSpeed: 255, score: 550, drop: 'ammo_box' },
@@ -963,7 +963,7 @@ export const STORY_ARCADE_GAMES: CatalogGame[] = [
         events: storyDialogEvents([
           'Район 1: ЛКМ — мощный удар вблизи, ПКМ — выстрел (следи за счётчиком патронов!).',
           'Район 2: На улице появились кибер-стрелки — забирай у них патроны!',
-          'Район 3: Боевые БПЛА атакуют с воздуха!',
+          'Район 3: Летающие кибер-сканеры кружат в небе!',
           'Район 5: Блокпост босса — покажи комбо-удары!',
         ]),
       },
@@ -971,12 +971,12 @@ export const STORY_ARCADE_GAMES: CatalogGame[] = [
   },
 
   // =========================================================================
-  // 6. ЛАБОРАТОРИЯ ДРОНОВ: 15 УРОВНЕЙ, БПЛА И ГЛАВНЫЙ ЗЛОДЕЙ ДОКТОР ВЕКТОР
+  // 6. ЛАБОРАТОРИЯ РОБОТОВ: 15 УРОВНЕЙ, СКАНЕРЫ И ГЛАВНЫЙ ИЗОБРЕТАТЕЛЬ ВЕКТОР
   // =========================================================================
   {
     id: 'drone-bunker-lab',
-    title: 'Лаборатория дронов: Бункер',
-    shortHook: '15 этажей техно-бункера: стаи БПЛА, техно-батуты и битвы с Главным Злодеем Доктором Вектором',
+    title: 'Лаборатория Роботов: Башня',
+    shortHook: '15 этажей техно-башни: летающие сканеры, техно-батуты и встреча с Главным Изобретателем Вектором',
     updatedAt: 'сегодня',
     status: 'Опубликовано',
     template: 'arcade',
@@ -996,7 +996,7 @@ export const STORY_ARCADE_GAMES: CatalogGame[] = [
     manifest: {
       schema: 1,
       template: 'arcade',
-      title: 'Лаборатория дронов: Бункер',
+      title: 'Лаборатория Роботов: Башня',
       theme: 'robots',
       hero: { skin: 'sber-bot', name: 'Герой-7' },
       limits: { maxNodes: 256, maxPlaySeconds: 420 },
@@ -1021,13 +1021,13 @@ export const STORY_ARCADE_GAMES: CatalogGame[] = [
         ]),
         types: [
           { id: 'player', name: 'Робот-разведчик', kind: 'player', sprite: 'hd-hero-robot', w: 32, h: 36, hp: 145, weapon: 'laser' },
-          { id: 'floor', name: 'Плита бункера', kind: 'solid', sprite: 'hd-tile-stone', w: 36, h: 36, tile: true },
+          { id: 'floor', name: 'Плита башни', kind: 'solid', sprite: 'hd-tile-stone', w: 36, h: 36, tile: true },
           { id: 'bounce', name: 'Техно-блок (пружина)', kind: 'platform', sprite: 'hd-tile-crate-warn', w: 36, h: 32, bounce: 1.5, tile: true },
-          { id: 'saw', name: 'Циркулярная пила', kind: 'hazard', sprite: 'hd-obj-saw', w: 32, h: 32, damage: 26 },
-          { id: 'drone', name: 'БПЛА-разведчик', kind: 'enemy', sprite: 'hd-enemy-uav-scout', w: 50, h: 32, hp: 60, damage: 15, speed: 112, ai: 'flyer', range: 480, fireRate: 1.75, bullet: 'ebullet', bulletSpeed: 225, score: 80, drop: 'medkit' },
-          { id: 'drone_uav', name: 'Ударный БПЛА-М2', kind: 'enemy', sprite: 'hd-enemy-uav-strike', w: 58, h: 28, hp: 85, damage: 18, speed: 100, ai: 'shooter', range: 520, fireRate: 1.4, bullet: 'ebullet', bulletSpeed: 245, score: 110, drop: 'medkit' },
+          { id: 'saw', name: 'Крутящаяся шестерня', kind: 'hazard', sprite: 'hd-obj-saw', w: 32, h: 32, damage: 26 },
+          { id: 'drone', name: 'Летающий сканер', kind: 'enemy', sprite: 'hd-enemy-uav-scout', w: 50, h: 32, hp: 60, damage: 15, speed: 112, ai: 'flyer', range: 480, fireRate: 1.75, bullet: 'ebullet', bulletSpeed: 225, score: 80, drop: 'medkit' },
+          { id: 'drone_uav', name: 'Турбо-сканер М2', kind: 'enemy', sprite: 'hd-enemy-uav-strike', w: 58, h: 28, hp: 85, damage: 18, speed: 100, ai: 'shooter', range: 520, fireRate: 1.4, bullet: 'ebullet', bulletSpeed: 245, score: 110, drop: 'medkit' },
           { id: 'guard', name: 'Бот охраны', kind: 'enemy', sprite: 'hd-enemy-robot-red', w: 36, h: 40, hp: 85, damage: 18, speed: 85, ai: 'shooter', range: 460, fireRate: 1.55, bullet: 'ebullet', bulletSpeed: 240, score: 95, drop: 'medkit' },
-          { id: 'boss', name: 'Злодей: Доктор Вектор', kind: 'enemy', sprite: 'hd-enemy-villain', w: 58, h: 58, hp: 440, damage: 26, speed: 88, ai: 'boss', range: 580, fireRate: 1.15, bullet: 'ebullet', bulletSpeed: 265, spread: 3, score: 650 },
+          { id: 'boss', name: 'Доктор Вектор', kind: 'enemy', sprite: 'hd-enemy-villain', w: 58, h: 58, hp: 440, damage: 26, speed: 88, ai: 'boss', range: 580, fireRate: 1.15, bullet: 'ebullet', bulletSpeed: 265, spread: 3, score: 650 },
           { id: 'key', name: 'Красный чип', kind: 'pickup', sprite: 'hd-item-key-red', w: 28, h: 28, givesVar: 'keys', score: 35 },
           { id: 'wup', name: 'Тройной импульс', kind: 'pickup', sprite: 'hd-item-bolt', w: 26, h: 26, weapon: 'triple', score: 65 },
           { id: 'medkit', name: 'Рем-капсула', kind: 'pickup', sprite: 'hd-item-pill-green', w: 26, h: 20, heal: 35 },
@@ -1036,15 +1036,15 @@ export const STORY_ARCADE_GAMES: CatalogGame[] = [
           { id: 'portal', name: 'Лифт-ракета', kind: 'goal', sprite: 'hd-obj-rocket', w: 38, h: 48 },
           { id: 'laser', name: 'Синий луч', kind: 'bullet', sprite: 'hd-bullet-laser-blue', w: 18, h: 9, damage: 28, speed: 470, life: 1.5 },
           { id: 'triple', name: 'Тройной луч', kind: 'bullet', sprite: 'hd-bullet-laser-blue', w: 18, h: 9, damage: 22, speed: 470, spread: 3, life: 1.5 },
-          { id: 'ebullet', name: 'Заряд БПЛА', kind: 'bullet', sprite: 'hd-bullet-laser-red', w: 16, h: 9, damage: 15, speed: 240, life: 2.0 },
+          { id: 'ebullet', name: 'Заряд сканера', kind: 'bullet', sprite: 'hd-bullet-laser-red', w: 16, h: 9, damage: 15, speed: 240, life: 2.0 },
         ],
-        ui: storyUi('Бункер-15', 'Сбивай стаи БПЛА, открывай шлюзы чипом и останови Доктора Вектора!', 'Ремонт (+35 HP)', 35, '#0D9488'),
+        ui: storyUi('Башня-15', 'Отключай летающих сканеров лучом, открывай шлюзы чипом и останови Доктора Вектора!', 'Ремонт (+35 HP)', 35, '#0D9488'),
         variables: [{ name: 'score', initial: 0, hud: true }, { name: 'keys', initial: 0, hud: true }],
         levels: buildDroneBunkerLevels(),
         events: [
           ...storyDialogEvents([
-            'Этаж 1: В бункере патрулируют БПЛА — забери красный чип наверх с батута!',
-            'Этаж 2: Подобрал тройной импульс? Сбивай ударные БПЛА в воздухе!',
+            'Этаж 1: В башне летают робо-сканеры — забери красный чип наверх с батута!',
+            'Этаж 2: Подобрал тройной импульс? Разряжай турбо-сканеров в воздухе!',
             'Этаж 5: Первая встреча с Главным Злодеем Доктором Вектором!',
             'Этаж 15: Финальная битва с Доктором Вектором у главного реактора!',
           ]),

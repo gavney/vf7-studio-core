@@ -18,7 +18,7 @@ export const FooterSheet: React.FC<FooterSheetProps> = ({
         <div className="md:col-span-5 space-y-2">
           <SberGamesLogo />
           <p className="text-[12.5px] text-[var(--text-secondary)] max-w-sm">
-            Детский каталог 2D-игр и конструктор с библиотекой ассетов, физикой, событиями и редактором интерфейса.
+            Каталог 2D и 3D-игр с ИИ-конструктором на базе GigaChat, библиотекой ассетов, физикой и редактором кода.
           </p>
         </div>
 
@@ -32,7 +32,7 @@ export const FooterSheet: React.FC<FooterSheetProps> = ({
           <div className="space-y-1.5">
             <div className="font-semibold text-[var(--text-primary)]">Авторам</div>
             <div>Конструктор Pro</div>
-            <div>189 ассетов CC0</div>
+            <div>900+ ассетов CC0 (2D + 3D)</div>
             <div>Редактор UI и кода</div>
           </div>
         </div>

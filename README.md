@@ -1,9 +1,26 @@
 # Сбер Игры
 Команда дядя джун
 
-**Деплой:** позже.
+## Деплой на сервер (со всеми ассетами)
 
-## Запуск
+Перенос на удалённый сервер по SSH (включая все статические ассеты `web/public/`, каталоги ИИ `api/app/data/`, БД/ассеты `api/data/` и `.env`):
+
+```bash
+./deploy.sh user@your-server-ip
+```
+
+Опции:
+- `./deploy.sh user@your-server-ip /opt/sber-games --https` — запуск с автоматическим HTTPS через Caddy (нужен `DOMAIN=your-domain.ru` в `.env`).
+- `./deploy.sh user@your-server-ip /opt/sber-games --overwrite-db` — перезаписать серверную `api/data/sber_games.db` локальной (предварительно сделает `.bak`).
+- `./deploy.sh --pack` — собрать переносимый архив `sber-games-deploy.tar.gz` со всеми ассетами для ручного переноса.
+
+На сервере вручную (после копирования проекта):
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+## Локальный запуск (dev)
 
 Нужен Docker Compose:
 

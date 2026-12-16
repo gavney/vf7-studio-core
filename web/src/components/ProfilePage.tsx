@@ -19,10 +19,13 @@ import {
 export type ProfileSubTab = 'overview' | 'create' | 'studio';
 
 interface ProfilePageProps {
+  isAuthenticated?: boolean;
   currentNick: string;
   currentRole: UserRole;
   onSwitchNick: (nick: string, mode?: AgeMode) => void;
   onOpenAuthModal: () => void;
+  onOpenRegisterModal?: () => void;
+  onLogout?: () => void;
   onOpenModerationModal: () => void;
   onOpenParentModal: () => void;
   ageMode: AgeMode;
@@ -48,10 +51,13 @@ interface ProfilePageProps {
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
+  isAuthenticated = true,
   currentNick,
   currentRole,
   onSwitchNick,
   onOpenAuthModal,
+  onOpenRegisterModal,
+  onLogout,
   onOpenModerationModal,
   onOpenParentModal,
   ageMode,
@@ -68,7 +74,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   remixSource,
   editSource,
   aiQuotaLeft,
-  aiQuotaMax,
   onConsumeAiQuota,
   onPublishGame,
   onUpdateGame,
@@ -126,6 +131,39 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const roleMeta = ROLE_META[currentRole];
   const staff = isStaffRole(currentRole);
 
+  if (!isAuthenticated) {
+    return (
+      <div className="w-full min-h-[calc(100vh-56px)] flex items-center justify-center p-6">
+        <div className="max-w-lg w-full rounded-[18px] bg-white border border-[var(--border-subtle)] p-6 sm:p-8 text-center space-y-4 shadow-sm">
+          <h1 className="heading-tight text-[20px] font-bold text-[var(--text-primary)]">
+            Доступ только для авторизованных пользователей
+          </h1>
+          <p className="text-[13.5px] text-[var(--text-secondary)] leading-relaxed">
+            Чтобы создавать игры с ИИ, открывать студию, публиковать проекты и управлять профилем, выполните вход по логину и паролю или зарегистрируйтесь (аккаунт ребёнка регистрируется через родителя).
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onOpenAuthModal}
+              className="h-10 px-5 rounded-[12px] bg-[#21A038] hover:bg-[#19872E] text-white text-[13.5px] font-bold cursor-pointer"
+            >
+              Войти по паролю
+            </button>
+            {onOpenRegisterModal && (
+              <button
+                type="button"
+                onClick={onOpenRegisterModal}
+                className="h-10 px-5 rounded-[12px] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] text-[#1D4ED8] text-[13.5px] font-bold cursor-pointer"
+              >
+                Регистрация
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full min-h-[calc(100vh-56px)] flex flex-col">
       {/* Компактная полоса профиля и переключения редакторов */}
@@ -150,7 +188,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   {roleMeta.label}
                 </span>
                 <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
-                  {coins} мон · ИИ {aiQuotaLeft}/{aiQuotaMax}
+                  {coins} сберкоинов
                 </span>
               </div>
             </div>
@@ -162,8 +200,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               onClick={onOpenAuthModal}
               className="btn-secondary h-8 px-3 text-[12px] font-semibold cursor-pointer"
             >
-              Войти / Сменить роль
+              Сменить аккаунт
             </button>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="h-8 px-3 rounded-[6px] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-[12px] font-semibold cursor-pointer"
+              >
+                Выйти
+              </button>
+            )}
             {staff && (
               <button
                 type="button"
@@ -182,21 +229,29 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 Контроль родителя
               </button>
             )}
+            {onOpenGigaChat && (
+              <button
+                type="button"
+                onClick={() => onOpenGigaChat('create')}
+                className="h-8 px-3.5 rounded-[6px] text-[12.5px] font-semibold bg-[#21A038] hover:bg-[#198B2E] text-white border border-[#21A038] cursor-pointer"
+              >
+                Создать с ИИ (ГигаЧат)
+              </button>
+            )}
             {(
               [
                 ['overview', `Профиль и мои игры (${myGames.length})`],
-                ['create', 'Создать игру'],
+                ['create', 'Для продвинутых: конструктор'],
+                ['studio', 'Для продвинутых: 3D и блоки'],
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => switchTab(k)}
-                className={`h-8 px-3.5 rounded-[6px] text-[12.5px] font-medium border cursor-pointer ${
+                className={`h-8 px-3 rounded-[6px] text-[12px] font-medium border cursor-pointer ${
                   subTab === k
-                    ? k === 'create'
-                      ? 'bg-[#1E823A] text-[var(--text-inverse)] border-[#1E823A]'
-                      : 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                    ? 'bg-[#141A16] text-white border-[#141A16]'
                     : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-strong)] hover:bg-[var(--border-subtle)]'
                 }`}
               >

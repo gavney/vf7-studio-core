@@ -18,13 +18,22 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     nickname: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(256), nullable=True)
     role: Mapped[str] = mapped_column(String(24), default="child_senior")
     # child_junior | child_senior | parent | moderator | senior_moderator | curator | admin
+    parent_nick: Mapped[str | None] = mapped_column(String(40), nullable=True)
     parent_link_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
     parent_pin: Mapped[str] = mapped_column(String(12), default="1234")
     coins: Mapped[int] = mapped_column(Integer, default=350)
     daily_ai_used: Mapped[int] = mapped_column(Integer, default=0)
     daily_ai_limit: Mapped[int] = mapped_column(Integer, default=20)
+    daily_token_used: Mapped[int] = mapped_column(Integer, default=0)
+    daily_token_limit: Mapped[int] = mapped_column(Integer, default=25000)
+    subscription_tier: Mapped[str] = mapped_column(String(24), default="free")
+    # free | plus | pro
+    subscription_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     uploads_allowed: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 

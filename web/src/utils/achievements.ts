@@ -310,6 +310,7 @@ export function getPlaceAchievements(
     case 'arcade':
     case 'obby':
     case 'construct':
+    case 'game3d':
       return [
         {
           id: 'arc_first_stage',

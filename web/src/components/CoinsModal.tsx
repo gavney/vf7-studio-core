@@ -141,13 +141,13 @@ export const CoinsModal: React.FC<CoinsModalProps> = ({
           onClick={handleConfirm}
           className="w-full h-11 rounded-[12px] bg-[#21A038] hover:bg-[#1B872E] text-white text-[14px] font-semibold cursor-pointer transition-colors"
         >
-          Получить +{effectiveAmount} сберкоинов (демо)
+          Начислить +{effectiveAmount} сберкоинов
         </button>
 
         <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
           <span className="flex items-center gap-1.5 text-[#21A038] font-medium">
             <img src="/assets/icons/ui-shield.svg" alt="" className="w-3.5 h-3.5 object-contain" />
-            Безопасный демо-режим
+            Внутренняя валюта · лимиты родителя
           </span>
           <button
             type="button"
